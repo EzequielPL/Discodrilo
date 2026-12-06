@@ -1,19 +1,61 @@
+use std::net::SocketAddr;
+use std::process::ExitCode;
+
+use discodrilo::clock::Clock;
 use discodrilo::config::Config;
+use discodrilo::{maintenance, privileges, AppState};
 use tracing_subscriber::EnvFilter;
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> ExitCode {
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
 
-    let config = Config::from_env()?;
-    let listener = tokio::net::TcpListener::bind(("0.0.0.0", config.port)).await?;
-    tracing::info!(port = config.port, "Discodrilo escuchando");
+    let config = match Config::from_env() {
+        Ok(config) => config,
+        Err(error) => {
+            tracing::error!(%error, "configuración inválida");
+            return ExitCode::FAILURE;
+        }
+    };
+    // Antes de crear el runtime: un solo hilo al cambiar de usuario.
+    if let Err(error) = privileges::prepare(&config) {
+        tracing::error!(%error, "no se pudo preparar el proceso");
+        return ExitCode::FAILURE;
+    }
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            tracing::error!(%error, "no se pudo crear el runtime");
+            return ExitCode::FAILURE;
+        }
+    };
+    match runtime.block_on(run(config)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            tracing::error!(%error, "Discodrilo se detuvo con un error");
+            ExitCode::FAILURE
+        }
+    }
+}
 
-    axum::serve(listener, discodrilo::app(config))
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
+    let port = config.port;
+    let state = AppState::initialize(config, Clock::System).await?;
+    maintenance::spawn(state.clone());
+
+    let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
+    tracing::info!(port, "Discodrilo escuchando");
+    axum::serve(
+        listener,
+        discodrilo::app(state.clone()).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
+    state.db.close().await;
     Ok(())
 }
 

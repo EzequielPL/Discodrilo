@@ -21,6 +21,10 @@ figuran arriba y se ajustarán al verificar el contraste en la fase 5.
 | `accent-strong` | #11643E * | #22C55E |
 | `selection` | #E7F5ED | #1F3527 * |
 | `on-accent` | #FFFFFF * | #10271B * |
+| `danger` | #B42318 * | #F87171 * |
+| `danger-soft` | #FDECEA * | #3A1D1D * |
+| `warning` | #8A5A00 * | #FBBF24 * |
+| `warning-soft` | #FDF3DC * | #362B12 * |
 
 Pendiente de decidir: si además del tema automático habrá un selector manual
 claro/oscuro (este documento lo menciona; §6 solo exige seguir al sistema).

@@ -16,6 +16,11 @@
   --color-accent-strong: #11643e;
   --color-selection: #e7f5ed;
   --color-on-accent: #ffffff;
+  /* Derivados para estados (fase 1); contraste a verificar en la fase 5. */
+  --color-danger: #b42318;
+  --color-danger-soft: #fdecea;
+  --color-warning: #8a5a00;
+  --color-warning-soft: #fdf3dc;
 
   --font-sans: "Geist", system-ui, sans-serif;
   --radius-sm: 8px;
@@ -38,6 +43,10 @@
     --color-accent-strong: #22c55e;
     --color-selection: #1f3527;
     --color-on-accent: #10271b;
+    --color-danger: #f87171;
+    --color-danger-soft: #3a1d1d;
+    --color-warning: #fbbf24;
+    --color-warning-soft: #362b12;
   }
 }
 

@@ -5,8 +5,10 @@
 //! lógica y piden autorización a `permissions`; solo `filesystem` toca `/shares`
 //! y solo `db` toca SQLite.
 
+pub mod clock;
 pub mod config;
 pub mod error;
+pub mod privileges;
 
 // Adaptadores de entrada.
 pub mod api;
@@ -31,10 +33,50 @@ pub mod users;
 // Tareas en segundo plano dentro del mismo proceso.
 pub mod maintenance;
 
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+
 use axum::Router;
+
+use clock::Clock;
 use config::Config;
 
+/// Estado compartido por los adaptadores. Clonarlo es barato.
+#[derive(Debug, Clone)]
+pub struct AppState {
+    pub config: Arc<Config>,
+    pub db: db::Db,
+    pub clock: Clock,
+    pub hasher: auth::password::Hasher,
+    pub lockout: Arc<auth::lockout::Lockout>,
+    pub shares: Arc<shares::Registry>,
+    /// Caché de «ya existe algún usuario» (RF-1).
+    pub has_users: Arc<AtomicBool>,
+}
+
+impl AppState {
+    /// Abre la base de datos, aplica migraciones y detecta los shares.
+    pub async fn initialize(config: Config, clock: Clock) -> Result<Self, sqlx::Error> {
+        let db = db::Db::open(&config.data_dir).await?;
+        let now = db::timestamp(clock.now());
+        let shares = shares::Registry::discover(&db, &config.shares_dir, &now).await?;
+        let has_users = db::users::any_exists(&db).await?;
+        Ok(Self {
+            config: Arc::new(config),
+            db,
+            clock,
+            hasher: auth::password::Hasher::default(),
+            lockout: Arc::default(),
+            shares: Arc::new(shares),
+            has_users: Arc::new(AtomicBool::new(has_users)),
+        })
+    }
+}
+
 /// Construye el router completo de la aplicación.
-pub fn app(_config: Config) -> Router {
-    Router::new().nest("/api/v1", api::router())
+pub fn app(state: AppState) -> Router {
+    Router::new()
+        .nest("/api/v1", api::router(state.clone()))
+        .merge(web::router())
+        .with_state(state)
 }

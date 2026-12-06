@@ -1,0 +1,101 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router";
+import { AppRoutes } from "@/app/AppRoutes";
+import { createQueryClient } from "@/app/queryClient";
+import type { Me } from "@/types/api";
+
+export interface MockReply {
+  status?: number;
+  body?: unknown;
+  headers?: Record<string, string>;
+}
+
+type Handler = MockReply | ((init: RequestInit) => MockReply);
+
+export interface RecordedCall {
+  method: string;
+  path: string;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+/**
+ * Sustituye fetch. Las claves son "MÉTODO /ruta" relativas a /api/v1.
+ * Un array de respuestas se consume en orden (la última se repite).
+ */
+export function mockApi(routes: Record<string, Handler | Handler[]>) {
+  const calls: RecordedCall[] = [];
+  const counters = new Map<string, number>();
+
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const url = new URL(String(input), "http://localhost");
+    const method = init.method ?? "GET";
+    const path = url.pathname.replace(/^\/api\/v1/, "");
+    const key = `${method} ${path}`;
+    calls.push({
+      method,
+      path,
+      headers: { ...(init.headers as Record<string, string>) },
+      body: typeof init.body === "string" ? JSON.parse(init.body) : undefined,
+    });
+
+    const entry = routes[key];
+    let handler: Handler | undefined;
+    if (Array.isArray(entry)) {
+      const index = counters.get(key) ?? 0;
+      counters.set(key, index + 1);
+      handler = entry[Math.min(index, entry.length - 1)];
+    } else {
+      handler = entry;
+    }
+    const reply: MockReply = !handler
+      ? apiError(404, "NOT_FOUND", `Sin simulación para ${key}`)
+      : typeof handler === "function"
+        ? handler(init)
+        : handler;
+
+    const status = reply.status ?? 200;
+    const hasBody = reply.body !== undefined && status !== 204;
+    return new Response(hasBody ? JSON.stringify(reply.body) : null, {
+      status,
+      headers: { "Content-Type": "application/json", ...reply.headers },
+    });
+  });
+
+  vi.stubGlobal("fetch", fetchMock);
+  return { fetchMock, calls };
+}
+
+export function apiError(status: number, code: string, message: string): MockReply {
+  return { status, body: { error: { code, message, request_id: "req-test" } } };
+}
+
+export const adminMe: Me = {
+  id: "u1",
+  username: "ana",
+  role: "admin",
+  csrf_token: "csrf-ana",
+  session_expires_at: "2027-01-05T00:00:00Z",
+};
+
+export const userMe: Me = { ...adminMe, id: "u2", username: "luis", role: "user", csrf_token: "csrf-luis" };
+
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location">{location.pathname + location.search}</output>;
+}
+
+/** Renderiza la app completa en `route` con un QueryClient limpio y sin reintentos. */
+export function renderApp(route: string) {
+  const client = createQueryClient({ retry: false });
+  const result = render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[route]}>
+        <AppRoutes />
+        <LocationProbe />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return { ...result, client };
+}

@@ -1,0 +1,40 @@
+import type { ButtonHTMLAttributes } from "react";
+
+type Variant = "primary" | "secondary" | "danger" | "ghost";
+
+const VARIANTS: Record<Variant, string> = {
+  primary: "bg-accent text-on-accent hover:bg-accent-strong border-transparent",
+  secondary: "bg-surface text-fg border-line hover:bg-selection",
+  danger: "bg-surface text-danger border-danger hover:bg-danger-soft",
+  ghost: "bg-transparent text-fg border-transparent hover:bg-selection",
+};
+
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: Variant;
+  /** Muestra el texto de progreso y deshabilita el botón. */
+  pending?: boolean;
+  pendingLabel?: string;
+}
+
+export function Button({
+  variant = "primary",
+  pending = false,
+  pendingLabel = "Guardando…",
+  type = "button",
+  className = "",
+  disabled,
+  children,
+  ...rest
+}: ButtonProps) {
+  return (
+    <button
+      type={type}
+      disabled={disabled || pending}
+      aria-busy={pending || undefined}
+      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-sm border px-4 text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${VARIANTS[variant]} ${className}`}
+      {...rest}
+    >
+      {pending ? pendingLabel : children}
+    </button>
+  );
+}

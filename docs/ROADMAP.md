@@ -7,7 +7,7 @@ criterio de salida.
 | Fase | Trabajo | Criterio de salida |
 |---|---|---|
 | **0. Contratos y riesgos** ✅ | Decisiones (`docs/decisions/`), OpenAPI, contrato MCP, pruebas técnicas de musl, biblioteca PDF, confinamiento de rutas y ZIP64. Generar `Cargo.lock`. | Viabilidad comprobada en `amd64` y `arm64`; riesgos abiertos identificados. Completada el 2026-12-06: `docs/spikes/fase0.md`, ADR 0020–0022. |
-| **1. Base, identidad y autorización** | SQLite y migraciones, setup, login, sesiones, CSRF, usuarios, permisos, tokens MCP, SPA embebida. | Setup concurrente seguro, último admin protegido, CSRF y bloqueo de login probados, matriz de permisos completa. |
+| **1. Base, identidad y autorización** ✅ | SQLite y migraciones, setup, login, sesiones, CSRF, usuarios, permisos, tokens MCP, SPA embebida. | Setup concurrente seguro, último admin protegido, CSRF y bloqueo de login probados, matriz de permisos completa. Completada el 2026-12-06: ADR 0023, `backend/tests/`. |
 | **2. Filesystem y lectura** | Descubrimiento de shares, rutas seguras, listado, info, búsqueda, descarga con `Range` y ZIP. Explorador básico. | Sin acceso no se obtiene nada por ninguna ruta; traversal, symlinks, ocultos, `Range`, ZIP64 y miles de entradas probados. |
 | **3. Gestión y papelera** | Crear, renombrar, mover, borrar, restaurar, purga y reconciliación. | Restauración con conflictos, 30 días, purga solo admin, fallos inyectados sin pérdida silenciosa. |
 | **4. Subida reanudable** | tus, plan de conflictos, carpetas, staging, progreso y limpieza de 24 h. | Protocolo, offsets, `ro`, permisos revocados y disco lleno probados; 20 GB interrumpida y reanudada con hash correcto. |

@@ -1,7 +1,10 @@
 //! Códigos de error de dominio compartidos por REST y MCP (docs/api/openapi.yaml).
 
+use std::borrow::Cow;
+
 use axum::http::StatusCode;
 use serde::Serialize;
+use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -42,6 +45,60 @@ impl ErrorCode {
         }
     }
 }
+
+/// Error de dominio: código común y mensaje en español sin datos internos.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("{code:?}: {message}")]
+pub struct AppError {
+    pub code: ErrorCode,
+    pub message: Cow<'static, str>,
+    /// Segundos para `Retry-After` (solo `LOGIN_LOCKED`).
+    pub retry_after: Option<u64>,
+}
+
+impl AppError {
+    pub fn new(code: ErrorCode, message: impl Into<Cow<'static, str>>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            retry_after: None,
+        }
+    }
+
+    pub fn invalid(message: impl Into<Cow<'static, str>>) -> Self {
+        Self::new(ErrorCode::InvalidInput, message)
+    }
+
+    pub fn unauthenticated() -> Self {
+        Self::new(ErrorCode::Unauthenticated, "Inicia sesión para continuar.")
+    }
+
+    pub fn forbidden() -> Self {
+        Self::new(ErrorCode::Forbidden, "No tienes permiso para esta acción.")
+    }
+
+    pub fn not_found() -> Self {
+        Self::new(ErrorCode::NotFound, "No existe.")
+    }
+
+    pub fn conflict(message: impl Into<Cow<'static, str>>) -> Self {
+        Self::new(ErrorCode::Conflict, message)
+    }
+
+    /// Error interno: se registra el detalle y se responde un mensaje genérico.
+    pub fn internal(detail: impl std::fmt::Display) -> Self {
+        tracing::error!(%detail, "error interno");
+        Self::new(ErrorCode::Internal, "Error interno del servidor.")
+    }
+}
+
+impl From<sqlx::Error> for AppError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::internal(error)
+    }
+}
+
+pub type AppResult<T> = Result<T, AppError>;
 
 #[cfg(test)]
 mod tests {

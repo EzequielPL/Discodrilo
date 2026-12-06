@@ -21,6 +21,10 @@ tests/        End-to-end y procedimientos de aceptación
 
 Requisitos: Rust estable (ver `rust-toolchain.toml`), Node 22.
 
+El backend embebe `frontend/dist` al compilar: genera el frontend antes
+(`cd frontend && npm install && npm run build`) o crea un `frontend/dist/index.html`
+vacío, como hace la CI.
+
 ```bash
 # Backend (variables solo de desarrollo, ADR 0017)
 cargo test --workspace
@@ -33,6 +37,13 @@ cd frontend
 npm install
 npm run dev
 ```
+
+## Detrás de un proxy inverso
+
+Pon la IP del proxy en `TRUSTED_PROXIES`. Solo de esas IPs se aceptan
+`X-Forwarded-For` (IP del cliente para el bloqueo de login), `X-Forwarded-Proto`
+(cookie `Secure` bajo HTTPS) y `X-Forwarded-Host` (comprobación de origen del login).
+El proxy debe enviar las tres.
 
 ## Documentación
 

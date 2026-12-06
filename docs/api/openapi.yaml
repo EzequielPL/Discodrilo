@@ -6,14 +6,28 @@ info:
     name: MIT
     identifier: MIT
   description: |
-    API REST de Discodrilo. Esqueleto de la fase 0: rutas y convenciones aprobadas.
-    Los esquemas de petición y respuesta se completan en la fase que implementa
-    cada endpoint (skill discodrilo-backend-dominio).
+    API REST de Discodrilo. Los endpoints de la fase 1 (setup, auth, me, admin y
+    GET /shares) están completos y reflejan el backend. Los demás conservan solo la
+    ruta y el resumen; sus esquemas se completan en la fase que los implementa
+    (skill discodrilo-backend-dominio).
 
     Convenciones (ADR 0011): JSON salvo transferencias; rutas relativas al share
-    separadas por "/", raíz ""; tamaños en bytes; fechas RFC 3339 UTC; ids opacos.
+    separadas por "/", raíz ""; tamaños en bytes; fechas RFC 3339 UTC con
+    milisegundos (YYYY-MM-DDTHH:MM:SS.sssZ); ids opacos.
     Toda mutación autenticada por cookie exige la cabecera X-CSRF-Token (ADR 0018).
     Un share sin acceso responde 403 y un id de share inexistente, 404 (ADR 0014).
+
+    Comportamiento común:
+    - Toda respuesta lleva `Cache-Control: no-store`.
+    - Mientras no exista el primer admin, todo salvo `/setup/status` y `/setup`
+      responde `409 SETUP_REQUIRED` (antes incluso de comprobar la sesión).
+    - Un cuerpo JSON mal formado, con `Content-Type` distinto de
+      `application/json`, con campos desconocidos o de tipo incorrecto responde
+      `400 INVALID_INPUT`.
+    - Cualquier respuesta a una petición con sesión válida puede incluir
+      `Set-Cookie` con la cookie renovada (30 días desde el último uso; como mucho
+      una renovación por hora, ADR 0023).
+    - Cualquier operación puede responder `500 INTERNAL`.
 servers:
   - url: /api/v1
 
@@ -42,32 +56,112 @@ paths:
       tags: [setup]
       operationId: getSetupStatus
       summary: Indica si falta crear el primer admin (RF-1).
+      description: Disponible siempre, sin sesión ni CSRF.
       security: []
       responses:
-        "200": { description: OK }
+        "200":
+          description: Estado del primer arranque.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SetupStatus"
+        default:
+          $ref: "#/components/responses/Error"
   /setup:
     post:
       tags: [setup]
       operationId: createFirstAdmin
       summary: Crea el primer admin e inicia sesión; 409 si ya existe.
+      description: |
+        Transaccional: dos peticiones simultáneas no crean dos admins (ADR 0010).
+        CSRF previo a la sesión (ADR 0018): `X-CSRF-Token` con cualquier valor no
+        vacío y, si el navegador los envía, `Sec-Fetch-Site` (`same-origin` o
+        `none`) y `Origin` del propio host. El formato del nombre y la contraseña
+        se valida antes de comprobar si ya está configurado.
       security: []
       parameters:
         - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
       responses:
-        "201": { description: Creado }
-        default: { $ref: "#/components/responses/Error" }
+        "201":
+          description: Admin creado y sesión abierta.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SetSessionCookie"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido, nombre o contraseña fuera de formato."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: falta X-CSRF-Token o Origin/Sec-Fetch-Site no son del propio host."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "CONFLICT: Discodrilo ya está configurado."
+        default:
+          $ref: "#/components/responses/Error"
 
   /auth/login:
     post:
       tags: [auth]
       operationId: login
       summary: "Login; 429 LOGIN_LOCKED con Retry-After tras 5 fallos por usuario + IP (ADR 0013)."
+      description: |
+        El nombre se compara sin mayúsculas; la contraseña, tal cual. No se valida
+        el formato: cualquier credencial incorrecta responde 401 sin revelar si el
+        usuario existe. El quinto fallo seguido de la pareja (usuario, IP) ya
+        responde 429 y bloquea esa pareja 1 minuto. CSRF previo a la sesión como en
+        `/setup` (ADR 0018). Cada login correcto crea una sesión nueva.
       security: []
       parameters:
         - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginCredentials"
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Sesión abierta.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SetSessionCookie"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: usuario o contraseña incorrectos."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: falta X-CSRF-Token o Origin/Sec-Fetch-Site no son del propio host."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "429":
+          $ref: "#/components/responses/LoginLocked"
+        default:
+          $ref: "#/components/responses/Error"
   /auth/logout:
     post:
       tags: [auth]
@@ -76,8 +170,24 @@ paths:
       parameters:
         - $ref: "#/components/parameters/CsrfHeader"
       responses:
-        "204": { description: Sin contenido }
-        default: { $ref: "#/components/responses/Error" }
+        "204":
+          description: Sesión cerrada; la cookie se borra.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/ClearSessionCookie"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token ausente o distinto del de la sesión."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
 
   /me:
     get:
@@ -85,35 +195,119 @@ paths:
       operationId: getMe
       summary: "Usuario actual, rol, vencimiento de la sesión y token CSRF (ADR 0018)."
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Datos de la sesión actual.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
   /me/password:
     put:
       tags: [me]
       operationId: changeOwnPassword
       summary: Cambia la contraseña y cierra las demás sesiones; conserva los tokens MCP.
+      description: |
+        Conserva la sesión actual. Los fallos de la contraseña actual cuentan para
+        el mismo bloqueo por (usuario, IP) que el login (ADR 0013). La nueva
+        contraseña se valida antes de comprobar el bloqueo y la actual.
       parameters:
         - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordChange"
       responses:
-        "204": { description: Sin contenido }
-        default: { $ref: "#/components/responses/Error" }
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido, nueva contraseña fuera de formato o contraseña actual incorrecta."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token ausente o distinto del de la sesión."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "429":
+          $ref: "#/components/responses/LoginLocked"
+        default:
+          $ref: "#/components/responses/Error"
   /me/tokens:
     get:
       tags: [me]
       operationId: listOwnTokens
       summary: "Tokens MCP propios: nombre, creación y último uso, sin secreto."
+      description: Solo tokens no revocados, ordenados por fecha de creación.
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Tokens activos del usuario.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenList"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
     post:
       tags: [me]
       operationId: createToken
       summary: Crea un token MCP; el secreto se devuelve una sola vez y sin caché.
       parameters:
         - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewToken"
       responses:
-        "201": { description: Creado }
-        default: { $ref: "#/components/responses/Error" }
+        "201":
+          description: Token creado; `token` no se vuelve a mostrar.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedToken"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido o nombre fuera de formato."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token ausente o distinto del de la sesión."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
   /me/tokens/{token_id}:
     delete:
       tags: [me]
@@ -123,26 +317,90 @@ paths:
         - $ref: "#/components/parameters/TokenId"
         - $ref: "#/components/parameters/CsrfHeader"
       responses:
-        "204": { description: Sin contenido }
-        default: { $ref: "#/components/responses/Error" }
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token ausente o distinto del de la sesión."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el token no existe, ya está revocado o es de otro usuario."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
 
   /admin/users:
     get:
       tags: [admin]
       operationId: listUsers
       summary: Usuarios con rol y resumen de permisos.
+      description: Solo admin. Ordenados por nombre sin mayúsculas.
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Lista de usuarios.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserList"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: el usuario no es admin."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
     post:
       tags: [admin]
       operationId: createUser
       summary: Crea un usuario con rol y permisos.
+      description: |
+        Solo admin. La forma del JSON se valida (400) antes de comprobar el rol;
+        el rol (403) se comprueba antes que el formato de nombre y contraseña (400).
+        Las entradas con nivel `none` no se guardan.
       parameters:
         - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewUser"
       responses:
-        "201": { description: Creado }
-        default: { $ref: "#/components/responses/Error" }
+        "201":
+          description: Usuario creado.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido, nombre o contraseña fuera de formato, share repetido o desconocido en la matriz."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido o el usuario no es admin."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "CONFLICT: el nombre ya existe (sin distinguir mayúsculas). SETUP_REQUIRED: falta el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
   /admin/users/{user_id}:
     parameters:
       - $ref: "#/components/parameters/UserId"
@@ -150,66 +408,228 @@ paths:
       tags: [admin]
       operationId: getUser
       summary: Detalle del usuario y sus permisos.
+      description: Solo admin.
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Usuario.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: el usuario no es admin."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el usuario no existe."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
     patch:
       tags: [admin]
       operationId: updateUser
       summary: Cambia nombre o rol; protege al último admin.
+      description: |
+        Solo admin. Los campos omitidos (o `null`) no cambian; un cuerpo `{}`
+        devuelve el usuario sin cambios. El cuerpo se valida (400) antes de
+        comprobar el rol (403). El admin puede cambiarse a sí mismo mientras no
+        sea el último.
       parameters:
         - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserPatch"
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Usuario actualizado.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido o nombre fuera de formato."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido o el usuario no es admin."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el usuario no existe."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "CONFLICT: el nombre ya existe o se degradaría al último admin. SETUP_REQUIRED: falta el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
     delete:
       tags: [admin]
       operationId: deleteUser
       summary: Borra el usuario con sus sesiones y tokens; protege al último admin.
+      description: Solo admin. También borra sus permisos. Puede borrarse a sí mismo si no es el último admin.
       parameters:
         - $ref: "#/components/parameters/CsrfHeader"
       responses:
-        "204": { description: Sin contenido }
-        default: { $ref: "#/components/responses/Error" }
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido o el usuario no es admin."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el usuario no existe."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "CONFLICT: es el último admin. SETUP_REQUIRED: falta el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
   /admin/users/{user_id}/password:
     put:
       tags: [admin]
       operationId: resetUserPassword
       summary: Restablece la contraseña y cierra todas sus sesiones; conserva sus tokens MCP (ADR 0015).
+      description: |
+        Solo admin. Cierra todas las sesiones del usuario, incluida la del propio
+        admin si se restablece a sí mismo. La contraseña se valida (400) antes de
+        comprobar que el usuario existe (404).
       parameters:
         - $ref: "#/components/parameters/UserId"
         - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordReset"
       responses:
-        "204": { description: Sin contenido }
-        default: { $ref: "#/components/responses/Error" }
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido o contraseña fuera de formato."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido o el usuario no es admin."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el usuario no existe."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
   /admin/users/{user_id}/permissions:
     put:
       tags: [admin]
       operationId: replaceUserPermissions
       summary: Sustituye de forma atómica la matriz de permisos del usuario.
+      description: |
+        Solo admin. Los shares no incluidos quedan en `none`; las entradas `none` no
+        se guardan. Se admiten shares conocidos aunque no estén montados.
       parameters:
         - $ref: "#/components/parameters/UserId"
         - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PermissionMatrix"
       responses:
-        "204": { description: Sin contenido }
-        default: { $ref: "#/components/responses/Error" }
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido, share repetido o desconocido."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido o el usuario no es admin."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el usuario no existe."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
   /admin/shares:
     get:
       tags: [admin]
       operationId: listAllShares
       summary: Todos los shares, incluidos los ausentes, para gestionar permisos.
+      description: Solo admin. Ordenados por nombre.
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Shares conocidos.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminShareList"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: el usuario no es admin."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
 
   /shares:
     get:
       tags: [shares]
       operationId: listShares
       summary: "Shares con acceso: permiso, solo lectura, disponibilidad y espacio libre."
+      description: |
+        Solo shares montados en este arranque y con al menos `view` (el admin ve
+        todos con `edit`). Ordenados por nombre (RF-3, ADR 0014).
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Shares visibles.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareList"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
   /shares/{share_id}/entries:
     get:
       tags: [shares]
@@ -451,48 +871,110 @@ components:
       type: apiKey
       in: cookie
       name: discodrilo_session
-      description: Cookie HttpOnly, SameSite=Lax, 30 días; Secure solo bajo HTTPS.
+      description: |
+        Cookie HttpOnly, SameSite=Lax, Path=/; Secure solo bajo HTTPS (ADR 0023).
+        Caduca 30 días después del último uso; cualquier respuesta autenticada
+        puede renovarla con `Set-Cookie` (como mucho una vez por hora).
+    bearer:
+      type: http
+      scheme: bearer
+      description: |
+        Tokens MCP personales (`dsc_` + 32 bytes en base64url, ADR 0023). Los usa
+        `/mcp` a partir de la fase 6; no autentican las rutas REST y no requieren
+        CSRF.
 
   parameters:
     CsrfHeader:
       name: X-CSRF-Token
       in: header
       required: true
-      description: Token CSRF de la sesión (ADR 0018).
-      schema: { type: string }
+      description: |
+        Token CSRF de la sesión (`csrf_token` de `GET /me`), comparado en tiempo
+        constante (ADR 0018). En `/setup` y `/auth/login`, cualquier valor no vacío.
+      schema:
+        type: string
     ShareId:
       name: share_id
       in: path
       required: true
-      schema: { type: string }
+      schema:
+        type: string
     UserId:
       name: user_id
       in: path
       required: true
-      schema: { type: string }
+      schema:
+        type: string
     TokenId:
       name: token_id
       in: path
       required: true
-      schema: { type: string }
+      schema:
+        type: string
     TrashEntryId:
       name: entry_id
       in: path
       required: true
-      schema: { type: string }
+      schema:
+        type: string
     Path:
       name: path
       in: query
       required: true
       description: Ruta relativa al share separada por "/"; la raíz es "".
-      schema: { type: string }
+      schema:
+        type: string
+
+  headers:
+    CacheControl:
+      description: Las respuestas de la API nunca se cachean.
+      schema:
+        type: string
+        const: no-store
+    SetSessionCookie:
+      description: |
+        Cookie de sesión nueva:
+        `discodrilo_session=<token>; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax[; Secure]`.
+        `Secure` solo si la petición llega por HTTPS desde un proxy de confianza.
+      schema:
+        type: string
+    ClearSessionCookie:
+      description: |
+        Borra la cookie: `discodrilo_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax[; Secure]`.
+      schema:
+        type: string
+    RetryAfter:
+      description: Segundos que faltan para que termine el bloqueo (redondeados hacia arriba).
+      schema:
+        type: integer
+        minimum: 1
 
   responses:
     Error:
       description: Error de dominio
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/CacheControl"
       content:
         application/json:
-          schema: { $ref: "#/components/schemas/Error" }
+          schema:
+            $ref: "#/components/schemas/Error"
+    LoginLocked:
+      description: "LOGIN_LOCKED: demasiados fallos para este usuario desde esta IP (ADR 0013)."
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+        Cache-Control:
+          $ref: "#/components/headers/CacheControl"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NoContent:
+      description: Sin contenido.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/CacheControl"
 
   schemas:
     ErrorCode:
@@ -522,8 +1004,308 @@ components:
           type: object
           required: [code, message, request_id]
           properties:
-            code: { $ref: "#/components/schemas/ErrorCode" }
+            code:
+              $ref: "#/components/schemas/ErrorCode"
             message:
               type: string
               description: Mensaje en español, sin rutas del host.
-            request_id: { type: string }
+            request_id:
+              type: string
+
+    Id:
+      type: string
+      description: Identificador opaco.
+    Timestamp:
+      type: string
+      format: date-time
+      description: RFC 3339 UTC con milisegundos (YYYY-MM-DDTHH:MM:SS.sssZ).
+      examples:
+        - "2026-12-06T01:02:03.456Z"
+    Username:
+      type: string
+      description: |
+        1 a 64 caracteres ASCII: letras, números, `.`, `_` y `-` (ADR 0023). Se
+        conserva tal cual; la unicidad y el login no distinguen mayúsculas.
+      minLength: 1
+      maxLength: 64
+      pattern: "^[A-Za-z0-9._-]{1,64}$"
+    NewPassword:
+      type: string
+      description: |
+        De 8 a 1024 caracteres (puntos de código Unicode), sin reglas de
+        complejidad ni normalización (ADR 0023).
+      minLength: 8
+      maxLength: 1024
+      format: password
+    Role:
+      type: string
+      enum: [admin, user]
+    Level:
+      type: string
+      description: |
+        Nivel de un usuario en un share. `none` equivale a no tener fila: se acepta
+        en las peticiones pero nunca aparece en las respuestas.
+      enum: [none, view, edit]
+
+    SetupStatus:
+      type: object
+      required: [setup_required]
+      properties:
+        setup_required:
+          type: boolean
+          description: true mientras no exista ningún usuario.
+    Credentials:
+      type: object
+      description: Primer admin.
+      additionalProperties: false
+      required: [username, password]
+      properties:
+        username:
+          $ref: "#/components/schemas/Username"
+        password:
+          $ref: "#/components/schemas/NewPassword"
+    LoginCredentials:
+      type: object
+      description: Login. No se valida el formato; una credencial que no cumple ADR 0023 responde 401.
+      additionalProperties: false
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+    Me:
+      type: object
+      required: [id, username, role, csrf_token, session_expires_at]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        username:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        csrf_token:
+          type: string
+          description: Valor para la cabecera X-CSRF-Token (ADR 0018).
+        session_expires_at:
+          $ref: "#/components/schemas/Timestamp"
+    PasswordChange:
+      type: object
+      additionalProperties: false
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+          format: password
+        new_password:
+          $ref: "#/components/schemas/NewPassword"
+
+    NewToken:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: |
+            Se recortan los espacios de los extremos; tras recortar debe tener de 1
+            a 64 caracteres y ningún carácter de control (ADR 0023).
+          minLength: 1
+          maxLength: 64
+    Token:
+      type: object
+      required: [id, name, created_at, last_used_at]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        name:
+          type: string
+        created_at:
+          $ref: "#/components/schemas/Timestamp"
+        last_used_at:
+          description: Último uso por MCP (se actualiza como mucho una vez por minuto); null si nunca se ha usado.
+          oneOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+    CreatedToken:
+      description: Token recién creado con su secreto, que solo aparece en esta respuesta.
+      allOf:
+        - $ref: "#/components/schemas/Token"
+        - type: object
+          required: [token]
+          properties:
+            token:
+              type: string
+              description: Secreto completo `dsc_` + 32 bytes en base64url sin relleno.
+              pattern: "^dsc_[A-Za-z0-9_-]{43}$"
+    TokenList:
+      type: object
+      required: [tokens]
+      properties:
+        tokens:
+          type: array
+          items:
+            $ref: "#/components/schemas/Token"
+
+    Permission:
+      type: object
+      additionalProperties: false
+      required: [share_id, level]
+      properties:
+        share_id:
+          $ref: "#/components/schemas/Id"
+        level:
+          $ref: "#/components/schemas/Level"
+    PermissionMatrix:
+      type: object
+      additionalProperties: false
+      required: [permissions]
+      properties:
+        permissions:
+          type: array
+          description: Matriz completa; cada share una sola vez y solo shares conocidos.
+          items:
+            $ref: "#/components/schemas/Permission"
+    UserSummary:
+      type: object
+      required: [id, username, role, created_at, permissions]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        username:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        created_at:
+          $ref: "#/components/schemas/Timestamp"
+        permissions:
+          type: object
+          description: Número de shares con cada nivel guardado.
+          required: [view, edit]
+          properties:
+            view:
+              type: integer
+              minimum: 0
+            edit:
+              type: integer
+              minimum: 0
+    UserList:
+      type: object
+      required: [users]
+      properties:
+        users:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserSummary"
+    User:
+      type: object
+      required: [id, username, role, created_at, updated_at, permissions]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        username:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        created_at:
+          $ref: "#/components/schemas/Timestamp"
+        updated_at:
+          $ref: "#/components/schemas/Timestamp"
+        permissions:
+          type: array
+          description: Permisos guardados (solo `view` y `edit`).
+          items:
+            $ref: "#/components/schemas/Permission"
+    NewUser:
+      type: object
+      additionalProperties: false
+      required: [username, password, role]
+      properties:
+        username:
+          $ref: "#/components/schemas/Username"
+        password:
+          $ref: "#/components/schemas/NewPassword"
+        role:
+          $ref: "#/components/schemas/Role"
+        permissions:
+          type: array
+          description: Matriz inicial; cada share una sola vez y solo shares conocidos.
+          default: []
+          items:
+            $ref: "#/components/schemas/Permission"
+    UserPatch:
+      type: object
+      description: Campos a cambiar; omitidos o null no cambian.
+      additionalProperties: false
+      properties:
+        username:
+          oneOf:
+            - $ref: "#/components/schemas/Username"
+            - type: "null"
+        role:
+          oneOf:
+            - $ref: "#/components/schemas/Role"
+            - type: "null"
+    PasswordReset:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password:
+          $ref: "#/components/schemas/NewPassword"
+
+    AdminShare:
+      type: object
+      required: [id, name, available, read_only, last_seen_at]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        name:
+          type: string
+          description: Nombre de la carpeta bajo /shares.
+        available:
+          type: boolean
+          description: Montado en este arranque.
+        read_only:
+          type: boolean
+          description: Montaje de solo lectura; false si no está montado.
+        last_seen_at:
+          $ref: "#/components/schemas/Timestamp"
+    AdminShareList:
+      type: object
+      required: [shares]
+      properties:
+        shares:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminShare"
+    Share:
+      type: object
+      required: [id, name, access, read_only, free_bytes]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        name:
+          type: string
+        access:
+          type: string
+          description: Nivel efectivo; el admin siempre `edit`, aunque el montaje sea de solo lectura.
+          enum: [view, edit]
+        read_only:
+          type: boolean
+        free_bytes:
+          description: Espacio libre en bytes; null si no se puede obtener.
+          oneOf:
+            - type: integer
+              format: int64
+              minimum: 0
+            - type: "null"
+    ShareList:
+      type: object
+      required: [shares]
+      properties:
+        shares:
+          type: array
+          items:
+            $ref: "#/components/schemas/Share"

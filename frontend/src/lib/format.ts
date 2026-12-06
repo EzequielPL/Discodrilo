@@ -1,0 +1,22 @@
+const UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
+
+const numberFormat = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
+
+/** Tamaño legible en base 1024 ("1,5 GB"). */
+export function formatBytes(bytes: number): string {
+  let value = Math.max(0, bytes);
+  let unit = 0;
+  while (value >= 1024 && unit < UNITS.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${numberFormat.format(value)} ${UNITS[unit]}`;
+}
+
+const dateFormat = new Intl.DateTimeFormat("es-ES", { dateStyle: "medium", timeStyle: "short" });
+
+/** Fecha RFC 3339 en formato local; devuelve el texto original si no es válida. */
+export function formatDate(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : dateFormat.format(date);
+}

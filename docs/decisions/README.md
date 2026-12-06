@@ -27,6 +27,7 @@ añadir una, usa la skill `discodrilo-registrar-decision`.
 | [0020](0020-confinamiento-con-cap-std.md) | Confinamiento de rutas con `cap-std` | aceptada |
 | [0021](0021-zip-en-streaming.md) | ZIP sin compresión en streaming con `zip` | aceptada |
 | [0022](0022-extraccion-de-texto-pdf.md) | Extracción de texto PDF con cuatro defensas | aceptada |
+| [0023](0023-parametros-de-identidad.md) | Parámetros de identidad y alcance de la fase 1 | aceptada |
 
 Repositorio: `EzequielPL/Discodrilo`; imagen: `ghcr.io/ezequielpl/discodrilo`.
 Resultados de la fase 0: [docs/spikes/fase0.md](../spikes/fase0.md).

@@ -1,0 +1,424 @@
+//! Auxiliares compartidos por las pruebas de integración: aplicación sobre
+//! directorios temporales con reloj manual, peticiones con IP de cliente simulada,
+//! sesiones por cookie y comprobación del formato de error común.
+
+// Cada archivo de pruebas usa solo una parte de los auxiliares.
+#![allow(dead_code)]
+
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+
+use axum::body::{Body, Bytes};
+use axum::extract::ConnectInfo;
+use axum::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
+use axum::http::{HeaderMap, Method, Request, StatusCode};
+use axum::Router;
+use discodrilo::clock::Clock;
+use discodrilo::config::Config;
+use discodrilo::AppState;
+use http_body_util::BodyExt;
+use serde_json::{json, Value};
+use tempfile::TempDir;
+use time::macros::datetime;
+use time::OffsetDateTime;
+use tower::ServiceExt;
+
+/// Instante inicial del reloj manual.
+pub const T0: OffsetDateTime = datetime!(2026-12-06 12:00 UTC);
+/// IP del cliente por defecto (socket).
+pub const CLIENT: &str = "192.168.1.10";
+
+pub const ADMIN: &str = "admin";
+pub const ADMIN_PASSWORD: &str = "contraseña-del-admin";
+
+/// Shares que crean las pruebas por defecto.
+pub const DEFAULT_SHARES: &[&str] = &["peliculas", "archivos"];
+
+/// Aplicación de prueba sobre directorios temporales.
+pub struct TestApp {
+    pub state: AppState,
+    router: Router,
+    data: TempDir,
+    shares: TempDir,
+    env: Vec<(String, String)>,
+}
+
+impl TestApp {
+    /// Aplicación sin usuarios con los shares por defecto y una carpeta oculta.
+    pub async fn new() -> Self {
+        Self::with_env(&[]).await
+    }
+
+    /// Como [`TestApp::new`] con variables de entorno adicionales.
+    pub async fn with_env(env: &[(&str, &str)]) -> Self {
+        let data = tempfile::tempdir().expect("directorio de datos");
+        let shares = tempfile::tempdir().expect("directorio de shares");
+        for name in DEFAULT_SHARES.iter().chain([".oculto"].iter()) {
+            std::fs::create_dir(shares.path().join(name)).expect("crea share");
+        }
+        let env: Vec<(String, String)> = env
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        let state = build_state(data.path(), shares.path(), &env, Clock::manual(T0)).await;
+        Self {
+            router: discodrilo::app(state.clone()),
+            state,
+            data,
+            shares,
+            env,
+        }
+    }
+
+    /// Simula un reinicio: cierra la base de datos y vuelve a inicializar sobre los
+    /// mismos directorios (redetecta shares), conservando el reloj.
+    pub async fn restart(self) -> Self {
+        let Self {
+            state,
+            data,
+            shares,
+            env,
+            ..
+        } = self;
+        let clock = state.clock.clone();
+        state.db.close().await;
+        drop(state);
+        let state = build_state(data.path(), shares.path(), &env, clock).await;
+        Self {
+            router: discodrilo::app(state.clone()),
+            state,
+            data,
+            shares,
+            env,
+        }
+    }
+
+    pub fn shares_dir(&self) -> &Path {
+        self.shares.path()
+    }
+
+    pub fn data_dir(&self) -> &Path {
+        self.data.path()
+    }
+
+    pub fn advance(&self, by: time::Duration) {
+        self.state.clock.advance(by);
+    }
+
+    pub async fn send(&self, req: Req) -> Resp {
+        let mut builder = Request::builder().method(req.method).uri(&req.uri);
+        for (name, value) in &req.headers {
+            builder = builder.header(name.as_str(), value.as_str());
+        }
+        let mut request = builder.body(req.body).expect("petición válida");
+        request.extensions_mut().insert(ConnectInfo(req.peer));
+        let response = self
+            .router
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("el router no falla");
+        let status = response.status();
+        let headers = response.headers().clone();
+        let body = response
+            .into_body()
+            .collect()
+            .await
+            .expect("cuerpo legible")
+            .to_bytes();
+        Resp {
+            status,
+            headers,
+            body,
+        }
+    }
+
+    /// Crea el primer admin y devuelve su sesión.
+    pub async fn setup_admin(&self) -> Session {
+        let resp = self
+            .send(Req::post("/api/v1/setup").pre_session_csrf().json(json!({
+                "username": ADMIN,
+                "password": ADMIN_PASSWORD,
+            })))
+            .await;
+        assert_eq!(resp.status, StatusCode::CREATED, "setup: {}", resp.text());
+        resp.session()
+    }
+
+    pub async fn login(&self, username: &str, password: &str) -> Resp {
+        self.login_from(username, password, Req::post("/api/v1/auth/login"))
+            .await
+    }
+
+    /// Login con una petición base (para fijar IP o cabeceras de proxy).
+    pub async fn login_from(&self, username: &str, password: &str, base: Req) -> Resp {
+        self.send(base.pre_session_csrf().json(json!({
+            "username": username,
+            "password": password,
+        })))
+        .await
+    }
+
+    pub async fn login_ok(&self, username: &str, password: &str) -> Session {
+        let resp = self.login(username, password).await;
+        assert_eq!(resp.status, StatusCode::OK, "login: {}", resp.text());
+        resp.session()
+    }
+
+    /// Crea un usuario como `admin` y devuelve su id.
+    pub async fn create_user(
+        &self,
+        admin: &Session,
+        username: &str,
+        password: &str,
+        role: &str,
+        permissions: Value,
+    ) -> String {
+        let resp = self
+            .send(Req::post("/api/v1/admin/users").session(admin).json(json!({
+                "username": username,
+                "password": password,
+                "role": role,
+                "permissions": permissions,
+            })))
+            .await;
+        assert_eq!(resp.status, StatusCode::CREATED, "alta: {}", resp.text());
+        resp.json()["id"]
+            .as_str()
+            .expect("id del usuario")
+            .to_owned()
+    }
+
+    /// Ids de los shares por nombre, según `GET /admin/shares`.
+    pub async fn share_ids(&self, admin: &Session) -> HashMap<String, String> {
+        let resp = self
+            .send(Req::get("/api/v1/admin/shares").session(admin))
+            .await;
+        assert_eq!(resp.status, StatusCode::OK);
+        resp.json()["shares"]
+            .as_array()
+            .expect("lista de shares")
+            .iter()
+            .map(|s| {
+                (
+                    s["name"].as_str().expect("nombre").to_owned(),
+                    s["id"].as_str().expect("id").to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    /// Estado de `GET /me` con la sesión.
+    pub async fn me_status(&self, session: &Session) -> StatusCode {
+        self.send(Req::get("/api/v1/me").session(session))
+            .await
+            .status
+    }
+
+    /// Comprueba el formato de error común (`{"error":{code,message,request_id}}`),
+    /// el estado HTTP, el mensaje en español y que no aparecen rutas del host.
+    pub fn assert_error(&self, resp: &Resp, status: StatusCode, code: &str) {
+        assert_eq!(resp.status, status, "cuerpo: {}", resp.text());
+        let body = resp.json();
+        let error = body["error"].as_object().expect("objeto error");
+        assert_eq!(error.len(), 3, "solo code, message y request_id: {body}");
+        assert_eq!(error["code"], code, "cuerpo: {body}");
+        let message = error["message"].as_str().expect("mensaje");
+        assert!(!message.is_empty());
+        let lower = message.to_lowercase();
+        for english in [
+            "invalid",
+            "not found",
+            "failed",
+            "unauthorized",
+            "forbidden",
+        ] {
+            assert!(!lower.contains(english), "mensaje en español: {message}");
+        }
+        let request_id = error["request_id"].as_str().expect("request_id");
+        assert!(!request_id.is_empty());
+        let text = resp.text();
+        for dir in [self.data_dir(), self.shares_dir()] {
+            let dir = dir.to_string_lossy();
+            assert!(!text.contains(dir.as_ref()), "ruta del host en {text}");
+        }
+        assert!(!text.contains("/shares") && !text.contains("/data"));
+    }
+}
+
+async fn build_state(
+    data: &Path,
+    shares: &Path,
+    env: &[(String, String)],
+    clock: Clock,
+) -> AppState {
+    let mut vars: HashMap<String, String> = env.iter().cloned().collect();
+    vars.insert(
+        "DISCODRILO_DATA_DIR".to_owned(),
+        path_string(data.to_path_buf()),
+    );
+    vars.insert(
+        "DISCODRILO_SHARES_DIR".to_owned(),
+        path_string(shares.to_path_buf()),
+    );
+    let config = Config::from_lookup(|name| vars.get(name).cloned()).expect("config válida");
+    AppState::initialize(config, clock)
+        .await
+        .expect("estado inicializado")
+}
+
+fn path_string(path: PathBuf) -> String {
+    path.into_os_string()
+        .into_string()
+        .expect("ruta temporal UTF-8")
+}
+
+/// Sesión web: token de la cookie y token CSRF.
+#[derive(Debug, Clone)]
+pub struct Session {
+    pub token: String,
+    pub csrf: String,
+    pub user_id: String,
+}
+
+/// Petición de prueba.
+pub struct Req {
+    method: Method,
+    uri: String,
+    headers: Vec<(String, String)>,
+    body: Body,
+    peer: SocketAddr,
+}
+
+impl Req {
+    pub fn new(method: Method, uri: &str) -> Self {
+        Self {
+            method,
+            uri: uri.to_owned(),
+            headers: Vec::new(),
+            body: Body::empty(),
+            peer: SocketAddr::new(CLIENT.parse().expect("ip"), 50000),
+        }
+    }
+
+    pub fn get(uri: &str) -> Self {
+        Self::new(Method::GET, uri)
+    }
+
+    pub fn post(uri: &str) -> Self {
+        Self::new(Method::POST, uri)
+    }
+
+    pub fn put(uri: &str) -> Self {
+        Self::new(Method::PUT, uri)
+    }
+
+    pub fn patch(uri: &str) -> Self {
+        Self::new(Method::PATCH, uri)
+    }
+
+    pub fn delete(uri: &str) -> Self {
+        Self::new(Method::DELETE, uri)
+    }
+
+    pub fn uri(&self) -> &str {
+        &self.uri
+    }
+
+    pub fn header(mut self, name: &str, value: &str) -> Self {
+        self.headers.push((name.to_owned(), value.to_owned()));
+        self
+    }
+
+    /// IP del socket del cliente.
+    pub fn peer_ip(mut self, ip: &str) -> Self {
+        self.peer = SocketAddr::new(ip.parse().expect("ip"), 50000);
+        self
+    }
+
+    pub fn json(mut self, value: Value) -> Self {
+        self.headers
+            .push((CONTENT_TYPE.as_str().to_owned(), "application/json".into()));
+        self.body = Body::from(value.to_string());
+        self
+    }
+
+    pub fn cookie(self, token: &str) -> Self {
+        self.header(COOKIE.as_str(), &format!("discodrilo_session={token}"))
+    }
+
+    pub fn csrf(self, value: &str) -> Self {
+        self.header("x-csrf-token", value)
+    }
+
+    /// Cabecera CSRF de setup y login (cualquier valor no vacío).
+    pub fn pre_session_csrf(self) -> Self {
+        self.csrf("1")
+    }
+
+    /// Cookie y CSRF de la sesión.
+    pub fn session(self, session: &Session) -> Self {
+        let csrf = session.csrf.clone();
+        self.cookie(&session.token).csrf(&csrf)
+    }
+}
+
+/// Respuesta de prueba con el cuerpo ya leído.
+#[derive(Debug)]
+pub struct Resp {
+    pub status: StatusCode,
+    pub headers: HeaderMap,
+    pub body: Bytes,
+}
+
+impl Resp {
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&self.body).into_owned()
+    }
+
+    pub fn json(&self) -> Value {
+        serde_json::from_slice(&self.body)
+            .unwrap_or_else(|e| panic!("JSON inválido ({e}): {}", self.text()))
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name).and_then(|v| v.to_str().ok())
+    }
+
+    /// `Set-Cookie` de la sesión, si lo hay.
+    pub fn session_set_cookie(&self) -> Option<&str> {
+        self.headers
+            .get_all(SET_COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .find(|v| v.starts_with("discodrilo_session="))
+    }
+
+    /// Valor de la cookie de sesión fijada en la respuesta.
+    pub fn session_token(&self) -> Option<String> {
+        let cookie = self.session_set_cookie()?;
+        let value = cookie
+            .strip_prefix("discodrilo_session=")?
+            .split(';')
+            .next()?;
+        Some(value.to_owned())
+    }
+
+    /// Sesión creada por setup o login.
+    pub fn session(&self) -> Session {
+        let body = self.json();
+        Session {
+            token: self.session_token().expect("cookie de sesión"),
+            csrf: body["csrf_token"].as_str().expect("csrf_token").to_owned(),
+            user_id: body["id"].as_str().expect("id").to_owned(),
+        }
+    }
+
+    pub fn error_code(&self) -> String {
+        self.json()["error"]["code"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    }
+}

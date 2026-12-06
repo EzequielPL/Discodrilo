@@ -21,7 +21,8 @@ Se usa `pdf-extract` con cuatro defensas obligatorias:
 4. **Salida acotada**: el texto se trunca a 1 MB (ADR 0009).
 
 ## Consecuencias
-- `panic = "unwind"` aumenta algo el binario; se mide en la fase 1.
+- `panic = "unwind"` aumenta el binario en 356 KB: 4 086 640 bytes frente a
+  3 730 288 con `abort` (musl amd64, fase 1, medido el 2026-12-06).
 - Pruebas en la fase 6: PDF válido con acentos, cifrado, corrupto (sin caída del
   proceso), bomba de descompresión (rechazo rápido sin crecimiento de memoria) y
   dos extracciones simultáneas.

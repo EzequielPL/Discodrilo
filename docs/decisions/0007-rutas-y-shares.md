@@ -9,7 +9,7 @@
   sus permisos anteriores (se documenta en el README).
 - Los elementos ocultos no se listan **ni son accesibles por ruta directa**, incluido
   `.discodrilo`, por REST y por MCP.
-- Resolución confinada con descriptores (`openat2` en Linux); los symlinks externos
+- Resolución confinada con descriptores (implementada con `cap-std`, ADR 0020); los symlinks externos
   se muestran deshabilitados sin revelar su destino; las mutaciones actúan sobre el
   enlace.
 - Un `rename` que cruza dispositivos devuelve `CROSS_DEVICE_OPERATION`; no se

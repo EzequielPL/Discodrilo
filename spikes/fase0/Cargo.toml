@@ -1,0 +1,31 @@
+# Pruebas técnicas de la fase 0 (docs/spikes/fase0.md). Crate desechable, fuera del
+# workspace principal: no forma parte del binario ni de la CI.
+[workspace]
+
+[package]
+name = "fase0"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+cap-std = "4.0.3"
+crc32fast = "1.5.6"
+pdf-extract = "0.12.1"
+zip = { version = "9.9.0", default-features = false }
+
+[dev-dependencies]
+flate2 = "1.1.11"
+lopdf = "0.48.0"
+tempfile = "3.27.0"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix = { version = "1.1.6", features = ["fs"] }
+
+# Mide el impacto en tamaño con el mismo perfil que el binario real.
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "z"
+panic = "abort"
+strip = true

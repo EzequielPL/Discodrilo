@@ -20,9 +20,9 @@ abre, lista ni renombra rutas directamente.
 
 ## Resolución
 
-- No basta `canonicalize()` más comprobar prefijo (carrera TOCTOU). Resuelve
-  componente a componente con descriptores relativos al directorio del share
-  (`openat2` con `RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS` en Linux; ver ADR 0007).
+- No basta `canonicalize()` más comprobar prefijo (carrera TOCTOU). Toda operación
+  se hace relativa al `cap_std::fs::Dir` del share, solo dentro de
+  `backend/src/filesystem`; nunca con `std::fs` y rutas absolutas (ADR 0020).
 - Symlink que apunta fuera del share: se lista **deshabilitado**, sin revelar el
   destino, y no se puede leer ni descargar a través de él.
 - Las mutaciones sobre un symlink actúan sobre el enlace, no sobre su destino.

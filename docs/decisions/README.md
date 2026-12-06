@@ -24,6 +24,9 @@ añadir una, usa la skill `discodrilo-registrar-decision`.
 | [0017](0017-variables-de-desarrollo.md) | `DISCODRILO_SHARES_DIR` y `DISCODRILO_DATA_DIR` para desarrollo | aceptada |
 | [0018](0018-token-csrf.md) | Token CSRF por sesión en cabecera `X-CSRF-Token` | aceptada |
 | [0019](0019-descarga-zip-en-dos-pasos.md) | Descarga ZIP en dos pasos (`POST` + `GET`) | aceptada |
+| [0020](0020-confinamiento-con-cap-std.md) | Confinamiento de rutas con `cap-std` | aceptada |
+| [0021](0021-zip-en-streaming.md) | ZIP sin compresión en streaming con `zip` | aceptada |
+| [0022](0022-extraccion-de-texto-pdf.md) | Extracción de texto PDF con cuatro defensas | aceptada |
 
-Pendiente para publicar: propietario y nombre del repositorio GitHub y destino GHCR.
-Pendiente de la fase 0: biblioteca de extracción de PDF compatible con musl.
+Repositorio: `EzequielPL/Discodrilo`; imagen: `ghcr.io/ezequielpl/discodrilo`.
+Resultados de la fase 0: [docs/spikes/fase0.md](../spikes/fase0.md).

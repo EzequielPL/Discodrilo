@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["backend"]
+exclude = ["spikes"]
 
 [workspace.package]
 version = "0.1.0"
@@ -25,5 +26,5 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 codegen-units = 1
 lto = true
 opt-level = "z"
-panic = "abort"
+panic = "unwind" # ADR 0022
 strip = true

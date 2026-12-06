@@ -1,0 +1,27 @@
+# Rust
+/target/
+
+# Frontend
+node_modules/
+/frontend/dist/
+/frontend/coverage/
+/frontend/test-results/
+/frontend/playwright-report/
+
+# Datos locales de desarrollo
+/dev-data/
+*.db
+*.db-shm
+*.db-wal
+
+# Entorno y editores
+.env
+.env.*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Configuración local de agentes
+.claude/settings.local.json

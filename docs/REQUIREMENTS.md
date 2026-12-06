@@ -1,0 +1,226 @@
+# Discodrilo — Solicitud técnica
+
+**Versión:** 1.0 · **Fecha:** 2026-12-05
+
+## 1. Resumen
+
+Aplicación web autoalojada, distribuida como **una única imagen Docker**, que
+expone una o varias carpetas del host para navegarlas, subir, descargar y
+organizar archivos desde el navegador. Multiusuario con permisos por carpeta.
+Incluye un servidor **MCP** para acceso desde asistentes de IA.
+
+Se despliega en un servidor doméstico que también sirve contenido multimedia
+(Plex/Jellyfin). Uso en red local o por VPN (Tailscale).
+
+## 2. Alcance
+
+### Incluido
+
+- Navegación, subida, descarga, creación de carpetas, renombrado, movimiento y
+  borrado (con papelera).
+- Previsualización de PDF, texto e imágenes.
+- Búsqueda por nombre.
+- Gestión de usuarios y permisos desde la web.
+- Servidor MCP.
+- README, repositorio en GitHub, CI y publicación de la imagen.
+
+### Excluido (v1)
+
+- SMB/Samba, WebDAV o cualquier montaje como unidad de red.
+- Exposición a internet: HTTPS, enlaces públicos, registro abierto.
+- Reproducción de vídeo/audio, miniaturas, transcodificación.
+- Cuotas por usuario, sincronización de escritorio.
+
+## 3. Stack obligatorio
+
+| Capa | Tecnología |
+|---|---|
+| Backend | **Rust** — `axum`, `tokio`, SQLite (`sqlx` o `rusqlite`), `argon2`, `tower-http` |
+| Frontend | **React + Vite** + TypeScript + Tailwind |
+| MCP | SDK oficial de Rust (`rmcp`) o equivalente, transporte Streamable HTTP |
+| Empaquetado | Frontend embebido en el binario (`rust-embed`); binario estático (musl) |
+| Imagen | Docker multi-stage, base `alpine` o `distroless` |
+
+Restricción: **un solo contenedor y un solo proceso**. Sin `docker compose`
+obligatorio ni servicios auxiliares.
+
+## 4. Despliegue y configuración
+
+```bash
+docker run -d --name discodrilo \
+  -p 8080:8080 \
+  -e PUID=1000 -e PGID=1000 \
+  -v /media/peliculas:/shares/peliculas \
+  -v /data/archivos:/shares/archivos:ro \
+  -v discodrilo-data:/data \
+  ghcr.io/<usuario>/discodrilo:latest
+```
+
+- Cada subcarpeta de `/shares` es una **carpeta compartida**, detectada al
+  arrancar; su nombre es el del directorio.
+- Montajes `:ro` se tratan como solo lectura para todos.
+- `/data` contiene la base de datos SQLite (usuarios, permisos, sesiones,
+  tokens).
+
+| Variable | Defecto | Descripción |
+|---|---|---|
+| `PUID` / `PGID` | `1000` | Dueño de los archivos creados |
+| `UMASK` | `002` | Máscara de permisos de archivos creados |
+| `PORT` | `8080` | Puerto HTTP |
+| `TZ` | `UTC` | Zona horaria |
+| `TRUSTED_PROXIES` | vacío | Proxies cuyo `X-Forwarded-For` se acepta |
+
+## 5. Requisitos funcionales
+
+### RF-1 Primer arranque
+Si no existen usuarios, toda ruta redirige a una pantalla de bienvenida donde
+se crea el primer usuario, con rol admin. Tras ello la pantalla deja de estar
+disponible.
+
+### RF-2 Autenticación
+Login con usuario y contraseña. Sesión por cookie de 30 días. Si la sesión
+caduca, se redirige al login y luego a la ruta original. Cada usuario puede
+cambiar su contraseña (cierra sus otras sesiones).
+
+### RF-3 Usuarios y permisos
+- Roles: **admin** (acceso total y gestión) y **usuario**.
+- Permiso por usuario y carpeta compartida: `ninguno`, `ver` (navegar,
+  descargar, previsualizar, buscar) o `editar` (además subir, crear,
+  renombrar, mover, borrar).
+- El admin crea, edita y borra usuarios, restablece contraseñas y asigna
+  permisos. No se puede eliminar ni degradar al último admin.
+- Carpetas nuevas: `ninguno` para no-admins. Los permisos de una carpeta que
+  desaparece se conservan por si reaparece.
+- Un usuario solo ve las carpetas a las que tiene acceso.
+
+### RF-4 Navegación
+Listado con nombre, tipo, tamaño y fecha; ordenación; selección múltiple;
+migas de pan. Los archivos ocultos (`.*`) no se muestran. Debe funcionar con
+carpetas de miles de elementos.
+
+### RF-5 Subida
+- Archivos y carpetas completas, por botón o arrastrar y soltar.
+- **Reanudable** mediante protocolo **tus 1.0** (núcleo + `creation` +
+  `termination`), implementado en el backend.
+- Escritura en `<share>/.discodrilo/uploads` y `rename` atómico al destino al
+  completar. Subidas abandonadas se eliminan a las 24 h.
+- Conflictos de nombre detectados antes de transferir: reemplazar, renombrar
+  (`archivo (1).ext`) u omitir, con "aplicar a todos". Carpetas existentes se
+  fusionan.
+- Se excluyen `.DS_Store`, `Thumbs.db`, `desktop.ini` y `._*`.
+- Panel de progreso con velocidad, tiempo restante, pausa, reintento y motivo
+  de error (disco lleno, sin permiso, solo lectura).
+
+### RF-6 Descarga
+Archivos en streaming con soporte `Range`. Carpetas o selección múltiple como
+`.zip` generado al vuelo, sin compresión, excluyendo ocultos.
+
+### RF-7 Gestión
+Crear carpeta, renombrar y mover (dentro de la misma carpeta compartida).
+Nombres que empiecen por `.` no permitidos.
+
+### RF-8 Papelera
+- Borrar mueve a `<share>/.discodrilo/trash`. Purga automática a los 30 días.
+- Usuarios con `editar` ven la papelera y restauran (a la ruta original; si
+  existe, como `nombre (restaurado)`).
+- Solo un admin puede borrar definitivamente o vaciar.
+
+### RF-9 Previsualización
+PDF, texto (hasta 1 MB) e imágenes soportadas por el navegador (SVG sin
+ejecución de scripts), con navegación anterior/siguiente. Otros tipos: opción
+de descarga.
+
+### RF-10 Búsqueda
+Por nombre, sin distinguir mayúsculas ni acentos, recursiva en la carpeta
+compartida actual. Sin índice. Máximo 200 resultados y 10 s; se avisa si hay
+más.
+
+### RF-11 MCP
+- Endpoint `/mcp` en el mismo binario y puerto.
+- Autenticación con **tokens personales** (`Authorization: Bearer`), creados
+  y revocados por cada usuario en "Mi cuenta", mostrados una sola vez,
+  guardados con hash, con fecha de último uso.
+- Cada llamada se ejecuta con los permisos del usuario dueño del token.
+- Herramientas: `list_shares`, `list_dir`, `search`, `get_info`, `read_file`
+  (texto y PDF como texto, hasta 1 MB), `create_folder`, `rename`, `move`,
+  `delete` (siempre a la papelera), `write_file` (hasta 10 MB; error si existe
+  salvo `overwrite: true`).
+- Sin herramientas de administración.
+
+## 6. Requisitos no funcionales
+
+- **Seguridad:** toda ruta se valida contra la carpeta compartida tras resolver
+  symlinks; symlinks que apuntan fuera se muestran deshabilitados. Contraseñas
+  con argon2id. Cookie `HttpOnly`, `SameSite=Lax`, `Secure` solo bajo HTTPS.
+  Protección CSRF por cabecera. Límite de 5 intentos de login fallidos por
+  usuario/IP con bloqueo de 1 minuto.
+- **Archivos grandes:** subidas y descargas en streaming, sin cargar en
+  memoria; archivos de decenas de GB.
+- **Permisos en disco:** archivos creados con `PUID`/`PGID`/`UMASK`.
+- **Imagen:** multi-arquitectura (`amd64`, `arm64`), objetivo < 30 MB.
+- **UI:** en español, modo claro/oscuro según el sistema, responsive (móvil
+  usable). Diseño cuidado y propio; no un panel de administración genérico.
+- **Extensibilidad:** la lógica de permisos debe ser un módulo independiente,
+  reutilizable por futuros accesos (SMB/WebDAV).
+
+## 7. Pantallas
+
+| Pantalla | Contenido y estados |
+|---|---|
+| Bienvenida | Crear admin; errores de validación |
+| Login | Error de credenciales; bloqueo con cuenta atrás; sesión caducada |
+| Inicio | Tarjetas por carpeta (permiso, solo lectura, espacio libre); vacío sin carpetas asignadas; vacío sin montajes (admin) |
+| Navegador | Listado, acciones según permiso, menú Subir (archivos/carpeta), aviso de solo lectura, vacío, cargando, error |
+| Navegador (móvil) | Lista compacta, menú por elemento, selección por pulsación larga, botón flotante de subida |
+| Overlay de arrastre | Solo con permiso `editar` |
+| Panel de subidas | Progreso, pausa, error con motivo, conflicto pendiente, completado, minimizado; aviso al cerrar la pestaña |
+| Diálogo de conflicto | Reemplazar / renombrar / omitir, aplicar a todos |
+| Nueva carpeta / Renombrar | Validación de nombre |
+| Mover a… | Selector de carpeta, crear carpeta, destinos inválidos deshabilitados |
+| Confirmar borrado | A papelera; variante definitiva para admin |
+| Visor | PDF, texto, imagen; anterior/siguiente; no previsualizable |
+| Búsqueda | Buscando, resultados con ruta, sin resultados, límite alcanzado |
+| Papelera | Ruta original, autor, días restantes; restaurar; vaciar (admin); vacía |
+| Admin › Usuarios | Lista con rol y resumen de permisos |
+| Admin › Usuario | Datos, rol, matriz de permisos (oculta para admin), errores |
+| Mi cuenta | Cambio de contraseña; tokens MCP (crear, copiar una vez, revocar) |
+| Error | 404; servidor inalcanzable |
+| Avisos (toasts) | Éxito y error |
+
+Maquetas de referencia: pendientes; se adjuntarán en `docs/mockups/`.
+
+## 8. Entregables
+
+1. Código fuente en un repositorio de **GitHub**.
+2. `Dockerfile` multi-stage.
+3. **CI (GitHub Actions)** en cada push/PR: `cargo fmt --check`, `clippy`,
+   `cargo test`, lint, typecheck y tests del frontend, build de la imagen.
+4. **Release** al crear un tag `v*`: imagen multi-arquitectura publicada en
+   `ghcr.io` con etiqueta de versión y `latest`.
+5. **README completo** en español: descripción y capturas, inicio rápido,
+   variables de entorno, montaje de carpetas y convivencia con
+   Plex/Jellyfin, usuarios y permisos, papelera, configuración del MCP en
+   Claude con lista de herramientas, actualización y copia de seguridad de
+   `/data`, acceso remoto por Tailscale, desarrollo local y publicación de
+   versiones.
+6. Tests: unitarios de permisos y validación de rutas (incluye path traversal
+   y symlinks), integración de la API y del protocolo tus.
+
+## 9. Criterios de aceptación
+
+- Con un único `docker run` la aplicación arranca y muestra la bienvenida.
+- Un usuario con `ver` no puede modificar nada, ni por web ni por MCP.
+- Un usuario sin acceso a una carpeta no puede listarla ni descargar de ella
+  por ninguna ruta, incluidas rutas manipuladas y symlinks.
+- Una subida de 20 GB interrumpida se reanuda sin volver a empezar y el
+  archivo no aparece con su nombre final hasta completarse.
+- Los archivos subidos pertenecen a `PUID:PGID` y son legibles por otros
+  servicios del host.
+- Un archivo borrado puede restaurarse desde la papelera durante 30 días.
+- Un cliente MCP con token opera con los permisos de su usuario.
+- Un tag `v*` publica la imagen en `ghcr.io` para `amd64` y `arm64`.
+
+## 10. Decisiones abiertas al desarrollador
+
+Estructura interna del código, biblioteca de componentes base, formato de la
+API REST, `sqlx` vs `rusqlite`, base de la imagen y tamaño de trozo de subida.

@@ -1,0 +1,10 @@
+target
+**/node_modules
+frontend/dist
+dev-data
+docs
+tests
+.git
+.github
+.claude
+*.md

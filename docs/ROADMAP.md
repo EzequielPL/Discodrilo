@@ -1,0 +1,18 @@
+# Roadmap
+
+Fases del plan aprobado (2026-12-05). Cada fase termina con sus pruebas pasando y con
+la skill `discodrilo-verificar`. Ninguna fase se da por completada sin cumplir su
+criterio de salida.
+
+| Fase | Trabajo | Criterio de salida |
+|---|---|---|
+| **0. Contratos y riesgos** | Decisiones (`docs/decisions/`), OpenAPI, contrato MCP, pruebas técnicas de musl, biblioteca PDF, confinamiento de rutas (`openat2`) y ZIP64. Generar `Cargo.lock`. | Viabilidad comprobada en `amd64` y `arm64`; riesgos abiertos identificados. |
+| **1. Base, identidad y autorización** | SQLite y migraciones, setup, login, sesiones, CSRF, usuarios, permisos, tokens MCP, SPA embebida. | Setup concurrente seguro, último admin protegido, CSRF y bloqueo de login probados, matriz de permisos completa. |
+| **2. Filesystem y lectura** | Descubrimiento de shares, rutas seguras, listado, info, búsqueda, descarga con `Range` y ZIP. Explorador básico. | Sin acceso no se obtiene nada por ninguna ruta; traversal, symlinks, ocultos, `Range`, ZIP64 y miles de entradas probados. |
+| **3. Gestión y papelera** | Crear, renombrar, mover, borrar, restaurar, purga y reconciliación. | Restauración con conflictos, 30 días, purga solo admin, fallos inyectados sin pérdida silenciosa. |
+| **4. Subida reanudable** | tus, plan de conflictos, carpetas, staging, progreso y limpieza de 24 h. | Protocolo, offsets, `ro`, permisos revocados y disco lleno probados; 20 GB interrumpida y reanudada con hash correcto. |
+| **5. UI y visores** | Todas las pantallas de §7, Forest y claro, móvil, accesibilidad y visor PDF/texto/imagen. | E2E de admin, `editar` y `ver`; SVG sin scripts; teclado y foco; las subidas siguen al navegar. |
+| **6. MCP** | `rmcp`, las diez herramientas, errores y guía del cliente. | Cliente MCP real, paridad con REST, revocación efectiva, límites, sin herramientas de administración. |
+| **7. Distribución y entrega** | Docker definitivo, CI y release, README completo, copia de seguridad. | Un proceso, ambas arquitecturas, PUID/PGID/UMASK correctos, imagen < 30 MB medida, tag `v*` publica versión y `latest`. |
+
+Bibliotecas del frontend: ADR 0004. Procedimientos de aceptación: `tests/acceptance/`.

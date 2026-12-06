@@ -1,0 +1,29 @@
+# Decisiones (ADR)
+
+Decisiones aprobadas sobre lo que `REQUIREMENTS.md` deja abierto o ambiguo. Para
+añadir una, usa la skill `discodrilo-registrar-decision`.
+
+| ADR | Decisión | Estado |
+|---|---|---|
+| [0001](0001-sqlx-sqlite.md) | `sqlx` con SQLite, WAL y migraciones | aceptada |
+| [0002](0002-imagen-alpine-musl-un-proceso.md) | Alpine + binario musl; un proceso que abandona privilegios | aceptada |
+| [0003](0003-mcp-rmcp.md) | MCP con `rmcp` y Streamable HTTP en `/mcp` | aceptada |
+| [0004](0004-bibliotecas-frontend.md) | Bibliotecas del frontend | aceptada |
+| [0005](0005-subidas-tus.md) | Subidas tus: trozos de 8 MiB, preflight y revalidación | aceptada |
+| [0006](0006-tema-visual.md) | Forest oscuro y adaptación clara automática | aceptada |
+| [0007](0007-rutas-y-shares.md) | Shares por nombre, ocultos bloqueados, sin operaciones entre dispositivos | aceptada |
+| [0008](0008-reemplazo-y-restauracion.md) | Reemplazo atómico sin versionado; restauración recrea padres | aceptada |
+| [0009](0009-limites-mcp.md) | Límites de `read_file` y `write_file` | aceptada |
+| [0010](0010-identidad-y-sesiones.md) | Primer arranque, nombres de usuario y tokens al cambiar contraseña | aceptada |
+| [0011](0011-api-rest-versionada.md) | API REST versionada en `/api/v1` con errores comunes | aceptada |
+| [0012](0012-licencia-mit.md) | Licencia MIT | aceptada |
+| [0013](0013-bloqueo-de-login.md) | Bloqueo de login por usuario + IP, en memoria | aceptada |
+| [0014](0014-share-sin-acceso-403.md) | Share sin acceso responde 403 | aceptada |
+| [0015](0015-reset-de-contrasena-por-admin.md) | El reset del admin cierra sesiones y conserva tokens | aceptada |
+| [0016](0016-barra-invertida-en-nombres.md) | `\` válida en nombres existentes, prohibida en nuevos | aceptada |
+| [0017](0017-variables-de-desarrollo.md) | `DISCODRILO_SHARES_DIR` y `DISCODRILO_DATA_DIR` para desarrollo | aceptada |
+| [0018](0018-token-csrf.md) | Token CSRF por sesión en cabecera `X-CSRF-Token` | aceptada |
+| [0019](0019-descarga-zip-en-dos-pasos.md) | Descarga ZIP en dos pasos (`POST` + `GET`) | aceptada |
+
+Pendiente para publicar: propietario y nombre del repositorio GitHub y destino GHCR.
+Pendiente de la fase 0: biblioteca de extracción de PDF compatible con musl.

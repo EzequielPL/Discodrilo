@@ -1,0 +1,8 @@
+# Validación del contrato en CI (job "contracts").
+extends:
+  - recommended
+rules:
+  # Esqueleto de la fase 0: los cuerpos y respuestas se detallan en la fase de cada
+  # endpoint (ADR 0011). Se endurecen cuando el contrato esté completo.
+  operation-4xx-response: off
+  no-server-example.com: off

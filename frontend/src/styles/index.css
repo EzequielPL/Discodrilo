@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+/*
+ * Tokens del sistema visual (docs/DESIGN_SYSTEM.md).
+ * Claro: adaptación Clean. Oscuro: Forest. Tema automático según el sistema.
+ * Los componentes usan solo estos tokens (bg-bg, text-fg, border-line…).
+ */
+@theme {
+  --color-bg: #f8faf9;
+  --color-sidebar: #eef4ef;
+  --color-surface: #ffffff;
+  --color-line: #dce7df;
+  --color-fg: #192c23;
+  --color-muted: #64796d;
+  --color-accent: #168653;
+  --color-accent-strong: #11643e;
+  --color-selection: #e7f5ed;
+  --color-on-accent: #ffffff;
+
+  --font-sans: "Geist", system-ui, sans-serif;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --spacing-sidebar: 240px;
+  --spacing-header: 64px;
+  --spacing-row: 48px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #101713;
+    --color-sidebar: #19231d;
+    --color-surface: #1b2820;
+    --color-line: #2a382f;
+    --color-fg: #e5eee8;
+    --color-muted: #91a498;
+    --color-accent: #4ade80;
+    --color-accent-strong: #22c55e;
+    --color-selection: #1f3527;
+    --color-on-accent: #10271b;
+  }
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}

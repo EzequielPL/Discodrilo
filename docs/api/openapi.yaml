@@ -1,0 +1,529 @@
+openapi: 3.1.0
+info:
+  title: Discodrilo API
+  version: 0.1.0
+  license:
+    name: MIT
+    identifier: MIT
+  description: |
+    API REST de Discodrilo. Esqueleto de la fase 0: rutas y convenciones aprobadas.
+    Los esquemas de petición y respuesta se completan en la fase que implementa
+    cada endpoint (skill discodrilo-backend-dominio).
+
+    Convenciones (ADR 0011): JSON salvo transferencias; rutas relativas al share
+    separadas por "/", raíz ""; tamaños en bytes; fechas RFC 3339 UTC; ids opacos.
+    Toda mutación autenticada por cookie exige la cabecera X-CSRF-Token (ADR 0018).
+    Un share sin acceso responde 403 y un id de share inexistente, 404 (ADR 0014).
+servers:
+  - url: /api/v1
+
+security:
+  - session: []
+
+tags:
+  - name: setup
+    description: Primer arranque (RF-1).
+  - name: auth
+    description: Login y sesiones (RF-2).
+  - name: me
+    description: Mi cuenta y tokens MCP (RF-2, RF-11).
+  - name: admin
+    description: Usuarios y permisos (RF-3).
+  - name: shares
+    description: Navegación, gestión, búsqueda, descarga y previsualización (RF-4, RF-6, RF-7, RF-9, RF-10).
+  - name: trash
+    description: Papelera (RF-8).
+  - name: uploads
+    description: Subida reanudable tus 1.0 (RF-5).
+
+paths:
+  /setup/status:
+    get:
+      tags: [setup]
+      operationId: getSetupStatus
+      summary: Indica si falta crear el primer admin (RF-1).
+      security: []
+      responses:
+        "200": { description: OK }
+  /setup:
+    post:
+      tags: [setup]
+      operationId: createFirstAdmin
+      summary: Crea el primer admin e inicia sesión; 409 si ya existe.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "201": { description: Creado }
+        default: { $ref: "#/components/responses/Error" }
+
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: "Login; 429 LOGIN_LOCKED con Retry-After tras 5 fallos por usuario + IP (ADR 0013)."
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: Invalida la sesión actual.
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "204": { description: Sin contenido }
+        default: { $ref: "#/components/responses/Error" }
+
+  /me:
+    get:
+      tags: [me]
+      operationId: getMe
+      summary: "Usuario actual, rol, vencimiento de la sesión y token CSRF (ADR 0018)."
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+  /me/password:
+    put:
+      tags: [me]
+      operationId: changeOwnPassword
+      summary: Cambia la contraseña y cierra las demás sesiones; conserva los tokens MCP.
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "204": { description: Sin contenido }
+        default: { $ref: "#/components/responses/Error" }
+  /me/tokens:
+    get:
+      tags: [me]
+      operationId: listOwnTokens
+      summary: "Tokens MCP propios: nombre, creación y último uso, sin secreto."
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [me]
+      operationId: createToken
+      summary: Crea un token MCP; el secreto se devuelve una sola vez y sin caché.
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "201": { description: Creado }
+        default: { $ref: "#/components/responses/Error" }
+  /me/tokens/{token_id}:
+    delete:
+      tags: [me]
+      operationId: revokeToken
+      summary: Revoca un token propio.
+      parameters:
+        - $ref: "#/components/parameters/TokenId"
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "204": { description: Sin contenido }
+        default: { $ref: "#/components/responses/Error" }
+
+  /admin/users:
+    get:
+      tags: [admin]
+      operationId: listUsers
+      summary: Usuarios con rol y resumen de permisos.
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [admin]
+      operationId: createUser
+      summary: Crea un usuario con rol y permisos.
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "201": { description: Creado }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/users/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      tags: [admin]
+      operationId: getUser
+      summary: Detalle del usuario y sus permisos.
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [admin]
+      operationId: updateUser
+      summary: Cambia nombre o rol; protege al último admin.
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [admin]
+      operationId: deleteUser
+      summary: Borra el usuario con sus sesiones y tokens; protege al último admin.
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "204": { description: Sin contenido }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/users/{user_id}/password:
+    put:
+      tags: [admin]
+      operationId: resetUserPassword
+      summary: Restablece la contraseña y cierra todas sus sesiones; conserva sus tokens MCP (ADR 0015).
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "204": { description: Sin contenido }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/users/{user_id}/permissions:
+    put:
+      tags: [admin]
+      operationId: replaceUserPermissions
+      summary: Sustituye de forma atómica la matriz de permisos del usuario.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "204": { description: Sin contenido }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/shares:
+    get:
+      tags: [admin]
+      operationId: listAllShares
+      summary: Todos los shares, incluidos los ausentes, para gestionar permisos.
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+
+  /shares:
+    get:
+      tags: [shares]
+      operationId: listShares
+      summary: "Shares con acceso: permiso, solo lectura, disponibilidad y espacio libre."
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+  /shares/{share_id}/entries:
+    get:
+      tags: [shares]
+      operationId: listEntries
+      summary: "Listado paginado de una carpeta (path, sort, order, limit, cursor)."
+      parameters:
+        - $ref: "#/components/parameters/ShareId"
+        - $ref: "#/components/parameters/Path"
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+  /shares/{share_id}/info:
+    get:
+      tags: [shares]
+      operationId: getEntryInfo
+      summary: Metadatos de un elemento.
+      parameters:
+        - $ref: "#/components/parameters/ShareId"
+        - $ref: "#/components/parameters/Path"
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+  /shares/{share_id}/search:
+    get:
+      tags: [shares]
+      operationId: searchByName
+      summary: "Búsqueda por nombre sin mayúsculas ni acentos; máximo 200 resultados y 10 s (RF-10)."
+      parameters:
+        - $ref: "#/components/parameters/ShareId"
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+  /shares/{share_id}/folders:
+    post:
+      tags: [shares]
+      operationId: createFolder
+      summary: Crea una carpeta.
+      parameters:
+        - $ref: "#/components/parameters/ShareId"
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "201": { description: Creado }
+        default: { $ref: "#/components/responses/Error" }
+  /shares/{share_id}/rename:
+    post:
+      tags: [shares]
+      operationId: renameEntry
+      summary: Renombra sin sobrescritura implícita.
+      parameters:
+        - $ref: "#/components/parameters/ShareId"
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+  /shares/{share_id}/move:
+    post:
+      tags: [shares]
+      operationId: moveEntries
+      summary: "Mueve elementos a una carpeta del mismo share; resultado por elemento."
+      parameters:
+        - $ref: "#/components/parameters/ShareId"
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+  /shares/{share_id}/download:
+    parameters:
+      - $ref: "#/components/parameters/ShareId"
+      - $ref: "#/components/parameters/Path"
+    get:
+      tags: [shares]
+      operationId: downloadFile
+      summary: Descarga un archivo en streaming con soporte Range (RF-6).
+      responses:
+        "200": { description: Contenido }
+        "206": { description: Contenido parcial }
+        default: { $ref: "#/components/responses/Error" }
+    head:
+      tags: [shares]
+      operationId: headFile
+      summary: Metadatos de la descarga.
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+  /shares/{share_id}/archive:
+    post:
+      tags: [shares]
+      operationId: prepareArchive
+      summary: "Valida una selección y devuelve un archive_id de un solo uso (ADR 0019)."
+      parameters:
+        - $ref: "#/components/parameters/ShareId"
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "201": { description: Creado }
+        default: { $ref: "#/components/responses/Error" }
+  /shares/{share_id}/archive/{archive_id}:
+    get:
+      tags: [shares]
+      operationId: downloadArchive
+      summary: "Transmite el ZIP sin compresión (ZIP64), sin ocultos; caduca a los 5 minutos."
+      parameters:
+        - $ref: "#/components/parameters/ShareId"
+        - name: archive_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Contenido }
+        default: { $ref: "#/components/responses/Error" }
+  /shares/{share_id}/preview:
+    get:
+      tags: [shares]
+      operationId: previewFile
+      summary: "Contenido para el visor con cabeceras seguras; SVG sin scripts (RF-9)."
+      parameters:
+        - $ref: "#/components/parameters/ShareId"
+        - $ref: "#/components/parameters/Path"
+      responses:
+        "200": { description: Contenido }
+        default: { $ref: "#/components/responses/Error" }
+  /shares/{share_id}/upload-plan:
+    post:
+      tags: [uploads]
+      operationId: planUpload
+      summary: Detecta conflictos de nombre antes de transferir (RF-5).
+      parameters:
+        - $ref: "#/components/parameters/ShareId"
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+
+  /shares/{share_id}/trash:
+    parameters:
+      - $ref: "#/components/parameters/ShareId"
+    get:
+      tags: [trash]
+      operationId: listTrash
+      summary: "Papelera del share con ruta original, autor y días restantes; requiere editar."
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [trash]
+      operationId: moveToTrash
+      summary: Envía elementos a la papelera.
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [trash]
+      operationId: emptyTrash
+      summary: Vacía la papelera; solo admin.
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "204": { description: Sin contenido }
+        default: { $ref: "#/components/responses/Error" }
+  /shares/{share_id}/trash/{entry_id}/restore:
+    post:
+      tags: [trash]
+      operationId: restoreTrashEntry
+      summary: "Restaura a la ruta original; si existe, como «nombre (restaurado)» (RF-8)."
+      parameters:
+        - $ref: "#/components/parameters/ShareId"
+        - $ref: "#/components/parameters/TrashEntryId"
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+  /shares/{share_id}/trash/{entry_id}:
+    delete:
+      tags: [trash]
+      operationId: purgeTrashEntry
+      summary: Borrado definitivo; solo admin.
+      parameters:
+        - $ref: "#/components/parameters/ShareId"
+        - $ref: "#/components/parameters/TrashEntryId"
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "204": { description: Sin contenido }
+        default: { $ref: "#/components/responses/Error" }
+
+  /uploads:
+    options:
+      tags: [uploads]
+      operationId: tusOptions
+      summary: "tus 1.0: anuncia las extensiones creation y termination."
+      security: []
+      responses:
+        "204": { description: Sin contenido }
+    post:
+      tags: [uploads]
+      operationId: tusCreate
+      summary: "tus: crea la subida con Upload-Length y Upload-Metadata."
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "201": { description: Creado }
+        "412": { description: Versión de Tus-Resumable no soportada }
+        default: { $ref: "#/components/responses/Error" }
+  /uploads/{upload_id}:
+    parameters:
+      - name: upload_id
+        in: path
+        required: true
+        schema: { type: string }
+    head:
+      tags: [uploads]
+      operationId: tusHead
+      summary: "tus: longitud y offset confirmado."
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [uploads]
+      operationId: tusPatch
+      summary: "tus: añade bytes en el offset exacto (application/offset+octet-stream)."
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "204": { description: Sin contenido }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [uploads]
+      operationId: tusTerminate
+      summary: "tus: termina la subida y limpia el staging."
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "204": { description: Sin contenido }
+        default: { $ref: "#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: discodrilo_session
+      description: Cookie HttpOnly, SameSite=Lax, 30 días; Secure solo bajo HTTPS.
+
+  parameters:
+    CsrfHeader:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: Token CSRF de la sesión (ADR 0018).
+      schema: { type: string }
+    ShareId:
+      name: share_id
+      in: path
+      required: true
+      schema: { type: string }
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      schema: { type: string }
+    TokenId:
+      name: token_id
+      in: path
+      required: true
+      schema: { type: string }
+    TrashEntryId:
+      name: entry_id
+      in: path
+      required: true
+      schema: { type: string }
+    Path:
+      name: path
+      in: query
+      required: true
+      description: Ruta relativa al share separada por "/"; la raíz es "".
+      schema: { type: string }
+
+  responses:
+    Error:
+      description: Error de dominio
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    ErrorCode:
+      type: string
+      description: Mismos códigos en REST y MCP (backend/src/error.rs).
+      enum:
+        - INVALID_INPUT              # 400
+        - UNSUPPORTED_FILE_TYPE      # 400
+        - UNAUTHENTICATED            # 401
+        - FORBIDDEN                  # 403
+        - SHARE_READ_ONLY            # 403
+        - NOT_FOUND                  # 404
+        - SETUP_REQUIRED             # 409
+        - CONFLICT                   # 409
+        - CROSS_DEVICE_OPERATION     # 409
+        - PAYLOAD_TOO_LARGE          # 413
+        - RANGE_NOT_SATISFIABLE      # 416
+        - LOGIN_LOCKED               # 429
+        - INTERNAL                   # 500
+        - SHARE_UNAVAILABLE          # 503
+        - INSUFFICIENT_STORAGE       # 507
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code: { $ref: "#/components/schemas/ErrorCode" }
+            message:
+              type: string
+              description: Mensaje en español, sin rutas del host.
+            request_id: { type: string }

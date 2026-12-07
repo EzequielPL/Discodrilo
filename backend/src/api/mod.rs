@@ -3,6 +3,7 @@
 
 mod admin;
 mod extract;
+mod files;
 mod identity;
 mod me;
 mod shares;
@@ -52,6 +53,17 @@ pub fn router(state: AppState) -> Router<AppState> {
         )
         .route("/admin/shares", get(admin::list_shares))
         .route("/shares", get(shares::list_shares))
+        .route("/shares/{share_id}/entries", get(files::list_entries))
+        .route("/shares/{share_id}/info", get(files::entry_info))
+        .route("/shares/{share_id}/search", get(files::search))
+        // `get` también atiende `HEAD`.
+        .route("/shares/{share_id}/download", get(files::download))
+        .route("/shares/{share_id}/archive", post(files::create_archive))
+        // `HEAD` no debe consumir el id de un solo uso ni empezar el ZIP.
+        .route(
+            "/shares/{share_id}/archive/{archive_id}",
+            get(files::download_archive).head(files::archive_head),
+        )
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             require_setup_done,

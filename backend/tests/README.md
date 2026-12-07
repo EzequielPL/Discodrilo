@@ -10,7 +10,8 @@ Los auxiliares compartidos (servidor de prueba, shares temporales, usuarios) van
 | `permissions.rs` | 1 | RF-3 administración de usuarios, último admin, matriz de permisos, shares ausentes y visibles |
 | `tokens.rs` | 1 | RF-11 tokens MCP en «Mi cuenta»: alta, listado sin secreto, revocación, `last_used_at` |
 | `web.rs` | 1 | SPA embebida, redirección a la bienvenida, rutas reservadas `/api` y `/mcp` |
-| `filesystem.rs` | 2 | Traversal, symlinks, ocultos, `.discodrilo`, ro, listados grandes, `Range`, ZIP64 |
+| `browse.rs` | 2 | RF-4/RF-10 listado paginado, info, búsqueda; matriz de permisos de lectura; traversal, ocultos, `\`, symlinks (Linux) |
+| `downloads.rs` | 2 | RF-6 descarga con `Range`/`If-Range`, ZIP en dos pasos (un uso, sesión, caducidad, revocación), symlinks (Linux) |
 | `trash.rs` | 3 | RF-7/RF-8 gestión, papelera, restauración con conflicto, purga |
 | `recovery.rs` | 3–4 | Fallos inyectados entre SQLite y disco, reconciliación al arrancar |
 | `tus.rs` | 4 | Protocolo tus 1.0, offsets, reintentos, conflictos, limpieza 24 h |

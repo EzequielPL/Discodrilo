@@ -551,8 +551,9 @@ async fn absent_share_keeps_id_and_permissions() {
     let ana = app.login_ok("ana", PASSWORD).await;
 
     // Desaparece la carpeta: el share sigue listado como no disponible.
-    std::fs::remove_dir(app.shares_dir().join("fotos")).expect("borra share");
-    let app = app.restart().await;
+    let app = app
+        .restart_with(|dir| std::fs::remove_dir(dir.join("fotos")).expect("borra share"))
+        .await;
     let resp = app
         .send(Req::get("/api/v1/admin/shares").session(&admin))
         .await;
@@ -688,7 +689,13 @@ async fn concurrent_demotions_keep_one_admin() {
     let (a, b) = tokio::join!(demote(&first, &second_id), demote(&second, &first.user_id));
     let mut statuses = [a.status, b.status];
     statuses.sort();
-    assert_eq!(statuses, [StatusCode::OK, StatusCode::CONFLICT]);
+    // El perdedor recibe 409 (último admin) o, si el cambio del otro ya estaba
+    // aplicado al leer su sesión, 403 porque ya no es admin.
+    assert_eq!(statuses[0], StatusCode::OK, "{statuses:?}");
+    assert!(
+        matches!(statuses[1], StatusCode::CONFLICT | StatusCode::FORBIDDEN),
+        "{statuses:?}"
+    );
     let users = app
         .send(
             Req::get("/api/v1/admin/users").session(if a.status == StatusCode::OK {

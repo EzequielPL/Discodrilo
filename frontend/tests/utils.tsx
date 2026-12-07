@@ -11,11 +11,13 @@ export interface MockReply {
   headers?: Record<string, string>;
 }
 
-type Handler = MockReply | ((init: RequestInit) => MockReply);
+type Handler = MockReply | ((init: RequestInit, url: URL) => MockReply);
 
 export interface RecordedCall {
   method: string;
   path: string;
+  /** Parámetros de la query string. */
+  params: Record<string, string>;
   headers: Record<string, string>;
   body: unknown;
 }
@@ -36,6 +38,7 @@ export function mockApi(routes: Record<string, Handler | Handler[]>) {
     calls.push({
       method,
       path,
+      params: Object.fromEntries(url.searchParams),
       headers: { ...(init.headers as Record<string, string>) },
       body: typeof init.body === "string" ? JSON.parse(init.body) : undefined,
     });
@@ -52,7 +55,7 @@ export function mockApi(routes: Record<string, Handler | Handler[]>) {
     const reply: MockReply = !handler
       ? apiError(404, "NOT_FOUND", `Sin simulación para ${key}`)
       : typeof handler === "function"
-        ? handler(init)
+        ? handler(init, url)
         : handler;
 
     const status = reply.status ?? 200;

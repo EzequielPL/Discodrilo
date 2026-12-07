@@ -1,0 +1,47 @@
+// Rutas del explorador: `/s/<share>/<seg1>/<seg2>…`, cada segmento codificado aparte.
+
+/** Separa una ruta de share ("a/b") en segmentos sin vacíos. */
+export function splitPath(path: string): string[] {
+  return path.split("/").filter(Boolean);
+}
+
+/** URL del explorador para una carpeta del share ("" = raíz). */
+export function explorerHref(shareId: string, path = ""): string {
+  const segments = splitPath(path).map(encodeURIComponent);
+  return `/s/${encodeURIComponent(shareId)}/${segments.join("/")}`;
+}
+
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+/**
+ * Ruta dentro del share a partir del `pathname` (aún codificado) de la URL.
+ * Se analiza el pathname y no el parámetro del router para controlar la
+ * decodificación segmento a segmento (nombres con `%`, `#`, `?`…).
+ */
+export function pathFromPathname(pathname: string): string {
+  const segments = pathname.split("/").filter(Boolean);
+  // segments[0] = "s", segments[1] = id del share.
+  return segments.slice(2).map(decodeSegment).join("/");
+}
+
+export interface Crumb {
+  name: string;
+  path: string;
+}
+
+/** Migas de la ruta (sin la raíz). */
+export function crumbs(path: string): Crumb[] {
+  const segments = splitPath(path);
+  return segments.map((name, index) => ({ name, path: segments.slice(0, index + 1).join("/") }));
+}
+
+/** Carpeta que contiene `path` ("" si está en la raíz). */
+export function parentPath(path: string): string {
+  return splitPath(path).slice(0, -1).join("/");
+}

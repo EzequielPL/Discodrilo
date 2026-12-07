@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { Badge } from "@/components/ui/Badge";
 import { Loading, QueryError } from "@/components/ui/QueryState";
 import { PageHeader } from "@/components/ui/Section";
 import { useCurrentUser } from "@/features/auth/session";
+import { explorerHref } from "@/features/explorer/paths";
 import { api } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import type { Share } from "@/types/api";
@@ -32,11 +34,18 @@ export function HomePage() {
   );
 }
 
-// El explorador llega en la fase 2: por ahora las tarjetas no enlazan a ningún sitio.
+// Cada tarjeta abre el explorador en la raíz del share; el enlace cubre toda la tarjeta.
 function ShareCard({ share }: { share: Share }) {
   return (
-    <article className="flex h-full flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-      <h2 className="break-words text-base font-semibold">{share.name}</h2>
+    <article className="relative flex h-full flex-col gap-3 rounded-lg border border-line bg-surface p-4 transition-colors duration-150 hover:border-accent focus-within:border-accent">
+      <h2 className="break-words text-base font-semibold">
+        <Link
+          to={explorerHref(share.id)}
+          className="after:absolute after:inset-0 after:rounded-lg after:content-[''] hover:text-accent"
+        >
+          {share.name}
+        </Link>
+      </h2>
       <div className="flex flex-wrap gap-2">
         <Badge tone="accent">Permiso: {share.access === "edit" ? "Editar" : "Ver"}</Badge>
         {share.read_only && <Badge tone="warning">Solo lectura</Badge>}

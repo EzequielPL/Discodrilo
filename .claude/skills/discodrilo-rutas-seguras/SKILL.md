@@ -46,7 +46,7 @@ abre, lista ni renombra rutas directamente.
 - Nunca devuelvas rutas absolutas del host, ni en respuestas ni en errores.
 - Oculta entradas que empiezan por `.`.
 
-## Pruebas mínimas (`backend/tests/filesystem.rs`)
+## Pruebas mínimas (unitarias en `backend/src/filesystem/*`, `backend/tests/browse.rs` y `backend/tests/downloads.rs`)
 
 `../`, `%2e%2e/`, ruta absoluta, NUL, archivo existente con `\` en el nombre
 (se lista, descarga, renombra y borra), `\` en un nombre nuevo (se rechaza),

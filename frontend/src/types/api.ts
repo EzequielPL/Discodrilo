@@ -1,4 +1,4 @@
-// Tipos del contrato REST /api/v1 usados en la fase 1.
+// Tipos del contrato REST /api/v1 usados en las fases 1 y 2.
 
 export type Role = "admin" | "user";
 export type PermissionLevel = "none" | "view" | "edit";
@@ -78,4 +78,42 @@ export interface Share {
   access: "view" | "edit";
   read_only: boolean;
   free_bytes: number | null;
+}
+
+export type EntryKind = "file" | "dir" | "other";
+
+/** Elemento de una carpeta compartida. `path` es relativo a la raíz del share. */
+export interface Entry {
+  name: string;
+  path: string;
+  kind: EntryKind;
+  size: number | null;
+  modified: string | null;
+  mime: string | null;
+  symlink: boolean;
+  /** Symlink externo, roto u oculto: se lista pero no se puede abrir (ADR 0024). */
+  disabled: boolean;
+}
+
+export type SortKey = "name" | "size" | "modified" | "kind";
+export type SortOrder = "asc" | "desc";
+
+export interface EntryPage {
+  path: string;
+  entries: Entry[];
+  next_cursor: string | null;
+  total: number;
+}
+
+export interface SearchResult {
+  query: string;
+  results: Entry[];
+  truncated: boolean;
+  limit_reason: "count" | "timeout" | null;
+}
+
+export interface ArchiveTicket {
+  archive_id: string;
+  expires_at: string;
+  name: string;
 }

@@ -52,6 +52,12 @@ pub struct AppState {
     pub shares: Arc<shares::Registry>,
     /// Caché de «ya existe algún usuario» (RF-1).
     pub has_users: Arc<AtomicBool>,
+    /// Turnos de búsqueda simultánea en todo el servidor (ADR 0024 §6).
+    pub search_slots: Arc<tokio::sync::Semaphore>,
+    /// Turnos de escritura de ZIP simultánea en todo el servidor.
+    pub archive_slots: Arc<tokio::sync::Semaphore>,
+    /// Descargas ZIP pendientes del segundo paso (ADR 0019).
+    pub archives: Arc<downloads::ArchiveStore>,
 }
 
 impl AppState {
@@ -69,6 +75,11 @@ impl AppState {
             lockout: Arc::default(),
             shares: Arc::new(shares),
             has_users: Arc::new(AtomicBool::new(has_users)),
+            search_slots: Arc::new(tokio::sync::Semaphore::new(search::MAX_CONCURRENT)),
+            archive_slots: Arc::new(tokio::sync::Semaphore::new(
+                downloads::archive::MAX_CONCURRENT_ARCHIVES,
+            )),
+            archives: Arc::default(),
         })
     }
 }

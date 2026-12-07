@@ -1,0 +1,558 @@
+//! Raíz confinada de un share (ADR 0020): un `cap_std::fs::Dir` abierto al arrancar.
+//! Toda operación es relativa a él; `cap-std` rechaza cualquier resolución que
+//! salga del share, también a través de symlinks y en kernels sin `openat2`.
+//!
+//! Además, la ruta real (sin symlinks) de lo que se toca no puede contener
+//! componentes ocultos: un symlink interno hacia `.discodrilo` queda bloqueado.
+//! Tras resolverla, se abre componente a componente **sin seguir symlinks**: si
+//! alguien sustituye una carpeta por un symlink entre la comprobación y el uso,
+//! la apertura falla en vez de llegar a algo oculto (skill rutas-seguras).
+//!
+//! Las funciones son síncronas: los dominios las llaman en `spawn_blocking`.
+
+use std::io;
+use std::ops::ControlFlow;
+use std::path::{Component, Path};
+
+use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
+use cap_std::fs::{Dir, File, Metadata, OpenOptions};
+use time::OffsetDateTime;
+
+use super::path::{is_hidden_name, PathError, SharePath};
+use crate::error::{AppError, ErrorCode};
+
+/// Profundidad máxima de los recorridos (búsqueda y ZIP).
+pub const MAX_WALK_DEPTH: usize = 256;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum EntryKind {
+    File,
+    Dir,
+    /// Enlace deshabilitado (externo, roto o hacia algo oculto) o archivo especial.
+    Other,
+}
+
+/// Metadatos de una entrada. Un symlink interno se describe como su destino.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub name: String,
+    pub path: SharePath,
+    pub kind: EntryKind,
+    /// Tamaño en bytes (solo archivos).
+    pub size: Option<u64>,
+    pub modified: Option<OffsetDateTime>,
+    pub symlink: bool,
+    /// No se puede abrir ni seguir (symlink externo, roto u oculto).
+    pub disabled: bool,
+}
+
+impl Entry {
+    /// Validador fuerte para `ETag`/`If-Range` (RFC 9110 exige comparación fuerte
+    /// en `If-Range`): tamaño y fecha en nanosegundos.
+    pub fn etag(&self) -> Option<String> {
+        let size = self.size?;
+        let modified = self.modified?.unix_timestamp_nanos();
+        Some(format!("\"{size:x}-{modified:x}\""))
+    }
+}
+
+#[derive(Debug)]
+pub enum FsError {
+    NotFound,
+    /// Fuera del share o sin permiso del sistema.
+    Forbidden,
+    NotADirectory,
+    IsADirectory,
+    Path(PathError),
+    Io(io::Error),
+}
+
+impl From<PathError> for FsError {
+    fn from(error: PathError) -> Self {
+        match error {
+            PathError::Hidden => Self::NotFound,
+            PathError::Invalid => Self::Path(error),
+        }
+    }
+}
+
+impl From<io::Error> for FsError {
+    fn from(error: io::Error) -> Self {
+        match error.kind() {
+            io::ErrorKind::NotFound => Self::NotFound,
+            io::ErrorKind::PermissionDenied => Self::Forbidden,
+            io::ErrorKind::NotADirectory => Self::NotADirectory,
+            io::ErrorKind::IsADirectory => Self::IsADirectory,
+            _ if is_symlink_loop(&error) => Self::Forbidden,
+            _ => Self::Io(error),
+        }
+    }
+}
+
+#[cfg(unix)]
+fn is_symlink_loop(error: &io::Error) -> bool {
+    error.raw_os_error() == Some(nix::libc::ELOOP)
+}
+
+#[cfg(not(unix))]
+fn is_symlink_loop(_error: &io::Error) -> bool {
+    false
+}
+
+impl From<FsError> for AppError {
+    fn from(error: FsError) -> Self {
+        match error {
+            FsError::NotFound => AppError::new(ErrorCode::NotFound, "No existe."),
+            FsError::Forbidden => {
+                AppError::new(ErrorCode::Forbidden, "No se puede acceder a este elemento.")
+            }
+            FsError::NotADirectory => AppError::invalid("No es una carpeta."),
+            FsError::IsADirectory => AppError::invalid("Es una carpeta."),
+            FsError::Path(e) => e.into(),
+            FsError::Io(e) => AppError::internal(e),
+        }
+    }
+}
+
+pub type FsResult<T> = Result<T, FsError>;
+
+#[derive(Debug)]
+pub struct ShareRoot {
+    dir: Dir,
+}
+
+impl ShareRoot {
+    /// Abre la carpeta del share. La ruta la fija el servidor, nunca el cliente.
+    pub fn open(path: &Path) -> io::Result<Self> {
+        let dir = Dir::open_ambient_dir(path, cap_std::ambient_authority())?;
+        Ok(Self { dir })
+    }
+
+    /// Resuelve `path` dentro del share sin symlinks y comprueba que su ruta real
+    /// no contiene componentes ocultos.
+    fn resolve(&self, path: &SharePath) -> FsResult<std::path::PathBuf> {
+        if path.is_root() {
+            return Ok(".".into());
+        }
+        let real = self.dir.canonicalize(path.to_relative())?;
+        for component in real.components() {
+            match component {
+                Component::Normal(name) => {
+                    if name.to_str().is_none_or(is_hidden_name) {
+                        return Err(FsError::NotFound);
+                    }
+                }
+                Component::CurDir => {}
+                _ => return Err(FsError::Forbidden),
+            }
+        }
+        Ok(real)
+    }
+
+    /// Abre la carpeta `real` (ya resuelta) sin seguir symlinks en ningún componente.
+    fn open_dir_nofollow(&self, real: &Path) -> FsResult<Dir> {
+        let mut dir = self.dir.try_clone()?;
+        for component in real.components() {
+            match component {
+                Component::Normal(name) => dir = dir.open_dir_nofollow(name)?,
+                Component::CurDir => {}
+                _ => return Err(FsError::Forbidden),
+            }
+        }
+        Ok(dir)
+    }
+
+    /// Carpeta padre (abierta sin seguir symlinks) y nombre final de `real`.
+    fn split_nofollow<'a>(&self, real: &'a Path) -> FsResult<(Dir, &'a std::ffi::OsStr)> {
+        let name = real.file_name().ok_or(FsError::Forbidden)?;
+        let parent = real.parent().unwrap_or(Path::new("."));
+        Ok((self.open_dir_nofollow(parent)?, name))
+    }
+
+    /// ¿El último componente de la ruta pedida es un symlink?
+    fn is_symlink(&self, path: &SharePath) -> bool {
+        !path.is_root()
+            && self
+                .dir
+                .symlink_metadata(path.to_relative())
+                .is_ok_and(|m| m.file_type().is_symlink())
+    }
+
+    /// Metadatos de un elemento (sigue symlinks internos).
+    pub fn entry(&self, path: &SharePath) -> FsResult<Entry> {
+        let real = self.resolve(path)?;
+        let metadata = if path.is_root() {
+            self.dir.dir_metadata()?
+        } else {
+            let (parent, name) = self.split_nofollow(&real)?;
+            let metadata = parent.symlink_metadata(name)?;
+            // La ruta real no tenía symlinks: si ahora lo es, la han cambiado.
+            if metadata.file_type().is_symlink() {
+                return Err(FsError::Forbidden);
+            }
+            metadata
+        };
+        Ok(entry_from(path, &metadata, self.is_symlink(path)))
+    }
+
+    /// Contenido visible de una carpeta, sin ordenar. Los ocultos no aparecen.
+    pub fn list(&self, path: &SharePath) -> FsResult<Vec<Entry>> {
+        let real = self.resolve(path)?;
+        let dir = self.open_dir_nofollow(&real)?;
+        let mut entries = Vec::new();
+        for item in dir.entries()? {
+            let item = item?;
+            let Ok(name) = item.file_name().into_string() else {
+                continue;
+            };
+            let Ok(child) = path.child(&name) else {
+                continue;
+            };
+            // Lo que desaparece entre `read_dir` y `stat` se omite en vez de hacer
+            // fallar todo el listado con 404.
+            let entry = match item.file_type() {
+                Ok(kind) if kind.is_symlink() => self.describe_link(&child),
+                Ok(_) => item
+                    .metadata()
+                    .map(|m| entry_from(&child, &m, false))
+                    .map_err(FsError::from),
+                Err(error) => Err(error.into()),
+            };
+            match entry {
+                Ok(entry) => entries.push(entry),
+                Err(FsError::NotFound) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(entries)
+    }
+
+    /// Como [`ShareRoot::entry`], pero si el último componente es un symlink
+    /// deshabilitado (externo, roto, en bucle u oculto) lo describe como en el
+    /// listado en vez de fallar. Usarlo como carpeta intermedia sigue fallando.
+    pub fn describe(&self, path: &SharePath) -> FsResult<Entry> {
+        let error = match self.entry(path) {
+            Ok(entry) => return Ok(entry),
+            Err(error @ FsError::Io(_)) => return Err(error),
+            Err(error) => error,
+        };
+        let (Some(parent), Some(name)) = (path.parent(), path.name()) else {
+            return Err(error);
+        };
+        let parent_real = self.resolve(&parent)?;
+        match self.dir.symlink_metadata(parent_real.join(name)) {
+            Ok(metadata) if metadata.file_type().is_symlink() => Ok(disabled_link(path)),
+            _ => Err(error),
+        }
+    }
+
+    /// Describe un symlink leído de un directorio sin fallar si es malo.
+    fn describe_link(&self, child: &SharePath) -> FsResult<Entry> {
+        match self.entry(child) {
+            Ok(entry) => Ok(entry),
+            Err(FsError::Io(error)) => Err(FsError::Io(error)),
+            // Externo, roto, en bucle u oculto: se lista deshabilitado.
+            Err(_) => Ok(disabled_link(child)),
+        }
+    }
+
+    /// Abre un archivo para leer. Los metadatos salen del descriptor abierto, así
+    /// que describen exactamente los bytes que se van a leer.
+    pub fn open_file(&self, path: &SharePath) -> FsResult<(File, Entry)> {
+        if path.is_root() {
+            return Err(FsError::IsADirectory);
+        }
+        let real = self.resolve(path)?;
+        let (parent, name) = self.split_nofollow(&real)?;
+        // En Windows abrir una carpeta para leer falla con «acceso denegado».
+        if parent.symlink_metadata(name)?.is_dir() {
+            return Err(FsError::IsADirectory);
+        }
+        let mut options = OpenOptions::new();
+        options.read(true).follow(FollowSymlinks::No);
+        let file = parent.open_with(name, &options)?;
+        let entry = entry_from(path, &file.metadata()?, self.is_symlink(path));
+        match entry.kind {
+            EntryKind::File => Ok((file, entry)),
+            EntryKind::Dir => Err(FsError::IsADirectory),
+            EntryKind::Other => Err(FsError::Forbidden),
+        }
+    }
+
+    /// Recorre en profundidad lo que cuelga de `start` (sin incluirlo). No entra en
+    /// symlinks a carpetas ni en ocultos; omite los enlaces deshabilitados. Los
+    /// errores de subcarpetas sin permiso se omiten. `visit` puede detenerlo.
+    pub fn walk(
+        &self,
+        start: &SharePath,
+        visit: &mut dyn FnMut(&Entry) -> ControlFlow<()>,
+    ) -> FsResult<()> {
+        let mut stack = vec![(start.clone(), 0usize)];
+        while let Some((dir, depth)) = stack.pop() {
+            let entries = match self.list(&dir) {
+                Ok(entries) => entries,
+                Err(error) if dir != *start => {
+                    tracing::debug!(?error, "se omite una carpeta en el recorrido");
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
+            for entry in entries {
+                if entry.disabled {
+                    continue;
+                }
+                if visit(&entry).is_break() {
+                    return Ok(());
+                }
+                if entry.kind == EntryKind::Dir && !entry.symlink && depth < MAX_WALK_DEPTH {
+                    stack.push((entry.path.clone(), depth + 1));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Symlink que no se puede seguir, sin revelar su destino.
+fn disabled_link(path: &SharePath) -> Entry {
+    Entry {
+        name: path.name().unwrap_or_default().to_owned(),
+        path: path.clone(),
+        kind: EntryKind::Other,
+        size: None,
+        modified: None,
+        symlink: true,
+        disabled: true,
+    }
+}
+
+fn entry_from(path: &SharePath, metadata: &Metadata, symlink: bool) -> Entry {
+    let kind = if metadata.is_file() {
+        EntryKind::File
+    } else if metadata.is_dir() {
+        EntryKind::Dir
+    } else {
+        EntryKind::Other
+    };
+    let modified = metadata
+        .modified()
+        .ok()
+        .map(|t| OffsetDateTime::from(t.into_std()));
+    Entry {
+        name: path.name().unwrap_or_default().to_owned(),
+        path: path.clone(),
+        kind,
+        size: (kind == EntryKind::File).then(|| metadata.len()),
+        modified,
+        symlink,
+        disabled: kind == EntryKind::Other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture() -> (tempfile::TempDir, ShareRoot) {
+        let tmp = tempfile::tempdir().expect("tmp");
+        let base = tmp.path();
+        std::fs::create_dir_all(base.join("docs/sub")).expect("dirs");
+        std::fs::create_dir_all(base.join(".discodrilo/trash")).expect("oculto");
+        std::fs::write(base.join("docs/a.txt"), b"hola").expect("archivo");
+        std::fs::write(base.join("docs/sub/b.txt"), b"x").expect("archivo");
+        std::fs::write(base.join("docs/.secreto"), b"x").expect("archivo");
+        std::fs::write(base.join(".discodrilo/trash/t"), b"x").expect("archivo");
+        let root = ShareRoot::open(base).expect("abre");
+        (tmp, root)
+    }
+
+    fn path(raw: &str) -> SharePath {
+        SharePath::parse(raw).expect("ruta")
+    }
+
+    #[test]
+    fn lists_without_hidden_entries() {
+        let (_tmp, root) = fixture();
+        let mut names: Vec<_> = root
+            .list(&path("docs"))
+            .expect("lista")
+            .into_iter()
+            .map(|e| (e.name, e.kind))
+            .collect();
+        names.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            names,
+            [
+                ("a.txt".to_owned(), EntryKind::File),
+                ("sub".to_owned(), EntryKind::Dir)
+            ]
+        );
+        let top: Vec<_> = root
+            .list(&SharePath::root())
+            .expect("raíz")
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert_eq!(top, ["docs"]);
+    }
+
+    #[test]
+    fn reads_files_and_reports_metadata() {
+        let (_tmp, root) = fixture();
+        let (_file, entry) = root.open_file(&path("docs/a.txt")).expect("abre");
+        assert_eq!(entry.size, Some(4));
+        assert!(entry.etag().is_some());
+        assert!(matches!(
+            root.open_file(&path("docs")),
+            Err(FsError::IsADirectory)
+        ));
+        assert!(matches!(
+            root.open_file(&path("docs/nada")),
+            Err(FsError::NotFound)
+        ));
+        assert!(matches!(
+            root.list(&path("docs/a.txt")),
+            Err(FsError::NotADirectory) | Err(FsError::Io(_))
+        ));
+    }
+
+    #[test]
+    fn walk_visits_everything_visible() {
+        let (_tmp, root) = fixture();
+        let mut seen = Vec::new();
+        root.walk(&SharePath::root(), &mut |e| {
+            seen.push(e.path.to_string());
+            ControlFlow::Continue(())
+        })
+        .expect("recorre");
+        seen.sort();
+        assert_eq!(seen, ["docs", "docs/a.txt", "docs/sub", "docs/sub/b.txt"]);
+    }
+
+    #[test]
+    fn walk_can_stop_early() {
+        let (_tmp, root) = fixture();
+        let mut count = 0;
+        root.walk(&SharePath::root(), &mut |_| {
+            count += 1;
+            ControlFlow::Break(())
+        })
+        .expect("recorre");
+        assert_eq!(count, 1);
+    }
+
+    #[cfg(unix)]
+    mod symlinks {
+        use super::*;
+        use std::os::unix::fs::symlink;
+
+        #[test]
+        fn internal_links_work_and_external_ones_are_disabled() {
+            let (tmp, root) = fixture();
+            let outside = tempfile::tempdir().expect("fuera");
+            std::fs::write(outside.path().join("secreto"), b"x").expect("archivo");
+            let base = tmp.path();
+            symlink("a.txt", base.join("docs/interno")).expect("symlink");
+            symlink("sub", base.join("docs/carpeta")).expect("symlink");
+            symlink(outside.path().join("secreto"), base.join("docs/externo")).expect("symlink");
+            symlink("../../etc/passwd", base.join("docs/relativo")).expect("symlink");
+            symlink("no-existe", base.join("docs/roto")).expect("symlink");
+            symlink("../.discodrilo/trash/t", base.join("docs/oculto")).expect("symlink");
+            symlink("bucle", base.join("docs/bucle")).expect("symlink");
+
+            let entries = root.list(&path("docs")).expect("lista");
+            let get = |name: &str| entries.iter().find(|e| e.name == name).expect(name).clone();
+            let interno = get("interno");
+            assert_eq!(
+                (interno.kind, interno.symlink, interno.disabled),
+                (EntryKind::File, true, false)
+            );
+            assert_eq!(get("carpeta").kind, EntryKind::Dir);
+            for name in ["externo", "relativo", "roto", "oculto", "bucle"] {
+                let e = get(name);
+                assert!(e.disabled && e.kind == EntryKind::Other, "{name}: {e:?}");
+            }
+
+            // `describe` muestra el enlace deshabilitado; usarlo como carpeta no.
+            for name in ["externo", "relativo", "roto", "oculto", "bucle"] {
+                let e = root.describe(&path(&format!("docs/{name}"))).expect(name);
+                assert!(
+                    e.disabled && e.symlink && e.kind == EntryKind::Other,
+                    "{name}"
+                );
+            }
+            assert!(root.describe(&path("docs/externo/x")).is_err());
+            assert!(root.describe(&path("docs/nada")).is_err());
+            assert_eq!(
+                root.describe(&path("docs/interno")).expect("interno").kind,
+                EntryKind::File
+            );
+
+            assert!(root.open_file(&path("docs/interno")).is_ok());
+            assert!(root.open_file(&path("docs/carpeta/b.txt")).is_ok());
+            for name in ["externo", "relativo", "oculto", "bucle"] {
+                assert!(
+                    root.open_file(&path(&format!("docs/{name}"))).is_err(),
+                    "{name}"
+                );
+            }
+
+            // El recorrido no entra en el symlink a carpeta ni toca los deshabilitados.
+            let mut seen = Vec::new();
+            root.walk(&path("docs"), &mut |e| {
+                seen.push(e.path.to_string());
+                ControlFlow::Continue(())
+            })
+            .expect("recorre");
+            assert!(seen.contains(&"docs/interno".to_owned()));
+            assert!(seen.contains(&"docs/carpeta".to_owned()));
+            assert!(!seen.iter().any(|p| p.starts_with("docs/carpeta/")));
+            assert!(!seen
+                .iter()
+                .any(|p| p.ends_with("externo") || p.ends_with("oculto")));
+        }
+
+        /// Sustitución de una carpeta por un symlink a `.discodrilo` entre la
+        /// resolución y el uso (skill rutas-seguras): nunca se lee lo oculto.
+        #[test]
+        fn swapping_a_folder_for_a_symlink_never_exposes_hidden_entries() {
+            use std::sync::atomic::{AtomicBool, Ordering};
+            use std::sync::Arc;
+
+            let (tmp, root) = fixture();
+            let base = tmp.path().to_owned();
+            std::fs::write(base.join(".discodrilo/trash/b.txt"), b"OCULTO").expect("archivo");
+            let stop = Arc::new(AtomicBool::new(false));
+            let swapper = {
+                let stop = stop.clone();
+                let (sub, real) = (base.join("docs/sub"), base.join("docs/sub-real"));
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        let _ = std::fs::rename(&sub, &real);
+                        let _ = symlink("../.discodrilo/trash", &sub);
+                        std::thread::yield_now();
+                        let _ = std::fs::remove_file(&sub);
+                        let _ = std::fs::rename(&real, &sub);
+                    }
+                })
+            };
+            let (mut reads, mut lists) = (0, 0);
+            for _ in 0..20_000 {
+                if let Ok((mut file, _)) = root.open_file(&path("docs/sub/b.txt")) {
+                    let mut content = Vec::new();
+                    std::io::Read::read_to_end(&mut file, &mut content).expect("lee");
+                    assert_ne!(content, b"OCULTO", "se leyó un archivo oculto");
+                    reads += 1;
+                }
+                if let Ok(entries) = root.list(&path("docs/sub")) {
+                    assert!(entries.iter().all(|e| e.name == "b.txt"), "{entries:?}");
+                    lists += 1;
+                }
+            }
+            stop.store(true, Ordering::Relaxed);
+            swapper.join().expect("hilo");
+            // La prueba solo vale si hubo aperturas con éxito durante la carrera.
+            assert!(reads > 0 && lists > 0, "lecturas {reads}, listados {lists}");
+        }
+    }
+}

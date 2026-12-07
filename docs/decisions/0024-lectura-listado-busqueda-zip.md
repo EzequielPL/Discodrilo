@@ -1,0 +1,49 @@
+# 0024. Listado, búsqueda, descarga y ZIP
+
+- Estado: aceptada
+- Fecha: 2026-12-06
+- Requisitos: RF-4, RF-6, RF-10, §6; precisa ADR 0007, 0019, 0020 y 0021
+
+## Decisión
+1. **Listado paginado**: el servidor lee y ordena la carpeta completa y devuelve
+   páginas de 500 entradas (`limit` máximo 1000) con un cursor opaco que codifica
+   la última entrada devuelta. La web carga más al desplazarse con una lista
+   virtualizada. MCP usa la misma paginación.
+2. **Symlinks**: un symlink interno funciona como su destino en el listado y la
+   descarga directa. Búsqueda y ZIP incluyen los symlinks internos a archivos y no
+   recorren los symlinks a carpetas. Los externos, rotos o que apuntan a algo oculto
+   se listan deshabilitados y nunca se siguen.
+3. **Fallos en el ZIP**: lo que desaparece entre el paso 1 y el 2 se omite; un error
+   de lectura a mitad de un archivo corta la descarga para que el navegador la marque
+   como fallida. Nombre: `<carpeta>.zip` si se descarga una sola carpeta;
+   `<share>.zip` para una selección.
+4. **Ocultos por ruta directa**: 404 `NOT_FOUND`, no 403.
+5. **`Range`**: un solo rango por petición; con varios se responde 200 completo.
+6. **Búsqueda**: consulta de 1 a 255 caracteres, como máximo 4 búsquedas a la vez
+   en el servidor; se detiene si el cliente cancela.
+7. **Dependencias**: `cap-std` y `zip` (ADR 0020, 0021), `unicode-normalization`
+   para ignorar acentos; en el frontend `@tanstack/react-table`,
+   `@tanstack/react-virtual` y `lucide-react`.
+
+## Precisiones tras la auditoría (2026-12-06)
+8. **Carreras de symlinks**: tras resolver la ruta real, se abre componente a
+   componente sin seguir symlinks (`cap-fs-ext`, del mismo proyecto que `cap-std`),
+   y los metadatos de una descarga salen del descriptor abierto.
+9. **ETag fuerte** (tamaño y fecha en nanosegundos); `If-Range` exige coincidencia
+   exacta con el ETag o con `Last-Modified`.
+10. **Búsquedas en cola**: la quinta espera turno y la espera cuenta para los 10 s.
+11. **ZIP**: `\` se sustituye por `_` en los nombres de las entradas (evita que un
+    descompresor de Windows salga de la carpeta); como máximo 8 ZIP escribiéndose a
+    la vez (los demás esperan) y 60 s de espera máxima por bloque enviado; como
+    máximo 20 ZIP pendientes por sesión y 1000 en total (409); `HEAD` sobre un ZIP
+    responde 405 sin consumirlo.
+12. **Selección explícita**: un symlink interno a una carpeta seleccionado
+    directamente sí se recorre (el usuario lo ve como carpeta); los que cuelgan
+    dentro de la selección no. Lo que el servidor no puede leer se omite del ZIP.
+13. **Enlaces deshabilitados por ruta directa**: externo o en bucle → 403; roto o
+    hacia algo oculto → 404.
+
+## Consecuencias
+- Un share conocido pero no montado responde 503 `SHARE_UNAVAILABLE`.
+- Las pruebas de symlinks y de la carrera de sustitución corren solo en Linux.
+- El listado no tiene límite de tiempo; en montajes de red muy lentos puede tardar.

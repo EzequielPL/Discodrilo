@@ -1,15 +1,20 @@
 import type {
   AdminShare,
   ApiErrorBody,
+  ArchiveTicket,
   CreatedMcpToken,
   Credentials,
+  EntryPage,
   McpToken,
   Me,
   NewUser,
   Role,
+  SearchResult,
   SetupStatus,
   Share,
   SharePermission,
+  SortKey,
+  SortOrder,
   UserDetail,
   UserSummary,
 } from "@/types/api";
@@ -61,12 +66,14 @@ interface RequestOptions {
   body?: unknown;
   /** Setup y login aún no tienen sesión: basta un valor no vacío. */
   bootstrap?: boolean;
+  /** Permite cancelar la petición (TanStack Query pasa la suya). */
+  signal?: AbortSignal;
 }
 
 export async function request<T>(
   method: Method,
   path: string,
-  { body, bootstrap = false }: RequestOptions = {},
+  { body, bootstrap = false, signal }: RequestOptions = {},
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -79,8 +86,11 @@ export async function request<T>(
       headers,
       credentials: "same-origin",
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     });
-  } catch {
+  } catch (error) {
+    // Una cancelación no es un fallo de red: se propaga tal cual.
+    if (signal?.aborted) throw error;
     throw new NetworkError();
   }
 
@@ -130,6 +140,39 @@ export function isApiError(error: unknown, code?: string): error is ApiError {
 
 const id = (value: string) => encodeURIComponent(value);
 
+/** `?a=1&b=2` omitiendo los valores vacíos o nulos (salvo `path`, que puede ser ""). */
+function query(params: Record<string, string | number | null | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === null || value === undefined) continue;
+    if (value === "" && key !== "path") continue;
+    search.set(key, String(value));
+  }
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+export interface EntriesParams {
+  path: string;
+  sort: SortKey;
+  order: SortOrder;
+  cursor?: string | null;
+  limit?: number;
+}
+
+/**
+ * URL de descarga directa de un archivo. Se abre con un enlace para que el navegador
+ * la descargue de forma nativa, en streaming y sin pasar por memoria (RF-6).
+ */
+export function downloadUrl(shareId: string, path: string): string {
+  return `${BASE}/shares/${id(shareId)}/download${query({ path })}`;
+}
+
+/** URL del ZIP preparado (ADR 0019, paso 2). */
+export function archiveUrl(shareId: string, archiveId: string): string {
+  return `${BASE}/shares/${id(shareId)}/archive/${id(archiveId)}`;
+}
+
 export const api = {
   setupStatus: () => request<SetupStatus>("GET", "/setup/status"),
   setup: (body: Credentials) => request<Me>("POST", "/setup", { body, bootstrap: true }),
@@ -161,4 +204,14 @@ export const api = {
   adminShares: () => request<{ shares: AdminShare[] }>("GET", "/admin/shares"),
 
   shares: () => request<{ shares: Share[] }>("GET", "/shares"),
+  entries: (shareId: string, params: EntriesParams, signal?: AbortSignal) =>
+    request<EntryPage>(
+      "GET",
+      `/shares/${id(shareId)}/entries${query({ ...params })}`,
+      { signal },
+    ),
+  search: (shareId: string, q: string, signal?: AbortSignal) =>
+    request<SearchResult>("GET", `/shares/${id(shareId)}/search${query({ q })}`, { signal }),
+  prepareArchive: (shareId: string, paths: string[]) =>
+    request<ArchiveTicket>("POST", `/shares/${id(shareId)}/archive`, { body: { paths } }),
 };

@@ -1,0 +1,363 @@
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { ChevronRight, House, Search, X } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { Alert } from "@/components/ui/Alert";
+import { Badge } from "@/components/ui/Badge";
+import { errorMessage } from "@/components/ui/QueryState";
+import { api } from "@/lib/api";
+import type { Entry, Share, SortKey, SortOrder } from "@/types/api";
+import { EntryGrid } from "./EntryGrid";
+import { EmptyFolder, ExplorerError, ListingSkeleton } from "./ExplorerStates";
+import { useCompactLayout, useDebouncedValue } from "./hooks";
+import { crumbs, explorerHref, pathFromPathname, splitPath } from "./paths";
+import { SearchResults } from "./SearchResults";
+import { SelectionBar, Toolbar } from "./Toolbar";
+import { useDownloads } from "./useDownloads";
+
+const SEARCH_DELAY_MS = 300;
+
+/** `/s/:shareId/*`: la ruta dentro del share sale del pathname, segmento a segmento. */
+export function ExplorerRoute() {
+  const { shareId = "" } = useParams();
+  const location = useLocation();
+  const path = pathFromPathname(location.pathname);
+  // Cambiar de share reinicia búsqueda y orden.
+  return <ExplorerPage key={shareId} shareId={shareId} path={path} />;
+}
+
+const SORT_LABELS: Record<SortKey, string> = {
+  name: "Nombre",
+  kind: "Tipo",
+  size: "Tamaño",
+  modified: "Modificado",
+};
+
+function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
+  const navigate = useNavigate();
+  const compact = useCompactLayout();
+  const shares = useQuery({ queryKey: ["shares"], queryFn: api.shares });
+  const share = shares.data?.shares.find((item) => item.id === shareId);
+  const shareName = share?.name ?? shareId;
+
+  const [sort, setSort] = useState<{ key: SortKey; order: SortOrder }>({
+    key: "name",
+    order: "asc",
+  });
+  const onSort = useCallback((key: SortKey) => {
+    setSort((current) =>
+      current.key === key
+        ? { key, order: current.order === "asc" ? "desc" : "asc" }
+        : { key, order: "asc" },
+    );
+  }, []);
+
+  const [searchText, setSearchText] = useState("");
+  const trimmed = searchText.trim();
+  const debounced = useDebouncedValue(trimmed, SEARCH_DELAY_MS);
+  // Vaciar la caja cierra los resultados al momento, sin esperar al retardo.
+  const activeQuery = trimmed ? debounced : "";
+
+  const downloads = useDownloads(shareId);
+
+  function openFolder(target: string) {
+    setSearchText("");
+    navigate(explorerHref(shareId, target));
+  }
+
+  const folderName = splitPath(path).at(-1) ?? shareName;
+
+  return (
+    <div className="flex flex-col gap-4 pb-20 sm:pb-0">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h1 className="truncate text-2xl font-bold">{shareName}</h1>
+          {share && (
+            <>
+              <Badge tone="accent">Permiso: {share.access === "edit" ? "Editar" : "Ver"}</Badge>
+              {share.read_only && <Badge tone="warning">Solo lectura</Badge>}
+            </>
+          )}
+        </div>
+        <SearchBox shareName={shareName} value={searchText} onChange={setSearchText} />
+      </header>
+
+      <Breadcrumbs shareId={shareId} shareName={shareName} path={path} />
+
+      {share?.read_only && (
+        <Alert tone="info">
+          Esta carpeta compartida está montada en solo lectura: puedes ver y descargar, pero no
+          modificar su contenido.
+        </Alert>
+      )}
+
+      {downloads.archive.isError && (
+        <Alert tone="error">{errorMessage(downloads.archive.error)}</Alert>
+      )}
+
+      {activeQuery ? (
+        <SearchResults
+          shareId={shareId}
+          shareName={shareName}
+          query={activeQuery}
+          onOpenFolder={openFolder}
+          onDownloadFile={downloads.downloadFile}
+        />
+      ) : (
+        <FolderView
+          key={path}
+          shareId={shareId}
+          share={share}
+          path={path}
+          folderName={folderName}
+          sort={sort.key}
+          order={sort.order}
+          onSort={onSort}
+          compact={compact}
+          downloads={downloads}
+          onOpenFolder={openFolder}
+        />
+      )}
+    </div>
+  );
+}
+
+function SearchBox({
+  shareName,
+  value,
+  onChange,
+}: {
+  shareName: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div role="search" className="relative w-full sm:w-72">
+      <Search
+        aria-hidden="true"
+        className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+      />
+      <input
+        type="search"
+        aria-label={`Buscar en ${shareName}`}
+        placeholder="Buscar por nombre…"
+        maxLength={255}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            onChange("");
+          }
+        }}
+        className="min-h-10 w-full rounded-sm border border-line bg-surface pl-9 pr-9 text-base text-fg sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+      />
+      {value && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          aria-label="Borrar búsqueda"
+          className="absolute right-1 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-sm text-muted hover:text-fg"
+        >
+          <X aria-hidden="true" className="size-4" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Breadcrumbs({
+  shareId,
+  shareName,
+  path,
+}: {
+  shareId: string;
+  shareName: string;
+  path: string;
+}) {
+  const items = [{ name: shareName, path: "" }, ...crumbs(path)];
+  return (
+    <nav aria-label="Ruta">
+      <ol className="flex flex-wrap items-center gap-1 text-sm">
+        <li>
+          <Link
+            to="/"
+            className="inline-flex min-h-8 items-center rounded-sm px-1 text-muted hover:text-accent"
+          >
+            <House aria-hidden="true" className="size-4" />
+            <span className="sr-only">Inicio</span>
+          </Link>
+        </li>
+        {items.map((item, index) => {
+          const last = index === items.length - 1;
+          return (
+            <li key={item.path || "/"} className="flex min-w-0 items-center gap-1">
+              <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />
+              <Link
+                to={explorerHref(shareId, item.path)}
+                aria-current={last ? "page" : undefined}
+                className={`inline-flex min-h-8 max-w-48 items-center truncate rounded-sm px-1 hover:text-accent ${
+                  last ? "font-semibold text-fg" : "text-muted"
+                }`}
+              >
+                <span className="truncate">{item.name}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+interface FolderViewProps {
+  shareId: string;
+  share: Share | undefined;
+  path: string;
+  folderName: string;
+  sort: SortKey;
+  order: SortOrder;
+  onSort: (key: SortKey) => void;
+  compact: boolean;
+  downloads: ReturnType<typeof useDownloads>;
+  onOpenFolder: (path: string) => void;
+}
+
+/** Listado de una carpeta; se monta de nuevo al cambiar de ruta (selección limpia). */
+function FolderView({
+  shareId,
+  share,
+  path,
+  folderName,
+  sort,
+  order,
+  onSort,
+  compact,
+  downloads,
+  onOpenFolder,
+}: FolderViewProps) {
+  const listing = useInfiniteQuery({
+    queryKey: ["entries", shareId, path, sort, order],
+    queryFn: ({ pageParam, signal }) =>
+      api.entries(shareId, { path, sort, order, cursor: pageParam }, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next_cursor,
+    // Al reordenar se conserva el listado anterior hasta que llega el nuevo.
+    placeholderData: keepPreviousData,
+  });
+
+  const entries = useMemo(
+    () => listing.data?.pages.flatMap((page) => page.entries) ?? [],
+    [listing.data],
+  );
+  const total = listing.data?.pages[0]?.total ?? entries.length;
+
+  const [selection, setSelection] = useState<Set<string>>(() => new Set());
+  const selectedEntries = entries.filter((entry) => selection.has(entry.path) && !entry.disabled);
+  const canEdit = share?.access === "edit" && !share.read_only;
+
+  const { fetchNextPage } = listing;
+  const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage]);
+
+  function open(entry: Entry) {
+    if (entry.disabled) return;
+    if (entry.kind === "dir") onOpenFolder(entry.path);
+    else if (entry.kind === "file") downloads.downloadFile(entry.path);
+  }
+
+  if (listing.isPending) return <ListingSkeleton />;
+  if (listing.isError && !listing.data) {
+    return <ExplorerError error={listing.error} onRetry={() => void listing.refetch()} />;
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <Toolbar
+        selected={selectedEntries.length}
+        canEdit={canEdit}
+        compact={compact}
+        folderEmpty={total === 0}
+        archivePending={downloads.archive.isPending}
+        onDownload={() => downloads.downloadEntries(selectedEntries)}
+        onDownloadFolder={() => downloads.downloadFolder(path)}
+      />
+      {compact && entries.length > 0 && (
+        <CompactSort sort={sort} order={order} onSort={onSort} />
+      )}
+      {listing.isFetchNextPageError && (
+        <Alert tone="error">
+          No se pudieron cargar más elementos: {errorMessage(listing.error)}{" "}
+          <button type="button" className="underline" onClick={loadMore}>
+            Reintentar
+          </button>
+        </Alert>
+      )}
+      {entries.length === 0 ? (
+        <EmptyFolder />
+      ) : (
+        <EntryGrid
+          label={`Contenido de ${folderName}`}
+          entries={entries}
+          total={total}
+          selection={selection}
+          onSelectionChange={setSelection}
+          sort={sort}
+          order={order}
+          onSort={onSort}
+          onOpen={open}
+          compact={compact}
+          hasNextPage={listing.hasNextPage && !listing.isFetchNextPageError}
+          isFetchingNextPage={listing.isFetchingNextPage}
+          fetchNextPage={loadMore}
+        />
+      )}
+      {compact && selectedEntries.length > 0 && (
+        <SelectionBar
+          selected={selectedEntries.length}
+          canEdit={canEdit}
+          archivePending={downloads.archive.isPending}
+          onDownload={() => downloads.downloadEntries(selectedEntries)}
+          onClear={() => setSelection(new Set())}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Ordenación en móvil, donde no hay cabeceras de columna. */
+function CompactSort({
+  sort,
+  order,
+  onSort,
+}: {
+  sort: SortKey;
+  order: SortOrder;
+  onSort: (key: SortKey) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <label htmlFor="orden-movil" className="text-muted">
+        Ordenar por
+      </label>
+      <select
+        id="orden-movil"
+        value={sort}
+        onChange={(event) => onSort(event.target.value as SortKey)}
+        className="min-h-10 rounded-sm border border-line bg-surface px-2 text-fg"
+      >
+        {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
+          <option key={key} value={key}>
+            {SORT_LABELS[key]}
+          </option>
+        ))}
+      </select>
+      <button
+        type="button"
+        onClick={() => onSort(sort)}
+        className="min-h-10 rounded-sm border border-line bg-surface px-3 text-fg"
+      >
+        {order === "asc" ? "Ascendente" : "Descendente"}
+      </button>
+    </div>
+  );
+}

@@ -4,7 +4,7 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{ConnectInfo, FromRequest, FromRequestParts, Request, State};
+use axum::extract::{ConnectInfo, FromRequest, FromRequestParts, Query, Request, State};
 use axum::http::header::{COOKIE, HOST, ORIGIN, SET_COOKIE};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue};
@@ -212,6 +212,25 @@ impl FromRequestParts<AppState> for PreSessionCsrf {
             }
         }
         Ok(Self)
+    }
+}
+
+/// Parámetros de consulta cuyo rechazo es un `INVALID_INPUT` con el formato común.
+pub struct ApiQuery<T>(pub T);
+
+impl<S: Send + Sync, T: DeserializeOwned> FromRequestParts<S> for ApiQuery<T> {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppError> {
+        match Query::<T>::from_request_parts(parts, state).await {
+            Ok(Query(value)) => Ok(Self(value)),
+            Err(rejection) => {
+                tracing::debug!(detail = %rejection.body_text(), "consulta rechazada");
+                Err(AppError::invalid(
+                    "Los parámetros de la consulta no son válidos.",
+                ))
+            }
+        }
     }
 }
 

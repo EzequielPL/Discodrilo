@@ -10,13 +10,15 @@ license = "MIT"
 publish = false
 
 # Dependencias compartidas. Las que aún no usa ningún crate se añadirán en la fase
-# que las necesite (ver docs/ROADMAP.md y docs/decisions/): cap-std (fase 2,
-# ADR 0020), tower-http (fase 2), zip (fase 2, ADR 0021), rmcp (fase 6) y
+# que las necesite (ver docs/ROADMAP.md y docs/decisions/): rmcp (fase 6) y
 # pdf-extract (fase 6, ADR 0022).
 [workspace.dependencies]
 argon2 = { version = "0.5", features = ["std"] }
 axum = "0.8"
 base64 = "0.22"
+futures-util = { version = "0.3", default-features = false }
+cap-fs-ext = "4.0.3"
+cap-std = "4.0.3"
 getrandom = "0.3"
 mime_guess = "2"
 nix = { version = "0.30", features = ["fs", "user"] }
@@ -28,9 +30,11 @@ sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio",
 subtle = "2"
 thiserror = "2"
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+unicode-normalization = "0.1"
+zip = { version = "9.9.0", default-features = false }
 
 # Solo pruebas.
 http-body-util = "0.1"

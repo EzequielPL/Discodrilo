@@ -6,10 +6,10 @@ info:
     name: MIT
     identifier: MIT
   description: |
-    API REST de Discodrilo. Los endpoints de la fase 1 (setup, auth, me, admin y
-    GET /shares) están completos y reflejan el backend. Los demás conservan solo la
-    ruta y el resumen; sus esquemas se completan en la fase que los implementa
-    (skill discodrilo-backend-dominio).
+    API REST de Discodrilo. Los endpoints de las fases 1 (setup, auth, me, admin y
+    GET /shares) y 2 (listado, info, búsqueda, descarga y ZIP) están completos.
+    Los demás conservan solo la ruta y el resumen; sus esquemas se completan en la
+    fase que los implementa (skill discodrilo-backend-dominio).
 
     Convenciones (ADR 0011): JSON salvo transferencias; rutas relativas al share
     separadas por "/", raíz ""; tamaños en bytes; fechas RFC 3339 UTC con
@@ -635,33 +635,176 @@ paths:
       tags: [shares]
       operationId: listEntries
       summary: "Listado paginado de una carpeta (path, sort, order, limit, cursor)."
+      description: |
+        Requiere `view` o `edit` en el share (el admin siempre). El servidor lee y
+        ordena la carpeta completa y devuelve una página (ADR 0024). Las carpetas
+        van siempre primero; dentro de cada grupo se ordena por `sort` y `order`.
+        Los ocultos (`.*`) no se listan. Los symlinks internos aparecen como su
+        destino; los externos, rotos o que apuntan a algo oculto, y los archivos
+        especiales, aparecen con `disabled: true` y nunca se siguen.
+        El cursor es opaco, codifica la última entrada devuelta y solo vale para
+        la misma `path`, `sort` y `order`. MCP `list_dir` usa la misma paginación.
       parameters:
         - $ref: "#/components/parameters/ShareId"
         - $ref: "#/components/parameters/Path"
+        - name: sort
+          in: query
+          required: false
+          description: Criterio de orden; las carpetas siempre van primero.
+          schema:
+            type: string
+            enum: [name, size, modified, kind]
+            default: name
+        - name: order
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+        - name: limit
+          in: query
+          required: false
+          description: Entradas por página.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 500
+        - name: cursor
+          in: query
+          required: false
+          description: Valor `next_cursor` de la página anterior; se omite para la primera.
+          schema:
+            type: string
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Página del listado.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntryPage"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: ruta no válida, la ruta es un archivo, `sort`, `order` o `limit` fuera de rango, cursor no válido o de otro listado."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: sin acceso al share (ADR 0014) o la ruta es un symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404, ADR 0024 §13)."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe, la ruta no existe o algún componente es oculto (ADR 0024)."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        default:
+          $ref: "#/components/responses/Error"
   /shares/{share_id}/info:
     get:
       tags: [shares]
       operationId: getEntryInfo
       summary: Metadatos de un elemento.
+      description: |
+        Requiere `view` o `edit` en el share (el admin siempre). Con `path` vacío
+        devuelve el propio share como carpeta (`name` es el nombre del share y
+        `path` es ""). Mismas reglas de ocultos y symlinks que el listado: un
+        symlink deshabilitado como último componente se describe con
+        `disabled: true`; usarlo como carpeta intermedia responde 403.
       parameters:
         - $ref: "#/components/parameters/ShareId"
         - $ref: "#/components/parameters/Path"
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Metadatos del elemento.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Entry"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: ruta no válida."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: sin acceso al share (ADR 0014) o un componente intermedio es un symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404, ADR 0024 §13)."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe, la ruta no existe o algún componente es oculto (ADR 0024)."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        default:
+          $ref: "#/components/responses/Error"
   /shares/{share_id}/search:
     get:
       tags: [shares]
       operationId: searchByName
       summary: "Búsqueda por nombre sin mayúsculas ni acentos; máximo 200 resultados y 10 s (RF-10)."
+      description: |
+        Requiere `view` o `edit` en el share (el admin siempre). Recorre todo el
+        share y devuelve los elementos cuyo nombre contiene `q`, sin distinguir
+        mayúsculas ni acentos. Excluye los ocultos (y su contenido) y no recorre
+        los symlinks a carpetas. Se detiene al llegar a 200 resultados
+        (`limit_reason: count`) o a los 10 s (`limit_reason: timeout`), y también
+        si el cliente cancela. Como máximo 4 búsquedas a la vez en todo el
+        servidor (ADR 0024); las demás esperan turno y la espera cuenta para los
+        10 s (si se agotan esperando: `results` vacío y `limit_reason: timeout`). MCP `search` usa el mismo servicio.
       parameters:
         - $ref: "#/components/parameters/ShareId"
+        - name: q
+          in: query
+          required: true
+          description: Texto a buscar en el nombre, de 1 a 255 caracteres.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Resultados de la búsqueda.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResult"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: falta `q`, está vacío o supera 255 caracteres."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: sin acceso al share (ADR 0014)."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        default:
+          $ref: "#/components/responses/Error"
   /shares/{share_id}/folders:
     post:
       tags: [shares]
@@ -699,46 +842,195 @@ paths:
     parameters:
       - $ref: "#/components/parameters/ShareId"
       - $ref: "#/components/parameters/Path"
+      - $ref: "#/components/parameters/RangeHeader"
+      - $ref: "#/components/parameters/IfRangeHeader"
     get:
       tags: [shares]
       operationId: downloadFile
       summary: Descarga un archivo en streaming con soporte Range (RF-6).
+      description: |
+        Requiere `view` o `edit` en el share (el admin siempre). El archivo se
+        transmite sin cargarlo en memoria. Un symlink interno se descarga como su
+        destino. `Range` admite un solo rango `bytes=`; con varios rangos se
+        responde 200 con el archivo completo (ADR 0024). Si `If-Range` no
+        coincide, se ignora `Range` y se responde 200 completo. Navegable con un
+        enlace normal: GET no exige CSRF.
       responses:
-        "200": { description: Contenido }
-        "206": { description: Contenido parcial }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          $ref: "#/components/responses/FileContent"
+        "206":
+          $ref: "#/components/responses/PartialFileContent"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: ruta no válida o la ruta es una carpeta."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: sin acceso al share (ADR 0014) o la ruta es un symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404, ADR 0024 §13) o un archivo especial."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe, la ruta no existe o algún componente es oculto (ADR 0024)."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "416":
+          $ref: "#/components/responses/RangeNotSatisfiable"
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        default:
+          $ref: "#/components/responses/Error"
     head:
       tags: [shares]
       operationId: headFile
       summary: Metadatos de la descarga.
+      description: |
+        Mismas reglas, estados y cabeceras que GET, sin cuerpo (tampoco en los
+        errores).
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          $ref: "#/components/responses/FileHead"
+        "206":
+          $ref: "#/components/responses/PartialFileHead"
+        "400":
+          $ref: "#/components/responses/ErrorHead"
+          description: "INVALID_INPUT: ruta no válida o la ruta es una carpeta."
+        "401":
+          $ref: "#/components/responses/ErrorHead"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/ErrorHead"
+          description: "FORBIDDEN: sin acceso al share o symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404, ADR 0024 §13)."
+        "404":
+          $ref: "#/components/responses/ErrorHead"
+          description: "NOT_FOUND: el share o la ruta no existen, o algún componente es oculto."
+        "409":
+          $ref: "#/components/responses/ErrorHead"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "416":
+          $ref: "#/components/responses/RangeNotSatisfiableHead"
+        "503":
+          $ref: "#/components/responses/ErrorHead"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        default:
+          $ref: "#/components/responses/ErrorHead"
   /shares/{share_id}/archive:
     post:
       tags: [shares]
       operationId: prepareArchive
       summary: "Valida una selección y devuelve un archive_id de un solo uso (ADR 0019)."
+      description: |
+        Paso 1 de la descarga ZIP (ADR 0019). Requiere `view` o `edit` en el share
+        (el admin siempre). Todas las rutas deben existir y ser visibles. El ticket
+        queda en memoria, ligado a la sesión y al share, y caduca a los 5 minutos.
+        Como máximo 20 tickets pendientes por sesión y 1000 en el servidor (los
+        caducados no cuentan); por encima responde `409 CONFLICT`.
+        Nombre del ZIP (ADR 0024): `<carpeta>.zip` si se pide una sola carpeta,
+        `<share>.zip` para el share completo (`""`) o una selección.
       parameters:
         - $ref: "#/components/parameters/ShareId"
         - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArchiveRequest"
       responses:
-        "201": { description: Creado }
-        default: { $ref: "#/components/responses/Error" }
+        "201":
+          description: Ticket de descarga creado.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArchiveTicket"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido, `paths` vacío o con más de 1000 rutas, o alguna ruta no válida."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014) o alguna ruta es un symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404, ADR 0024 §13)."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe, o alguna ruta no existe o tiene un componente oculto."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin. CONFLICT: la sesión ya tiene 20 tickets pendientes o el servidor 1000 (`Demasiadas descargas ZIP pendientes; espera unos minutos.`)."
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        default:
+          $ref: "#/components/responses/Error"
   /shares/{share_id}/archive/{archive_id}:
     get:
       tags: [shares]
       operationId: downloadArchive
       summary: "Transmite el ZIP sin compresión (ZIP64), sin ocultos; caduca a los 5 minutos."
+      description: |
+        Paso 2 de la descarga ZIP (ADR 0019, 0021). Navegable con un enlace
+        normal: GET no exige CSRF. El ticket es de un solo uso y se consume al
+        empezar. Los permisos se revalidan antes de transmitir. `HEAD` no consume
+        el ticket ni empieza el ZIP: responde `405` con `Allow: GET` y sin cuerpo.
+        Contenido: ZIP `Stored` (sin compresión) en streaming, con ZIP64 cuando
+        hace falta. Excluye los ocultos, incluye los symlinks internos a archivos,
+        no recorre los symlinks a carpetas y omite los deshabilitados. Lo que
+        desapareció entre ambos pasos se omite. Sin `Content-Length` ni `Range`.
+        Nombres: `/` es el único separador y cada `\` de un nombre se sustituye
+        por `_` (ADR 0016; evita que un extractor de Windows la tome por carpeta);
+        si dos nombres coinciden, el segundo recibe un sufijo ` (1)`.
+        Como máximo 8 ZIP se escriben a la vez en el servidor: los demás esperan
+        turno antes de empezar a enviar datos.
+        Si falla la lectura a mitad de un archivo, o el cliente tarda más de 60 s
+        en aceptar un bloque, el servidor corta la conexión sin terminar el ZIP
+        para que el cliente marque la descarga como fallida (ADR 0024); el estado
+        200 ya enviado no lo indica.
       parameters:
         - $ref: "#/components/parameters/ShareId"
         - name: archive_id
           in: path
           required: true
-          schema: { type: string }
+          description: "`archive_id` devuelto por `POST /shares/{share_id}/archive`."
+          schema:
+            type: string
       responses:
-        "200": { description: Contenido }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: ZIP en streaming.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+            Content-Disposition:
+              $ref: "#/components/headers/ContentDisposition"
+            X-Content-Type-Options:
+              $ref: "#/components/headers/NoSniff"
+          content:
+            application/zip:
+              schema:
+                type: string
+                contentMediaType: application/zip
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: sin acceso al share (ADR 0014), también si el permiso se retiró después del paso 1."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe, o el ticket no existe, ya se usó, caducó, es de otra sesión o de otro share."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        default:
+          $ref: "#/components/responses/Error"
   /shares/{share_id}/preview:
     get:
       tags: [shares]
@@ -921,7 +1213,29 @@ components:
       name: path
       in: query
       required: true
-      description: Ruta relativa al share separada por "/"; la raíz es "".
+      description: |
+        Ruta relativa al share separada por "/"; la raíz es "". `\` es un carácter
+        más del nombre (ADR 0016).
+      schema:
+        type: string
+    RangeHeader:
+      name: Range
+      in: header
+      required: false
+      description: |
+        Un solo rango `bytes=` (`bytes=0-99`, `bytes=100-`, `bytes=-100`). Con
+        varios rangos se ignora y se responde 200 completo (ADR 0024).
+      schema:
+        type: string
+      example: bytes=0-1048575
+    IfRangeHeader:
+      name: If-Range
+      in: header
+      required: false
+      description: |
+        ETag o fecha `Last-Modified` obtenidos antes. Se evalúa según RFC 9110
+        (coincidencia exacta): si no coincide se ignora `Range` y se responde 200
+        completo.
       schema:
         type: string
 
@@ -948,6 +1262,51 @@ components:
       schema:
         type: integer
         minimum: 1
+    ContentType:
+      description: Tipo MIME real del archivo (`application/octet-stream` si no se conoce).
+      schema:
+        type: string
+    ContentLength:
+      description: Bytes del cuerpo (del rango en 206).
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+    AcceptRanges:
+      description: Se admiten rangos de bytes.
+      schema:
+        type: string
+        const: bytes
+    ContentRange:
+      description: "Rango enviado: `bytes <inicio>-<fin>/<tamaño>`."
+      schema:
+        type: string
+      example: bytes 0-1048575/52428800
+    ContentRangeUnsatisfied:
+      description: "Tamaño actual del archivo: `bytes */<tamaño>`."
+      schema:
+        type: string
+      example: bytes */52428800
+    ETag:
+      description: ETag fuerte derivado del tamaño y la fecha de modificación en nanosegundos.
+      schema:
+        type: string
+    LastModified:
+      description: Fecha de modificación en formato HTTP (IMF-fixdate).
+      schema:
+        type: string
+    ContentDisposition:
+      description: |
+        Siempre descarga: `attachment; filename="<ascii>"; filename*=UTF-8''<nombre codificado>`.
+        `filename` es una aproximación ASCII; `filename*` lleva el nombre real
+        (RFC 6266, RFC 8187).
+      schema:
+        type: string
+    NoSniff:
+      description: El navegador no debe adivinar el tipo.
+      schema:
+        type: string
+        const: nosniff
 
   responses:
     Error:
@@ -975,6 +1334,121 @@ components:
       headers:
         Cache-Control:
           $ref: "#/components/headers/CacheControl"
+    ErrorHead:
+      description: Error de dominio en una petición HEAD (mismo estado que GET, sin cuerpo).
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/CacheControl"
+    FileContent:
+      description: |
+        Archivo completo. El cuerpo son los bytes del archivo; el tipo real va en
+        `Content-Type`.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/CacheControl"
+        Content-Type:
+          $ref: "#/components/headers/ContentType"
+        Content-Length:
+          $ref: "#/components/headers/ContentLength"
+        Accept-Ranges:
+          $ref: "#/components/headers/AcceptRanges"
+        ETag:
+          $ref: "#/components/headers/ETag"
+        Last-Modified:
+          $ref: "#/components/headers/LastModified"
+        Content-Disposition:
+          $ref: "#/components/headers/ContentDisposition"
+        X-Content-Type-Options:
+          $ref: "#/components/headers/NoSniff"
+      content:
+        application/octet-stream:
+          schema:
+            type: string
+            contentMediaType: application/octet-stream
+    PartialFileContent:
+      description: Rango solicitado del archivo.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/CacheControl"
+        Content-Type:
+          $ref: "#/components/headers/ContentType"
+        Content-Length:
+          $ref: "#/components/headers/ContentLength"
+        Accept-Ranges:
+          $ref: "#/components/headers/AcceptRanges"
+        ETag:
+          $ref: "#/components/headers/ETag"
+        Last-Modified:
+          $ref: "#/components/headers/LastModified"
+        Content-Disposition:
+          $ref: "#/components/headers/ContentDisposition"
+        X-Content-Type-Options:
+          $ref: "#/components/headers/NoSniff"
+        Content-Range:
+          $ref: "#/components/headers/ContentRange"
+      content:
+        application/octet-stream:
+          schema:
+            type: string
+            contentMediaType: application/octet-stream
+    FileHead:
+      description: Cabeceras de la descarga completa, sin cuerpo.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/CacheControl"
+        Content-Type:
+          $ref: "#/components/headers/ContentType"
+        Content-Length:
+          $ref: "#/components/headers/ContentLength"
+        Accept-Ranges:
+          $ref: "#/components/headers/AcceptRanges"
+        ETag:
+          $ref: "#/components/headers/ETag"
+        Last-Modified:
+          $ref: "#/components/headers/LastModified"
+        Content-Disposition:
+          $ref: "#/components/headers/ContentDisposition"
+        X-Content-Type-Options:
+          $ref: "#/components/headers/NoSniff"
+    PartialFileHead:
+      description: Cabeceras de la descarga parcial, sin cuerpo.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/CacheControl"
+        Content-Type:
+          $ref: "#/components/headers/ContentType"
+        Content-Length:
+          $ref: "#/components/headers/ContentLength"
+        Accept-Ranges:
+          $ref: "#/components/headers/AcceptRanges"
+        ETag:
+          $ref: "#/components/headers/ETag"
+        Last-Modified:
+          $ref: "#/components/headers/LastModified"
+        Content-Disposition:
+          $ref: "#/components/headers/ContentDisposition"
+        X-Content-Type-Options:
+          $ref: "#/components/headers/NoSniff"
+        Content-Range:
+          $ref: "#/components/headers/ContentRange"
+    RangeNotSatisfiable:
+      description: "RANGE_NOT_SATISFIABLE: el rango empieza más allá del final del archivo."
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/CacheControl"
+        Content-Range:
+          $ref: "#/components/headers/ContentRangeUnsatisfied"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    RangeNotSatisfiableHead:
+      description: "RANGE_NOT_SATISFIABLE: el rango empieza más allá del final del archivo (sin cuerpo)."
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/CacheControl"
+        Content-Range:
+          $ref: "#/components/headers/ContentRangeUnsatisfied"
 
   schemas:
     ErrorCode:
@@ -1309,3 +1783,113 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Share"
+
+    Entry:
+      type: object
+      required: [name, path, kind, size, modified, mime, symlink, disabled]
+      properties:
+        name:
+          type: string
+          description: Nombre del elemento; en la raíz, el nombre del share.
+        path:
+          type: string
+          description: Ruta relativa al share separada por "/"; la raíz es "".
+        kind:
+          type: string
+          description: |
+            `file` o `dir` (los de su destino si es un symlink interno); `other`
+            para archivos especiales y symlinks cuyo destino no se resuelve.
+          enum: [file, dir, other]
+        size:
+          description: Tamaño en bytes; solo archivos, null en los demás.
+          oneOf:
+            - type: integer
+              format: int64
+              minimum: 0
+            - type: "null"
+        modified:
+          description: Última modificación; null si no se puede obtener.
+          oneOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+        mime:
+          description: Tipo MIME deducido; solo archivos, null en los demás.
+          oneOf:
+            - type: string
+            - type: "null"
+        symlink:
+          type: boolean
+          description: El elemento es un symlink.
+        disabled:
+          type: boolean
+          description: |
+            Symlink externo, roto o que apunta a algo oculto, o archivo especial:
+            se lista pero no se puede abrir, descargar ni recorrer (ADR 0024).
+    EntryPage:
+      type: object
+      required: [path, entries, next_cursor, total]
+      properties:
+        path:
+          type: string
+          description: Carpeta listada.
+        entries:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/Entry"
+        next_cursor:
+          description: Cursor opaco de la página siguiente; null en la última.
+          oneOf:
+            - type: string
+            - type: "null"
+        total:
+          type: integer
+          minimum: 0
+          description: Número de entradas visibles de la carpeta (todas las páginas).
+    SearchResult:
+      type: object
+      required: [query, results, truncated, limit_reason]
+      properties:
+        query:
+          type: string
+          description: Valor de `q` recibido.
+        results:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/Entry"
+        truncated:
+          type: boolean
+          description: La búsqueda se detuvo antes de recorrer todo el share.
+        limit_reason:
+          description: "Motivo del corte: `count` (200 resultados) o `timeout` (10 s); null si no se cortó."
+          oneOf:
+            - type: string
+              enum: [count, timeout]
+            - type: "null"
+    ArchiveRequest:
+      type: object
+      additionalProperties: false
+      required: [paths]
+      properties:
+        paths:
+          type: array
+          description: Archivos o carpetas del share a incluir; `""` es el share completo.
+          minItems: 1
+          maxItems: 1000
+          items:
+            type: string
+    ArchiveTicket:
+      type: object
+      required: [archive_id, expires_at, name]
+      properties:
+        archive_id:
+          $ref: "#/components/schemas/Id"
+        expires_at:
+          $ref: "#/components/schemas/Timestamp"
+          description: Caduca 5 minutos después de crearse.
+        name:
+          type: string
+          description: Nombre del ZIP que se descargará.
+          examples:
+            - Fotos.zip

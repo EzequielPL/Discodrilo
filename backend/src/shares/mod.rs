@@ -1,14 +1,17 @@
 //! Descubrimiento de carpetas compartidas bajo `/shares` al arrancar (§4),
 //! disponibilidad, solo lectura y espacio libre. Conserva permisos de shares ausentes.
 
+pub mod browse;
+
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::auth::Principal;
 use crate::db::{self, permissions as perms_db, shares as shares_db};
-use crate::error::{AppError, AppResult};
-use crate::filesystem;
-use crate::permissions::{check, Capability, Level, Role};
+use crate::error::{AppError, AppResult, ErrorCode};
+use crate::filesystem::{self, FsResult, ShareRoot};
+use crate::permissions::{check, Capability, Denial, Level, Role};
 use crate::AppState;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,35 +24,53 @@ pub struct Share {
     pub last_seen_at: String,
 }
 
-/// Shares conocidos y su estado en este arranque.
+/// Shares conocidos y su estado en este arranque, con la raíz confinada de los
+/// montados (ADR 0020).
 #[derive(Debug, Clone, Default)]
 pub struct Registry {
     shares: Vec<Share>,
     by_id: HashMap<String, usize>,
+    roots: HashMap<String, Arc<ShareRoot>>,
 }
 
 impl Registry {
     /// Detecta los shares de `root` y los registra en la base de datos.
     pub async fn discover(db: &db::Db, root: &Path, now: &str) -> Result<Self, sqlx::Error> {
         let root = root.to_owned();
-        let discovered = tokio::task::spawn_blocking(move || filesystem::discover_shares(&root))
-            .await
-            .map_err(|e| sqlx::Error::Protocol(e.to_string()))?
-            .unwrap_or_else(|error| {
+        let shares_root = root.to_owned();
+        let discovered = tokio::task::spawn_blocking(move || {
+            let found = filesystem::discover_shares(&shares_root).unwrap_or_else(|error| {
                 tracing::warn!(%error, "no se pudo leer el directorio de shares");
                 Vec::new()
             });
-        let names: Vec<String> = discovered.iter().map(|s| s.name.clone()).collect();
+            found
+                .into_iter()
+                .filter_map(|share| match filesystem::open_share(&shares_root, &share.name) {
+                    Ok(dir) => Some((share, Arc::new(dir))),
+                    Err(error) => {
+                        tracing::warn!(%error, share = %share.name, "no se pudo abrir el share");
+                        None
+                    }
+                })
+                .collect::<Vec<_>>()
+        })
+        .await
+        .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
+        let names: Vec<String> = discovered.iter().map(|(s, _)| s.name.clone()).collect();
         let rows = shares_db::sync(db, &names, now).await?;
+        let mut roots = HashMap::new();
         let shares = rows
             .into_iter()
             .map(|row| {
-                let found = discovered.iter().find(|s| s.name == row.name);
+                let found = discovered.iter().find(|(s, _)| s.name == row.name);
+                if let Some((_, dir)) = found {
+                    roots.insert(row.id.clone(), dir.clone());
+                }
                 Share {
                     id: row.id,
                     name: row.name,
                     available: found.is_some(),
-                    read_only: found.is_some_and(|s| s.read_only),
+                    read_only: found.is_some_and(|(s, _)| s.read_only),
                     last_seen_at: row.last_seen_at,
                 }
             })
@@ -59,7 +80,9 @@ impl Registry {
             known = shares.len(),
             "shares detectados"
         );
-        Ok(Self::from_shares(shares))
+        let mut registry = Self::from_shares(shares);
+        registry.roots = roots;
+        Ok(registry)
     }
 
     pub fn from_shares(shares: Vec<Share>) -> Self {
@@ -68,7 +91,11 @@ impl Registry {
             .enumerate()
             .map(|(i, s)| (s.id.clone(), i))
             .collect();
-        Self { shares, by_id }
+        Self {
+            shares,
+            by_id,
+            roots: HashMap::new(),
+        }
     }
 
     pub fn get(&self, id: &str) -> Option<&Share> {
@@ -78,6 +105,72 @@ impl Registry {
     pub fn all(&self) -> &[Share] {
         &self.shares
     }
+
+    /// Raíz confinada de un share montado.
+    pub fn root(&self, id: &str) -> Option<Arc<ShareRoot>> {
+        self.roots.get(id).cloned()
+    }
+}
+
+/// Acceso autorizado a un share montado para una capacidad concreta.
+#[derive(Debug, Clone)]
+pub struct ShareAccess {
+    pub share: Share,
+    pub root: Arc<ShareRoot>,
+    /// Nivel efectivo del usuario (`edit` para el admin).
+    pub level: Level,
+}
+
+impl ShareAccess {
+    /// Ejecuta una operación de disco fuera del executor (skill backend-dominio).
+    pub async fn run<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&ShareRoot) -> FsResult<T> + Send + 'static,
+    ) -> AppResult<T> {
+        let root = self.root.clone();
+        tokio::task::spawn_blocking(move || work(&root))
+            .await
+            .map_err(AppError::internal)?
+            .map_err(AppError::from)
+    }
+}
+
+/// Autoriza `capability` sobre un share. Los permisos se leen en cada llamada.
+/// Id inexistente → 404; sin permiso → 403 (ADR 0014); `ro` → `SHARE_READ_ONLY`;
+/// conocido pero no montado → 503 `SHARE_UNAVAILABLE`.
+pub async fn access(
+    state: &AppState,
+    principal: &Principal,
+    share_id: &str,
+    capability: Capability,
+) -> AppResult<ShareAccess> {
+    let share = state
+        .shares
+        .get(share_id)
+        .cloned()
+        .ok_or_else(AppError::not_found)?;
+    let level = perms_db::level(&state.db, &principal.user_id, share_id).await?;
+    match check(principal.role, level, share.read_only, capability) {
+        Ok(()) => {}
+        Err(Denial::Forbidden) => return Err(AppError::forbidden()),
+        Err(Denial::ReadOnly) => {
+            return Err(AppError::new(
+                ErrorCode::ShareReadOnly,
+                "La carpeta compartida es de solo lectura.",
+            ))
+        }
+    }
+    let root = state.shares.root(share_id).ok_or_else(|| {
+        AppError::new(
+            ErrorCode::ShareUnavailable,
+            "La carpeta compartida no está montada.",
+        )
+    })?;
+    let level = match principal.role {
+        Role::Admin => Level::Edit,
+        Role::User => level,
+    };
+    Ok(ShareAccess { share, root, level })
 }
 
 /// Share visible para un usuario.

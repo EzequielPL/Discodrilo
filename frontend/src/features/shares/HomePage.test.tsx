@@ -22,7 +22,8 @@ describe("Inicio", () => {
     expect(second).toHaveTextContent("Permiso: Ver");
     expect(second).toHaveTextContent("Solo lectura");
     expect(second).not.toHaveTextContent("libres");
-    expect(within(list).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(first!).getByRole("link", { name: "peliculas" })).toHaveAttribute("href", "/s/s1/");
+    expect(within(second!).getByRole("link", { name: "archivos" })).toHaveAttribute("href", "/s/s2/");
   });
 
   test("vacío para un usuario sin carpetas asignadas", async () => {

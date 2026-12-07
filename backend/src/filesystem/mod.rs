@@ -2,8 +2,14 @@
 //! `.discodrilo`, montajes `ro`, rename atómico y PUID/PGID/UMASK.
 //! Ver skill `discodrilo-rutas-seguras` y ADR 0020.
 //!
-//! Fase 1: solo descubrimiento de shares y estado del montaje. El acceso al
-//! contenido con `cap-std` llega en la fase 2.
+//! `path` valida las rutas de los clientes y `root` las resuelve dentro del share
+//! con `cap-std`.
+
+pub mod path;
+pub mod root;
+
+pub use path::{PathError, SharePath};
+pub use root::{Entry, EntryKind, FsError, FsResult, ShareRoot};
 
 use std::io;
 use std::path::Path;
@@ -12,6 +18,11 @@ use std::path::Path;
 pub struct DiscoveredShare {
     pub name: String,
     pub read_only: bool,
+}
+
+/// Abre la raíz confinada de un share descubierto.
+pub fn open_share(root: &Path, share_name: &str) -> io::Result<ShareRoot> {
+    ShareRoot::open(&root.join(share_name))
 }
 
 /// Subcarpetas directas de `root` (§4). Se omiten los ocultos (empiezan por `.`,

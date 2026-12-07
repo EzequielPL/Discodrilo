@@ -74,16 +74,25 @@ impl TestApp {
     /// Simula un reinicio: cierra la base de datos y vuelve a inicializar sobre los
     /// mismos directorios (redetecta shares), conservando el reloj.
     pub async fn restart(self) -> Self {
+        self.restart_with(|_| {}).await
+    }
+
+    /// Como [`TestApp::restart`], ejecutando `while_stopped` sobre el directorio de
+    /// shares con la aplicación parada (en Windows no se puede borrar una carpeta
+    /// que el registro de shares tiene abierta).
+    pub async fn restart_with(self, while_stopped: impl FnOnce(&Path)) -> Self {
         let Self {
             state,
+            router,
             data,
             shares,
             env,
-            ..
         } = self;
         let clock = state.clock.clone();
         state.db.close().await;
+        drop(router);
         drop(state);
+        while_stopped(shares.path());
         let state = build_state(data.path(), shares.path(), &env, clock).await;
         Self {
             router: discodrilo::app(state.clone()),
@@ -421,4 +430,87 @@ impl Resp {
             .unwrap_or_default()
             .to_owned()
     }
+}
+
+// --- Lectura de archivos (fase 2) -------------------------------------------------
+
+pub const VIEWER: &str = "vera";
+pub const OUTSIDER: &str = "nadie";
+pub const USER_PASSWORD: &str = "contraseña-segura";
+
+/// Admin, `vera` con `ver` en `peliculas` y `nadie` sin acceso a ningún share.
+pub struct ReadFixture {
+    pub app: TestApp,
+    pub admin: Session,
+    pub viewer: Session,
+    pub outsider: Session,
+    pub peliculas: String,
+    pub archivos: String,
+}
+
+impl ReadFixture {
+    pub async fn new() -> Self {
+        let app = TestApp::new().await;
+        let admin = app.setup_admin().await;
+        let ids = app.share_ids(&admin).await;
+        let peliculas = ids["peliculas"].clone();
+        let archivos = ids["archivos"].clone();
+        app.create_user(
+            &admin,
+            VIEWER,
+            USER_PASSWORD,
+            "user",
+            json!([{ "share_id": peliculas, "level": "view" }]),
+        )
+        .await;
+        app.create_user(&admin, OUTSIDER, USER_PASSWORD, "user", json!([]))
+            .await;
+        let viewer = app.login_ok(VIEWER, USER_PASSWORD).await;
+        let outsider = app.login_ok(OUTSIDER, USER_PASSWORD).await;
+        Self {
+            app,
+            admin,
+            viewer,
+            outsider,
+            peliculas,
+            archivos,
+        }
+    }
+
+    /// Escribe un archivo (creando carpetas) dentro de un share.
+    pub fn put(&self, share: &str, rel: &str, bytes: &[u8]) -> PathBuf {
+        let path = self.app.shares_dir().join(share).join(rel);
+        std::fs::create_dir_all(path.parent().expect("padre")).expect("carpetas");
+        std::fs::write(&path, bytes).expect("archivo");
+        path
+    }
+
+    pub fn mkdir(&self, share: &str, rel: &str) -> PathBuf {
+        let path = self.app.shares_dir().join(share).join(rel);
+        std::fs::create_dir_all(&path).expect("carpeta");
+        path
+    }
+
+    /// URL de un endpoint de `peliculas` con `path` ya codificado.
+    pub fn url(&self, endpoint: &str, path: &str) -> String {
+        share_url(&self.peliculas, endpoint, path)
+    }
+}
+
+/// `/api/v1/shares/{id}/{endpoint}?path=<codificado>`.
+pub fn share_url(share_id: &str, endpoint: &str, path: &str) -> String {
+    format!("/api/v1/shares/{share_id}/{endpoint}?path={}", encode(path))
+}
+
+/// Codifica un valor de consulta (todo salvo los caracteres no reservados).
+pub fn encode(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
 }

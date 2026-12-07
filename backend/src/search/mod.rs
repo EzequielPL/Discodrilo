@@ -1,2 +1,291 @@
 //! Búsqueda recursiva por nombre sin mayúsculas ni acentos, sin índice,
-//! máximo 200 resultados y 10 s (RF-10).
+//! máximo 200 resultados y 10 s (RF-10, ADR 0024).
+//!
+//! Como mucho [`MAX_CONCURRENT`] búsquedas a la vez en el servidor; la que llega
+//! después espera turno y la espera cuenta dentro de los 10 s. Si el cliente
+//! cancela (se suelta el futuro), el recorrido se detiene.
+
+use std::ops::ControlFlow;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use unicode_normalization::char::is_combining_mark;
+use unicode_normalization::UnicodeNormalization;
+
+use crate::auth::Principal;
+use crate::error::{AppError, AppResult};
+use crate::filesystem::{Entry, FsResult, SharePath, ShareRoot};
+use crate::permissions::Capability;
+use crate::shares;
+use crate::AppState;
+
+/// Resultados como máximo por búsqueda.
+pub const MAX_RESULTS: usize = 200;
+/// Tiempo máximo de una búsqueda, incluida la espera de turno.
+pub const TIME_LIMIT: Duration = Duration::from_secs(10);
+/// Búsquedas simultáneas en todo el servidor.
+pub const MAX_CONCURRENT: usize = 4;
+/// Longitud máxima de la consulta en caracteres.
+pub const MAX_QUERY_CHARS: usize = 255;
+
+/// Motivo por el que una búsqueda devolvió resultados incompletos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LimitReason {
+    Count,
+    Timeout,
+}
+
+#[derive(Debug, Clone)]
+pub struct SearchOutcome {
+    /// Consulta tal como se buscó (sin espacios al principio ni al final).
+    pub query: String,
+    pub results: Vec<Entry>,
+    pub truncated: bool,
+    pub limit_reason: Option<LimitReason>,
+}
+
+/// Límites de un recorrido (configurables para las pruebas).
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    pub max_results: usize,
+    pub deadline: Instant,
+}
+
+/// Texto para comparar: NFKD, sin marcas combinantes y en minúsculas.
+pub fn fold(text: &str) -> String {
+    text.nfkd()
+        .filter(|c| !is_combining_mark(*c))
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// Valida la consulta: de 1 a 255 caracteres tras quitar espacios exteriores.
+pub fn validate_query(raw: &str) -> AppResult<String> {
+    let query = raw.trim();
+    let chars = query.chars().count();
+    if chars == 0 || chars > MAX_QUERY_CHARS {
+        return Err(AppError::invalid(
+            "La búsqueda debe tener entre 1 y 255 caracteres.",
+        ));
+    }
+    Ok(query.to_owned())
+}
+
+/// Busca `query` en todo el share.
+pub async fn search(
+    state: &AppState,
+    principal: &Principal,
+    share_id: &str,
+    query: &str,
+) -> AppResult<SearchOutcome> {
+    search_within(state, principal, share_id, query, TIME_LIMIT).await
+}
+
+/// [`search`] con un límite de tiempo explícito.
+pub async fn search_within(
+    state: &AppState,
+    principal: &Principal,
+    share_id: &str,
+    query: &str,
+    time_limit: Duration,
+) -> AppResult<SearchOutcome> {
+    let started = Instant::now();
+    let access = shares::access(state, principal, share_id, Capability::Read).await?;
+    let query = validate_query(query)?;
+    let deadline = started + time_limit;
+
+    let permit =
+        match tokio::time::timeout_at(deadline.into(), state.search_slots.clone().acquire_owned())
+            .await
+        {
+            Ok(permit) => permit.map_err(AppError::internal)?,
+            // Se agotó el tiempo esperando turno.
+            Err(_) => return Ok(timed_out(query)),
+        };
+
+    let cancel = CancelOnDrop::default();
+    let flag = cancel.0.clone();
+    let needle = fold(&query);
+    let limits = Limits {
+        max_results: MAX_RESULTS,
+        deadline,
+    };
+    let found = access
+        .run(move |root| {
+            // El turno se libera cuando termina el recorrido, no al cancelar.
+            let _permit = permit;
+            walk_search(root, &needle, limits, &flag)
+        })
+        .await?;
+    drop(cancel);
+    Ok(SearchOutcome {
+        query,
+        results: found.results,
+        truncated: found.limit_reason.is_some(),
+        limit_reason: found.limit_reason,
+    })
+}
+
+fn timed_out(query: String) -> SearchOutcome {
+    SearchOutcome {
+        query,
+        results: Vec::new(),
+        truncated: true,
+        limit_reason: Some(LimitReason::Timeout),
+    }
+}
+
+/// Marca la búsqueda como cancelada cuando se suelta (el cliente cortó la petición).
+#[derive(Debug, Default)]
+struct CancelOnDrop(Arc<AtomicBool>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Resultado de un recorrido.
+#[derive(Debug, Default)]
+pub struct Found {
+    pub results: Vec<Entry>,
+    pub limit_reason: Option<LimitReason>,
+    pub cancelled: bool,
+}
+
+/// Recorre el share buscando `needle` (ya normalizada con [`fold`]) en los nombres.
+/// No entra en symlinks a carpetas ni en ocultos ([`ShareRoot::walk`]).
+pub fn walk_search(
+    root: &ShareRoot,
+    needle: &str,
+    limits: Limits,
+    cancel: &AtomicBool,
+) -> FsResult<Found> {
+    let mut found = Found::default();
+    root.walk(&SharePath::root(), &mut |entry| {
+        if cancel.load(Ordering::Relaxed) {
+            found.cancelled = true;
+            return ControlFlow::Break(());
+        }
+        if Instant::now() >= limits.deadline {
+            found.limit_reason = Some(LimitReason::Timeout);
+            return ControlFlow::Break(());
+        }
+        if fold(&entry.name).contains(needle) {
+            if found.results.len() >= limits.max_results {
+                // Hay al menos uno más de los que se devuelven.
+                found.limit_reason = Some(LimitReason::Count);
+                return ControlFlow::Break(());
+            }
+            found.results.push(entry.clone());
+        }
+        ControlFlow::Continue(())
+    })?;
+    Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture(files: &[&str]) -> (tempfile::TempDir, ShareRoot) {
+        let tmp = tempfile::tempdir().expect("tmp");
+        for file in files {
+            let path = tmp.path().join(file);
+            std::fs::create_dir_all(path.parent().expect("padre")).expect("dirs");
+            std::fs::write(path, b"x").expect("archivo");
+        }
+        let root = ShareRoot::open(tmp.path()).expect("abre");
+        (tmp, root)
+    }
+
+    fn limits(max_results: usize, time: Duration) -> Limits {
+        Limits {
+            max_results,
+            deadline: Instant::now() + time,
+        }
+    }
+
+    #[test]
+    fn folding_ignores_case_and_accents() {
+        assert_eq!(fold("CANCIÓN"), "cancion");
+        assert_eq!(fold("Ñandú"), "nandu");
+        assert!(fold("Mi canción favorita.mp3").contains(&fold("CANCION")));
+        // Compatibilidad NFKD: ligaduras y anchos completos.
+        assert_eq!(fold("ﬁ"), "fi");
+        assert_eq!(fold("ＡＢＣ"), "abc");
+    }
+
+    #[test]
+    fn validates_query_length() {
+        assert!(validate_query("").is_err());
+        assert!(validate_query("   ").is_err());
+        assert!(validate_query(&"a".repeat(256)).is_err());
+        assert_eq!(validate_query(" á ").expect("válida"), "á");
+        assert!(validate_query(&"ñ".repeat(255)).is_ok());
+    }
+
+    #[test]
+    fn finds_recursively_without_hidden() {
+        let (_tmp, root) = fixture(&["a/Canción.txt", "b/c/cancion2", ".oculto/cancion", "otro"]);
+        let found = walk_search(
+            &root,
+            &fold("CANCION"),
+            limits(10, TIME_LIMIT),
+            &AtomicBool::new(false),
+        )
+        .expect("busca");
+        let mut paths: Vec<_> = found.results.iter().map(|e| e.path.to_string()).collect();
+        paths.sort();
+        assert_eq!(paths, ["a/Canción.txt", "b/c/cancion2"]);
+        assert_eq!(found.limit_reason, None);
+    }
+
+    #[test]
+    fn stops_at_count_only_if_there_are_more() {
+        let (_tmp, root) = fixture(&["x1", "x2", "x3"]);
+        let cancel = AtomicBool::new(false);
+        let exact = walk_search(&root, "x", limits(3, TIME_LIMIT), &cancel).expect("busca");
+        assert_eq!((exact.results.len(), exact.limit_reason), (3, None));
+        let more = walk_search(&root, "x", limits(2, TIME_LIMIT), &cancel).expect("busca");
+        assert_eq!(
+            (more.results.len(), more.limit_reason),
+            (2, Some(LimitReason::Count))
+        );
+    }
+
+    #[test]
+    fn stops_at_deadline() {
+        let (_tmp, root) = fixture(&["x1", "x2"]);
+        let found = walk_search(
+            &root,
+            "x",
+            limits(10, Duration::ZERO),
+            &AtomicBool::new(false),
+        )
+        .expect("busca");
+        assert!(found.results.is_empty());
+        assert_eq!(found.limit_reason, Some(LimitReason::Timeout));
+    }
+
+    #[test]
+    fn stops_when_cancelled() {
+        let (_tmp, root) = fixture(&["x1", "x2"]);
+        let found =
+            walk_search(&root, "x", limits(10, TIME_LIMIT), &AtomicBool::new(true)).expect("busca");
+        assert!(found.cancelled);
+        assert!(found.results.is_empty());
+    }
+
+    #[test]
+    fn cancel_guard_sets_flag_on_drop() {
+        let guard = CancelOnDrop::default();
+        let flag = guard.0.clone();
+        assert!(!flag.load(Ordering::Relaxed));
+        drop(guard);
+        assert!(flag.load(Ordering::Relaxed));
+    }
+}

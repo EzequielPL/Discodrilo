@@ -1,0 +1,554 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { formatDate } from "@/lib/format";
+import type { Entry, EntryPage, SearchResult } from "@/types/api";
+import { apiError, mockApi, renderApp, userMe, type MockReply } from "../../../tests/utils";
+
+// El virtualizador mide el contenedor con clientWidth/clientHeight, que en jsdom
+// valen 0: se les da un tamaño para que pinte filas.
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+    configurable: true,
+    get: () => 800,
+  });
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get: () => 1000,
+  });
+});
+
+afterAll(() => {
+  Reflect.deleteProperty(HTMLElement.prototype, "clientHeight");
+  Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
+});
+
+const SHARES = {
+  shares: [
+    { id: "s1", name: "peliculas", access: "edit", read_only: false, free_bytes: null },
+    { id: "s2", name: "archivos", access: "view", read_only: true, free_bytes: null },
+    { id: "s3", name: "copias", access: "edit", read_only: true, free_bytes: null },
+  ],
+};
+
+const MODIFIED = "2026-03-14T10:30:00Z";
+
+function file(path: string, extra: Partial<Entry> = {}): Entry {
+  const name = path.split("/").at(-1) ?? path;
+  return {
+    name,
+    path,
+    kind: "file",
+    size: 1572864,
+    modified: MODIFIED,
+    mime: "application/pdf",
+    symlink: false,
+    disabled: false,
+    ...extra,
+  };
+}
+
+function dir(path: string, extra: Partial<Entry> = {}): Entry {
+  return file(path, { kind: "dir", size: null, mime: null, ...extra });
+}
+
+function broken(path: string): Entry {
+  return file(path, { kind: "other", size: null, modified: null, mime: null, symlink: true, disabled: true });
+}
+
+function page(entries: Entry[], extra: Partial<EntryPage> = {}): MockReply {
+  return { body: { path: "", entries, next_cursor: null, total: entries.length, ...extra } };
+}
+
+const ROOT = [
+  dir("Documentos"),
+  dir("Fotos"),
+  file("informe.pdf"),
+  file("notas.txt", { size: 2048, mime: "text/plain" }),
+  broken("enlace-roto"),
+];
+
+function setup(routes: Parameters<typeof mockApi>[0] = {}, route = "/s/s1/") {
+  const mock = mockApi({
+    "GET /me": { body: userMe },
+    "GET /shares": { body: SHARES },
+    "GET /shares/s1/entries": page(ROOT),
+    ...routes,
+  });
+  const view = renderApp(route);
+  return { ...mock, ...view };
+}
+
+function entryCalls(calls: ReturnType<typeof mockApi>["calls"]) {
+  return calls.filter((call) => call.path.endsWith("/entries"));
+}
+
+/** Filas de datos (sin la cabecera). */
+async function dataRows() {
+  const grid = await screen.findByRole("grid");
+  await within(grid).findAllByRole("gridcell");
+  return within(grid)
+    .getAllByRole("row")
+    .filter((row) => row.hasAttribute("data-index"));
+}
+
+async function row(name: string) {
+  const rows = await dataRows();
+  const found = rows.find((item) => within(item).queryByText(name, { exact: true }));
+  if (!found) throw new Error(`Sin fila ${name}`);
+  return found;
+}
+
+/** Captura las descargas nativas (clic en un enlace temporal). */
+function captureDownloads() {
+  const urls: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    urls.push(this.getAttribute("href") ?? "");
+  });
+  return urls;
+}
+
+function location() {
+  return screen.getByTestId("location").textContent;
+}
+
+describe("Explorador › listado", () => {
+  test("muestra las entradas en el orden del servidor con tipo, tamaño y fecha", async () => {
+    const { calls } = setup();
+    const rows = await dataRows();
+    expect(rows.map((item) => within(item).getAllByRole("gridcell")[1]?.textContent)).toEqual([
+      "Documentos",
+      "Fotos",
+      "informe.pdf",
+      "notas.txt",
+      "enlace-roto",
+    ]);
+    const [documentos, , informe, notas, roto] = rows;
+    expect(documentos).toHaveTextContent("Carpeta");
+    expect(within(documentos!).getAllByRole("gridcell")[3]).toHaveTextContent("—");
+    expect(informe).toHaveTextContent("PDF");
+    expect(informe).toHaveTextContent("1,5 MB");
+    expect(informe).toHaveTextContent(formatDate(MODIFIED));
+    expect(notas).toHaveTextContent("Texto");
+    expect(notas).toHaveTextContent("2 KB");
+    expect(roto).toHaveTextContent("Enlace no disponible");
+
+    expect(screen.getByRole("heading", { level: 1, name: "peliculas" })).toBeInTheDocument();
+    expect(screen.getByText("Permiso: Editar")).toBeInTheDocument();
+    expect(entryCalls(calls)[0]?.params).toEqual({ path: "", sort: "name", order: "asc" });
+  });
+
+  test("carpeta vacía", async () => {
+    setup({ "GET /shares/s1/entries": page([]) });
+    expect(await screen.findByText("Esta carpeta está vacía")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Descargar carpeta" })).toBeDisabled();
+  });
+
+  test("migas de pan navegables y ruta con caracteres codificados", async () => {
+    const { calls } = setup(
+      { "GET /shares/s1/entries": page([file("Documentos/2024 #1/acta.pdf")]) },
+      "/s/s1/Documentos/2024%20%231",
+    );
+    await dataRows();
+    expect(entryCalls(calls)[0]?.params.path).toBe("Documentos/2024 #1");
+
+    const nav = screen.getByRole("navigation", { name: "Ruta" });
+    const links = within(nav).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual([
+      "Inicio",
+      "peliculas",
+      "Documentos",
+      "2024 #1",
+    ]);
+    expect(links[3]).toHaveAttribute("aria-current", "page");
+
+    fireEvent.click(within(nav).getByRole("link", { name: "Documentos" }));
+    await waitFor(() => expect(location()).toBe("/s/s1/Documentos"));
+    await waitFor(() => expect(entryCalls(calls).at(-1)?.params.path).toBe("Documentos"));
+
+    fireEvent.click(within(nav).getByRole("link", { name: "peliculas" }));
+    await waitFor(() => expect(location()).toBe("/s/s1/"));
+  });
+
+  test("doble clic en una carpeta navega; en un archivo, lo descarga", async () => {
+    const downloads = captureDownloads();
+    setup();
+    fireEvent.doubleClick(await row("informe.pdf"));
+    expect(downloads).toEqual(["/api/v1/shares/s1/download?path=informe.pdf"]);
+
+    fireEvent.doubleClick(await row("Documentos"));
+    await waitFor(() => expect(location()).toBe("/s/s1/Documentos"));
+  });
+
+  test("ordenar por columna cambia sort y order de la petición", async () => {
+    const { calls } = setup();
+    await dataRows();
+    const sizeHeader = screen.getByRole("columnheader", { name: /Tamaño/ });
+    expect(sizeHeader).toHaveAttribute("aria-sort", "none");
+
+    fireEvent.click(within(sizeHeader).getByRole("button"));
+    await waitFor(() =>
+      expect(entryCalls(calls).at(-1)?.params).toMatchObject({ sort: "size", order: "asc" }),
+    );
+    expect(sizeHeader).toHaveAttribute("aria-sort", "ascending");
+
+    fireEvent.click(within(sizeHeader).getByRole("button"));
+    await waitFor(() =>
+      expect(entryCalls(calls).at(-1)?.params).toMatchObject({ sort: "size", order: "desc" }),
+    );
+    expect(sizeHeader).toHaveAttribute("aria-sort", "descending");
+
+    fireEvent.click(within(screen.getByRole("columnheader", { name: /Tipo/ })).getByRole("button"));
+    await waitFor(() =>
+      expect(entryCalls(calls).at(-1)?.params).toMatchObject({ sort: "kind", order: "asc" }),
+    );
+  });
+
+  test("carga la página siguiente con next_cursor", async () => {
+    const { calls } = setup({
+      "GET /shares/s1/entries": (_init, url) =>
+        url.searchParams.get("cursor") === "c1"
+          ? page([file("zeta.pdf")], { total: 3 })
+          : page([dir("Documentos"), file("alfa.pdf")], { next_cursor: "c1", total: 3 }),
+    });
+    expect(await screen.findByText("zeta.pdf")).toBeInTheDocument();
+    const cursors = entryCalls(calls).map((call) => call.params.cursor);
+    expect(cursors).toEqual([undefined, "c1"]);
+    expect(screen.getByRole("grid")).toHaveAttribute("aria-rowcount", "4");
+  });
+});
+
+describe("Explorador › selección y descargas", () => {
+  test("clic, Mayús+clic, Ctrl+clic y seleccionar todo; los deshabilitados no se seleccionan", async () => {
+    setup();
+    fireEvent.click(await row("Documentos"));
+    expect(await row("Documentos")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("1 seleccionado")).toBeInTheDocument();
+
+    fireEvent.click(await row("notas.txt"), { shiftKey: true });
+    const selected = (await dataRows()).map((item) => item.getAttribute("aria-selected"));
+    expect(selected).toEqual(["true", "true", "true", "true", null]);
+    expect(screen.getByText("4 seleccionados")).toBeInTheDocument();
+
+    fireEvent.click(await row("Fotos"), { ctrlKey: true });
+    expect(await row("Fotos")).toHaveAttribute("aria-selected", "false");
+
+    const roto = await row("enlace-roto");
+    expect(roto).toHaveAttribute("aria-disabled", "true");
+    expect(roto).toHaveAccessibleDescription("Enlace no disponible");
+    expect(within(roto).getByRole("checkbox")).toBeDisabled();
+    fireEvent.click(roto);
+    expect(roto).not.toHaveAttribute("aria-selected");
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todo lo cargado" }));
+    expect(screen.getByText("4 seleccionados")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todo lo cargado" }));
+    expect(screen.queryByText(/seleccionado/)).not.toBeInTheDocument();
+  });
+
+  test("casillas con Mayús seleccionan un rango", async () => {
+    setup();
+    fireEvent.click(within(await row("Documentos")).getByRole("checkbox"));
+    fireEvent.click(within(await row("informe.pdf")).getByRole("checkbox"), { shiftKey: true });
+    expect(screen.getByText("3 seleccionados")).toBeInTheDocument();
+  });
+
+  test("teclado: flechas, Espacio selecciona e Intro abre la carpeta", async () => {
+    setup();
+    const first = await row("Documentos");
+    first.focus();
+    fireEvent.keyDown(first, { key: " " });
+    expect(first).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    const fotos = await row("Fotos");
+    await waitFor(() => expect(fotos).toHaveFocus());
+    expect(fotos).toHaveAttribute("tabindex", "0");
+    expect(first).toHaveAttribute("tabindex", "-1");
+
+    fireEvent.keyDown(fotos, { key: "Enter" });
+    await waitFor(() => expect(location()).toBe("/s/s1/Fotos"));
+  });
+
+  test("Descargar un solo archivo usa la descarga directa", async () => {
+    const downloads = captureDownloads();
+    const { calls } = setup();
+    fireEvent.click(await row("informe.pdf"));
+    fireEvent.click(screen.getByRole("button", { name: "Descargar" }));
+    expect(downloads).toEqual(["/api/v1/shares/s1/download?path=informe.pdf"]);
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
+  });
+
+  test("Descargar una carpeta o varios elementos prepara un ZIP con CSRF", async () => {
+    const downloads = captureDownloads();
+    const { calls } = setup({
+      "POST /shares/s1/archive": {
+        status: 201,
+        body: { archive_id: "z/9", expires_at: "2026-12-06T10:05:00Z", name: "peliculas.zip" },
+      },
+    });
+    fireEvent.click(await row("Documentos"));
+    fireEvent.click(await row("informe.pdf"), { ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Descargar" }));
+
+    await waitFor(() => expect(downloads).toEqual(["/api/v1/shares/s1/archive/z%2F9"]));
+    const post = calls.find((call) => call.method === "POST");
+    expect(post?.path).toBe("/shares/s1/archive");
+    expect(post?.body).toEqual({ paths: ["Documentos", "informe.pdf"] });
+    expect(post?.headers["X-CSRF-Token"]).toBe("csrf-luis");
+  });
+
+  test("Descargar una sola carpeta también va por ZIP", async () => {
+    const downloads = captureDownloads();
+    const { calls } = setup({
+      "POST /shares/s1/archive": {
+        status: 201,
+        body: { archive_id: "a1", expires_at: "2026-12-06T10:05:00Z", name: "Fotos.zip" },
+      },
+    });
+    fireEvent.click(await row("Fotos"));
+    fireEvent.click(screen.getByRole("button", { name: "Descargar" }));
+    await waitFor(() => expect(downloads).toEqual(["/api/v1/shares/s1/archive/a1"]));
+    expect(calls.find((call) => call.method === "POST")?.body).toEqual({ paths: ["Fotos"] });
+  });
+
+  test("Descargar carpeta envía la ruta actual y muestra el error del servidor", async () => {
+    const downloads = captureDownloads();
+    const { calls } = setup(
+      {
+        "GET /shares/s1/entries": page([file("Documentos/a.pdf")]),
+        "POST /shares/s1/archive": apiError(403, "FORBIDDEN", "No tienes permiso."),
+      },
+      "/s/s1/Documentos",
+    );
+    await dataRows();
+    fireEvent.click(screen.getByRole("button", { name: "Descargar carpeta" }));
+    expect(await screen.findByText("No tienes permiso.")).toBeInTheDocument();
+    expect(calls.find((call) => call.method === "POST")?.body).toEqual({ paths: ["Documentos"] });
+    expect(downloads).toEqual([]);
+  });
+});
+
+describe("Explorador › permisos", () => {
+  test("con permiso editar las acciones de edición se ven deshabilitadas", async () => {
+    setup();
+    await dataRows();
+    for (const name of ["Subir", "Nueva carpeta", "Renombrar", "Mover", "Eliminar"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute("title", "Disponible próximamente");
+    }
+    expect(screen.queryByText(/solo lectura/)).not.toBeInTheDocument();
+  });
+
+  test("con permiso ver no hay acciones de edición y se avisa del solo lectura", async () => {
+    setup({ "GET /shares/s2/entries": page([file("a.pdf")]) }, "/s/s2/");
+    await dataRows();
+    expect(screen.getByText("Permiso: Ver")).toBeInTheDocument();
+    expect(screen.getByText("Solo lectura")).toBeInTheDocument();
+    expect(screen.getByText(/montada en solo lectura/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Subir" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Eliminar" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Descargar carpeta" })).toBeEnabled();
+  });
+
+  test("editar en un montaje de solo lectura tampoco muestra acciones de edición", async () => {
+    setup({ "GET /shares/s3/entries": page([file("a.pdf")]) }, "/s/s3/");
+    await dataRows();
+    expect(screen.getByText("Permiso: Editar")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Subir" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Explorador › errores", () => {
+  test.each([
+    [403, "FORBIDDEN", "Sin acceso"],
+    [404, "NOT_FOUND", "No existe"],
+    [503, "SHARE_UNAVAILABLE", "La carpeta compartida no está montada"],
+  ])("%i muestra «%s» y vuelta a Inicio", async (status, code, title) => {
+    setup({ "GET /shares/s1/entries": apiError(status, code, `Mensaje ${code}`) });
+    expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
+    expect(screen.getByText(`Mensaje ${code}`)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Volver a Inicio" }));
+    await waitFor(() => expect(location()).toBe("/"));
+  });
+
+  test("servidor inalcanzable", async () => {
+    setup({ "GET /shares/s1/entries": { status: 502 } });
+    expect(await screen.findByText("Servidor inalcanzable")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Volver a Inicio" })).toBeInTheDocument();
+  });
+});
+
+function searchReply(results: Entry[], extra: Partial<SearchResult> = {}): MockReply {
+  return {
+    body: { query: "x", results, truncated: false, limit_reason: null, ...extra },
+  };
+}
+
+describe("Explorador › búsqueda", () => {
+  function search(value: string) {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar en peliculas" }), {
+      target: { value },
+    });
+  }
+
+  test("resultados con ruta; carpeta navega y archivo descarga", async () => {
+    const downloads = captureDownloads();
+    const { calls } = setup({
+      "GET /shares/s1/search": searchReply([
+        dir("Documentos/Informes"),
+        file("Documentos/Informes/informe final.pdf"),
+      ]),
+    });
+    await dataRows();
+    search("inform");
+    expect(await screen.findByText("2 resultados.")).toBeInTheDocument();
+    expect(calls.find((call) => call.path.endsWith("/search"))?.params).toEqual({ q: "inform" });
+    const list = screen.getByRole("list", { name: "Resultados" });
+    expect(list).toHaveTextContent("/Documentos/Informes/informe final.pdf");
+
+    fireEvent.click(within(list).getByRole("button", { name: /informe final\.pdf/ }));
+    expect(downloads).toEqual([
+      "/api/v1/shares/s1/download?path=Documentos%2FInformes%2Finforme+final.pdf",
+    ]);
+
+    fireEvent.click(within(list).getByRole("button", { name: /^Informes/ }));
+    await waitFor(() => expect(location()).toBe("/s/s1/Documentos/Informes"));
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+  });
+
+  test("sin resultados y Escape limpia la búsqueda", async () => {
+    setup({ "GET /shares/s1/search": searchReply([]) });
+    await dataRows();
+    search("zzz");
+    expect(await screen.findByText("Sin resultados para «zzz».")).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(await screen.findByRole("grid")).toBeInTheDocument();
+  });
+
+  test("aviso de límite de 200 resultados", async () => {
+    setup({
+      "GET /shares/s1/search": searchReply([file("a.pdf")], { truncated: true, limit_reason: "count" }),
+    });
+    await dataRows();
+    search("a");
+    expect(await screen.findByText(/Se muestran los primeros 200 resultados/)).toBeInTheDocument();
+  });
+
+  test("aviso de límite de 10 s", async () => {
+    setup({
+      "GET /shares/s1/search": searchReply([file("a.pdf")], {
+        truncated: true,
+        limit_reason: "timeout",
+      }),
+    });
+    await dataRows();
+    search("a");
+    expect(await screen.findByText(/La búsqueda se detuvo a los 10 s/)).toBeInTheDocument();
+  });
+
+  test("cambiar la consulta cancela la búsqueda en curso", async () => {
+    const { fetchMock } = setup({ "GET /shares/s1/search": searchReply([file("abc.pdf")]) });
+    const signals: (AbortSignal | null | undefined)[] = [];
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname.endsWith("/search")) {
+        signals.push(init.signal);
+        if (url.searchParams.get("q") === "ab") {
+          return new Promise((_resolve, reject) =>
+            init.signal?.addEventListener("abort", () =>
+              reject(new DOMException("Cancelada", "AbortError")),
+            ),
+          );
+        }
+      }
+      return fetchMock(input, init);
+    });
+    await dataRows();
+
+    search("ab");
+    expect(await screen.findByText("Buscando…")).toBeInTheDocument();
+    await waitFor(() => expect(signals).toHaveLength(1));
+
+    search("abc");
+    expect(await screen.findByText("1 resultado.")).toBeInTheDocument();
+    expect(signals).toHaveLength(2);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(false);
+  });
+});
+
+describe("Explorador › móvil", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 639px)",
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  });
+
+  test("lista compacta sin columnas, con tamaño y fecha en línea secundaria", async () => {
+    setup();
+    const informe = await row("informe.pdf");
+    expect(screen.queryByRole("columnheader")).not.toBeInTheDocument();
+    expect(informe).toHaveTextContent(`1,5 MB · ${formatDate(MODIFIED)}`);
+    expect(screen.getByLabelText("Ordenar por")).toHaveValue("name");
+  });
+
+  test("pulsación larga selecciona y muestra la barra de selección; un toque abre", async () => {
+    const downloads = captureDownloads();
+    setup({
+      "POST /shares/s1/archive": {
+        status: 201,
+        body: { archive_id: "m1", expires_at: "2026-12-06T10:05:00Z", name: "peliculas.zip" },
+      },
+    });
+    const fotos = await row("Fotos");
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(fotos, { button: 0, clientX: 5, clientY: 5 });
+      act(() => vi.advanceTimersByTime(499));
+      expect(fotos).toHaveAttribute("aria-selected", "false");
+      act(() => vi.advanceTimersByTime(1));
+      fireEvent.pointerUp(fotos);
+      fireEvent.click(fotos);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(fotos).toHaveAttribute("aria-selected", "true");
+    const bar = screen.getByRole("region", { name: "Selección" });
+    expect(bar).toHaveTextContent("1 seleccionado");
+
+    // Con selección en curso, un toque alterna en lugar de abrir.
+    fireEvent.click(await row("informe.pdf"));
+    expect(bar).toHaveTextContent("2 seleccionados");
+    fireEvent.click(within(bar).getByRole("button", { name: "Descargar" }));
+    await waitFor(() => expect(downloads).toEqual(["/api/v1/shares/s1/archive/m1"]));
+
+    fireEvent.click(within(bar).getByRole("button", { name: "Quitar selección" }));
+    expect(screen.queryByRole("region", { name: "Selección" })).not.toBeInTheDocument();
+
+    // Sin selección, un toque en una carpeta la abre.
+    fireEvent.click(await row("Documentos"));
+    await waitFor(() => expect(location()).toBe("/s/s1/Documentos"));
+  });
+
+  test("soltar antes de 500 ms no selecciona", async () => {
+    setup();
+    const fotos = await row("Fotos");
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(fotos, { button: 0 });
+      act(() => vi.advanceTimersByTime(300));
+      fireEvent.pointerUp(fotos);
+      act(() => vi.advanceTimersByTime(600));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(fotos).toHaveAttribute("aria-selected", "false");
+  });
+});

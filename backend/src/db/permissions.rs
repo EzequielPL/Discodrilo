@@ -41,6 +41,22 @@ pub async fn for_user(db: &Db, user_id: &str) -> Result<Vec<PermissionRow>, sqlx
         .collect()
 }
 
+/// Nivel de un usuario en un share; sin fila, `ninguno`.
+pub async fn level(db: &Db, user_id: &str, share_id: &str) -> Result<Level, sqlx::Error> {
+    let row = sqlx::query("SELECT level FROM permissions WHERE user_id = ? AND share_id = ?")
+        .bind(user_id)
+        .bind(share_id)
+        .fetch_optional(db.pool())
+        .await?;
+    match row {
+        None => Ok(Level::None),
+        Some(row) => {
+            let level: String = row.try_get("level")?;
+            Level::parse(&level).ok_or_else(|| sqlx::Error::Decode("nivel desconocido".into()))
+        }
+    }
+}
+
 /// Sustituye toda la matriz del usuario en una transacción. Las entradas con
 /// `ninguno` simplemente no se guardan.
 pub async fn replace(

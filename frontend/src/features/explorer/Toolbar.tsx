@@ -3,42 +3,34 @@ import { Button } from "@/components/ui/Button";
 
 const SOON = "Disponible próximamente";
 
-/** Acciones de modificación: visibles con permiso editar, pero aún sin implementar. */
-function EditActions() {
+/** Acciones de edición sobre la selección (renombrar exige exactamente un elemento). */
+export interface EditHandlers {
+  onNewFolder: () => void;
+  onRename: () => void;
+  onMove: () => void;
+  onDelete: () => void;
+}
+
+/** La subida llega en la fase 4: visible con permiso editar, aún deshabilitada. */
+function UploadButton() {
   return (
-    <>
-      <Button variant="secondary" disabled title={SOON}>
-        <Upload aria-hidden="true" className="size-4" />
-        Subir
-      </Button>
-      <Button variant="secondary" disabled title={SOON}>
-        <FolderPlus aria-hidden="true" className="size-4" />
-        Nueva carpeta
-      </Button>
-      <Button variant="secondary" disabled title={SOON}>
-        <Pencil aria-hidden="true" className="size-4" />
-        Renombrar
-      </Button>
-      <Button variant="secondary" disabled title={SOON}>
-        <FolderInput aria-hidden="true" className="size-4" />
-        Mover
-      </Button>
-      <Button variant="secondary" disabled title={SOON}>
-        <Trash2 aria-hidden="true" className="size-4" />
-        Eliminar
-      </Button>
-    </>
+    <Button variant="secondary" disabled title={SOON}>
+      <Upload aria-hidden="true" className="size-4" />
+      Subir
+    </Button>
   );
 }
 
 interface ToolbarProps {
   selected: number;
+  /** Permiso editar en un share que no es de solo lectura. */
   canEdit: boolean;
   compact: boolean;
   folderEmpty: boolean;
   archivePending: boolean;
   onDownload: () => void;
   onDownloadFolder: () => void;
+  edit: EditHandlers;
 }
 
 export function Toolbar({
@@ -49,6 +41,7 @@ export function Toolbar({
   archivePending,
   onDownload,
   onDownloadFolder,
+  edit,
 }: ToolbarProps) {
   return (
     <div role="toolbar" aria-label="Acciones" className="flex flex-wrap items-center gap-2">
@@ -71,7 +64,42 @@ export function Toolbar({
         <FolderDown aria-hidden="true" className="size-4" />
         Descargar carpeta
       </Button>
-      {canEdit && <EditActions />}
+      {canEdit && (
+        <>
+          <UploadButton />
+          <Button variant="secondary" onClick={edit.onNewFolder}>
+            <FolderPlus aria-hidden="true" className="size-4" />
+            Nueva carpeta
+          </Button>
+          {/* En móvil, renombrar, mover y eliminar están en la barra de selección y en «⋯». */}
+          {!compact && (
+            <>
+              <Button
+                variant="secondary"
+                onClick={edit.onRename}
+                disabled={selected !== 1}
+                title="Renombrar (F2)"
+              >
+                <Pencil aria-hidden="true" className="size-4" />
+                Renombrar
+              </Button>
+              <Button variant="secondary" onClick={edit.onMove} disabled={selected === 0}>
+                <FolderInput aria-hidden="true" className="size-4" />
+                Mover
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={edit.onDelete}
+                disabled={selected === 0}
+                title="Eliminar (Supr)"
+              >
+                <Trash2 aria-hidden="true" className="size-4" />
+                Eliminar
+              </Button>
+            </>
+          )}
+        </>
+      )}
       {!compact && (
         <p aria-live="polite" className="ml-auto text-sm text-muted">
           {selected > 0 && `${selected} ${selected === 1 ? "seleccionado" : "seleccionados"}`}
@@ -87,6 +115,7 @@ interface SelectionBarProps {
   archivePending: boolean;
   onDownload: () => void;
   onClear: () => void;
+  edit: EditHandlers;
 }
 
 /** Barra inferior de la selección en móvil. */
@@ -96,6 +125,7 @@ export function SelectionBar({
   archivePending,
   onDownload,
   onClear,
+  edit,
 }: SelectionBarProps) {
   return (
     <div
@@ -112,11 +142,17 @@ export function SelectionBar({
       </Button>
       {canEdit && (
         <>
-          <Button variant="secondary" disabled title={SOON}>
+          {selected === 1 && (
+            <Button variant="secondary" onClick={edit.onRename}>
+              <Pencil aria-hidden="true" className="size-4" />
+              Renombrar
+            </Button>
+          )}
+          <Button variant="secondary" onClick={edit.onMove}>
             <FolderInput aria-hidden="true" className="size-4" />
             Mover
           </Button>
-          <Button variant="secondary" disabled title={SOON}>
+          <Button variant="secondary" onClick={edit.onDelete}>
             <Trash2 aria-hidden="true" className="size-4" />
             Eliminar
           </Button>

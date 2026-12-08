@@ -2,6 +2,7 @@
 //! disponibilidad, solo lectura y espacio libre. Conserva permisos de shares ausentes.
 
 pub mod browse;
+pub mod manage;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -104,6 +105,15 @@ impl Registry {
 
     pub fn all(&self) -> &[Share] {
         &self.shares
+    }
+
+    /// Marca un share como de solo lectura (o no). Solo para pruebas de integración:
+    /// en producción el estado sale del montaje real al arrancar.
+    #[doc(hidden)]
+    pub fn set_read_only(&mut self, id: &str, read_only: bool) {
+        if let Some(&i) = self.by_id.get(id) {
+            self.shares[i].read_only = read_only;
+        }
     }
 
     /// Raíz confinada de un share montado.

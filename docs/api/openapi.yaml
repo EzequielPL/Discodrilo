@@ -7,15 +7,19 @@ info:
     identifier: MIT
   description: |
     API REST de Discodrilo. Los endpoints de las fases 1 (setup, auth, me, admin y
-    GET /shares) y 2 (listado, info, búsqueda, descarga y ZIP) están completos.
-    Los demás conservan solo la ruta y el resumen; sus esquemas se completan en la
-    fase que los implementa (skill discodrilo-backend-dominio).
+    GET /shares), 2 (listado, info, búsqueda, descarga y ZIP) y 3 (crear
+    carpeta, renombrar, mover, papelera y borrado definitivo) están completos.
+    Los demás (previsualización y subidas) conservan solo la ruta y el resumen;
+    sus esquemas se completan en la fase que los implementa (skill
+    discodrilo-backend-dominio).
 
     Convenciones (ADR 0011): JSON salvo transferencias; rutas relativas al share
     separadas por "/", raíz ""; tamaños en bytes; fechas RFC 3339 UTC con
     milisegundos (YYYY-MM-DDTHH:MM:SS.sssZ); ids opacos.
     Toda mutación autenticada por cookie exige la cabecera X-CSRF-Token (ADR 0018).
     Un share sin acceso responde 403 y un id de share inexistente, 404 (ADR 0014).
+    Las mutaciones sobre un montaje de solo lectura responden
+    `403 SHARE_READ_ONLY`, también para el admin.
 
     Comportamiento común:
     - Toda respuesta lleva `Cache-Control: no-store`.
@@ -46,7 +50,14 @@ tags:
   - name: shares
     description: Navegación, gestión, búsqueda, descarga y previsualización (RF-4, RF-6, RF-7, RF-9, RF-10).
   - name: trash
-    description: Papelera (RF-8).
+    description: |
+      Papelera por share en `<share>/.discodrilo/trash` (RF-8, ADR 0025). Borrar
+      mueve el elemento con un `rename` atómico; se puede restaurar durante 30
+      días. Un proceso de mantenimiento purga automáticamente las entradas cuyo
+      `purge_after` ya pasó (30 días desde `deleted_at`); si el share no está
+      montado o es de solo lectura, la purga se pospone. Ver, enviar y restaurar
+      requieren `edit`; vaciar, purgar una entrada y el borrado definitivo
+      directo (`/purge`), solo admin. Todo exige un montaje escribible.
   - name: uploads
     description: Subida reanudable tus 1.0 (RF-5).
 
@@ -809,35 +820,239 @@ paths:
     post:
       tags: [shares]
       operationId: createFolder
-      summary: Crea una carpeta.
+      summary: Crea una carpeta dentro de otra del mismo share (RF-7).
+      description: |
+        Requiere `edit` en el share (el admin siempre) y un montaje escribible.
+        `path` es la carpeta padre (`""` para la raíz); puede atravesar symlinks
+        internos a carpetas. El nombre cumple las reglas de nombres nuevos
+        (ADR 0025 §1, ver `NewName`) y no se recorta ni se altera. Nunca se
+        sustituye nada existente: si ya hay un elemento con ese nombre responde
+        409. Responde con los metadatos de la carpeta creada. MCP
+        `create_folder` usa el mismo servicio.
       parameters:
         - $ref: "#/components/parameters/ShareId"
         - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewFolder"
       responses:
-        "201": { description: Creado }
-        default: { $ref: "#/components/responses/Error" }
+        "201":
+          description: Carpeta creada.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Entry"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido, ruta no válida, `path` es un archivo o el nombre no cumple ADR 0025 §1."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014), solo `view`, o `path` atraviesa un symlink deshabilitado externo o en bucle. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe, la carpeta padre no existe o algún componente es oculto."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "CONFLICT: ya existe un elemento con ese nombre. SETUP_REQUIRED: falta crear el primer admin."
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        "507":
+          $ref: "#/components/responses/Error"
+          description: "INSUFFICIENT_STORAGE: no queda espacio en el disco del share."
+        default:
+          $ref: "#/components/responses/Error"
   /shares/{share_id}/rename:
     post:
       tags: [shares]
       operationId: renameEntry
-      summary: Renombra sin sobrescritura implícita.
+      summary: Renombra un elemento dentro de su carpeta, sin sobrescribir nunca (RF-7).
+      description: |
+        Requiere `edit` en el share (el admin siempre) y un montaje escribible.
+        Cambia solo el último componente de `path`; el elemento sigue en la misma
+        carpeta. Un symlink se renombra como enlace, sin seguirlo (también si
+        está deshabilitado, ADR 0007). Nunca sobrescribe (ADR 0025 §2): si
+        `new_name` ya existe responde 409. Se permite cambiar solo mayúsculas
+        (`foto.jpg` → `Foto.JPG`) aunque el sistema de archivos no las distinga.
+        Si `new_name` es idéntico al nombre actual no cambia nada y responde 200.
+        La raíz (`""`) no se puede renombrar. Responde con los metadatos del
+        elemento con su nueva ruta. MCP `rename` usa el mismo servicio.
       parameters:
         - $ref: "#/components/parameters/ShareId"
         - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RenameRequest"
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Elemento renombrado.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Entry"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido, ruta no válida, `path` es la raíz o `new_name` no cumple ADR 0025 §1."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014), solo `view`, o un componente intermedio es un symlink deshabilitado externo o en bucle. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe, la ruta no existe o algún componente es oculto."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "CONFLICT: ya existe otro elemento con `new_name` en la carpeta. SETUP_REQUIRED: falta crear el primer admin."
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        "507":
+          $ref: "#/components/responses/Error"
+          description: "INSUFFICIENT_STORAGE: no queda espacio en el disco del share."
+        default:
+          $ref: "#/components/responses/Error"
   /shares/{share_id}/move:
     post:
       tags: [shares]
       operationId: moveEntries
-      summary: "Mueve elementos a una carpeta del mismo share; resultado por elemento."
+      summary: "Mueve elementos a una carpeta del mismo share; resultado por elemento (RF-7)."
+      description: |
+        Requiere `edit` en el share (el admin siempre) y un montaje escribible.
+        `destination` es la **carpeta** destino (`""` para la raíz); se resuelve
+        como en el listado (un symlink interno a carpeta vale). Cada elemento se
+        mueve con un `rename` atómico conservando su nombre; un symlink se mueve
+        como enlace. Nunca sobrescribe (ADR 0025 §2).
+
+        Los elementos se procesan en el orden de la petición y `results` sigue
+        ese orden. No hay atomicidad entre elementos (ADR 0011): los que ya se
+        movieron no se deshacen si otro falla. Errores por elemento
+        (`ok: false`, la respuesta sigue siendo 200):
+        - `NOT_FOUND`: no existe, tiene un componente oculto o ya no existe
+          porque un elemento anterior de la misma petición lo movió.
+        - `CONFLICT`: el destino ya contiene un elemento con ese nombre. Mover a
+          su carpeta actual no hace nada y responde `ok: true` con la misma ruta.
+        - `CROSS_DEVICE_OPERATION`: el elemento y el destino están en sistemas
+          de archivos distintos; no se sustituye por copiar y borrar (ADR 0007).
+        - `INVALID_INPUT`: es la raíz, o es una carpeta y `destination` es ella
+          misma o está dentro de ella (comparando ubicaciones reales).
+        - `FORBIDDEN`: un componente intermedio es un symlink deshabilitado.
+        - `INSUFFICIENT_STORAGE` o `INTERNAL`: fallo de disco.
+
+        Los errores de la petición completa (tabla de abajo) se comprueban antes
+        de mover nada. MCP `move` usa el mismo servicio con un único elemento.
       parameters:
         - $ref: "#/components/parameters/ShareId"
         - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoveRequest"
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Resultado de cada elemento, en el orden de la petición.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoveResults"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido, `paths` vacío, con más de 1000 rutas o con rutas repetidas, alguna ruta no válida, o `destination` no es una carpeta."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014), solo `view`, o `destination` es o atraviesa un symlink deshabilitado externo o en bucle. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe, `destination` no existe o tiene un componente oculto."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        default:
+          $ref: "#/components/responses/Error"
+  /shares/{share_id}/purge:
+    post:
+      tags: [trash]
+      operationId: purgeEntries
+      summary: "Borrado definitivo sin pasar por la papelera; solo admin (ADR 0025 §5)."
+      description: |
+        Solo admin y con montaje escribible. Elimina definitivamente cada
+        elemento (las carpetas con todo su contenido, incluidos sus ocultos) sin
+        enviarlo a la papelera ni poder restaurarlo. Un symlink se borra como
+        enlace; nunca se borra su destino (ADR 0007). Se ejecuta en el momento y
+        no pasa por la base de datos: si el servidor se corta a mitad de una
+        carpeta grande, queda borrada en parte y hay que repetir la operación.
+
+        Mismo formato y reglas que `POST /shares/{share_id}/trash`: resultado por
+        elemento en el orden de la petición, sin atomicidad (ADR 0011), con
+        `entry_id` siempre null. Errores por elemento: `NOT_FOUND`,
+        `INVALID_INPUT` (la raíz), `FORBIDDEN` (componente intermedio
+        deshabilitado), `INTERNAL`. No existe en MCP.
+      parameters:
+        - $ref: "#/components/parameters/ShareId"
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PathsRequest"
+      responses:
+        "200":
+          description: Resultado de cada elemento, en el orden de la petición (`entry_id` null).
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrashResults"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido, `paths` vacío, con más de 1000 rutas o con rutas repetidas, o alguna ruta no válida."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014) o el usuario no es admin. SHARE_READ_ONLY: montaje de solo lectura."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        default:
+          $ref: "#/components/responses/Error"
   /shares/{share_id}/download:
     parameters:
       - $ref: "#/components/parameters/ShareId"
@@ -1061,51 +1276,250 @@ paths:
       tags: [trash]
       operationId: listTrash
       summary: "Papelera del share con ruta original, autor y días restantes; requiere editar."
+      description: |
+        Requiere `edit` en el share (el admin siempre) y un montaje escribible:
+        en un montaje de solo lectura responde `403 SHARE_READ_ONLY`, también
+        para el admin. Muestra las entradas de todos los usuarios, ordenadas por
+        `deleted_at` descendente (las más recientes primero; empates por `id`).
+        Solo aparecen las entradas restaurables: las que están en curso de
+        borrarse, restaurarse o purgarse no se listan. El cursor es opaco y
+        codifica la última entrada devuelta.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Entradas por página.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 200
+        - name: cursor
+          in: query
+          required: false
+          description: Valor `next_cursor` de la página anterior; se omite para la primera.
+          schema:
+            type: string
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Página de la papelera.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrashPage"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: `limit` fuera de rango o cursor no válido."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: sin acceso al share (ADR 0014) o solo `view`. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        default:
+          $ref: "#/components/responses/Error"
     post:
       tags: [trash]
       operationId: moveToTrash
-      summary: Envía elementos a la papelera.
+      summary: "Envía elementos a la papelera; resultado por elemento (RF-8)."
+      description: |
+        Requiere `edit` en el share (el admin siempre) y un montaje escribible.
+        Cada elemento se mueve a `<share>/.discodrilo/trash` con un `rename`
+        atómico dentro del share (nunca se copia) y se puede restaurar durante 30
+        días. El estado se anota en la base de datos antes de tocar el disco
+        (ADR 0025). Un symlink se envía como enlace, sin seguirlo (también si
+        está deshabilitado).
+
+        Resultado por elemento en el orden de la petición, sin atomicidad entre
+        elementos (ADR 0011); `entry_id` es el id de la entrada de papelera
+        creada. Errores por elemento (`ok: false`, la respuesta sigue siendo
+        200):
+        - `NOT_FOUND`: no existe, tiene un componente oculto o ya se envió
+          dentro de una carpeta anterior de la misma petición.
+        - `CROSS_DEVICE_OPERATION`: está en otro punto de montaje dentro del
+          share (ADR 0025, consecuencias).
+        - `INVALID_INPUT`: es la raíz (`""`).
+        - `FORBIDDEN`: un componente intermedio es un symlink deshabilitado.
+        - `INSUFFICIENT_STORAGE` o `INTERNAL`: fallo de disco.
+
+        MCP `delete` usa el mismo servicio con un único elemento.
       parameters:
         - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PathsRequest"
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Resultado de cada elemento, en el orden de la petición.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrashResults"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido, `paths` vacío, con más de 1000 rutas o con rutas repetidas, o alguna ruta no válida."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014) o solo `view`. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        "507":
+          $ref: "#/components/responses/Error"
+          description: "INSUFFICIENT_STORAGE: no queda espacio para crear la carpeta de la papelera."
+        default:
+          $ref: "#/components/responses/Error"
     delete:
       tags: [trash]
       operationId: emptyTrash
-      summary: Vacía la papelera; solo admin.
+      summary: Vacía la papelera del share; solo admin.
+      description: |
+        Solo admin y con montaje escribible. Elimina definitivamente todas las
+        entradas restaurables del share, de todos los usuarios. Se ejecuta en el
+        momento; si el servidor se corta, la conciliación al arrancar lo completa
+        (ADR 0025 §6). Las entradas que no se pueden borrar siguen en la
+        papelera y se cuentan en `failed`. Lo que hay en `.discodrilo/trash` sin
+        registro en la base de datos no se toca (ADR 0025 §7).
       parameters:
         - $ref: "#/components/parameters/CsrfHeader"
       responses:
-        "204": { description: Sin contenido }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Recuento de entradas purgadas y fallidas.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyTrashResult"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014) o el usuario no es admin. SHARE_READ_ONLY: montaje de solo lectura."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        default:
+          $ref: "#/components/responses/Error"
   /shares/{share_id}/trash/{entry_id}/restore:
     post:
       tags: [trash]
       operationId: restoreTrashEntry
       summary: "Restaura a la ruta original; si existe, como «nombre (restaurado)» (RF-8)."
+      description: |
+        Requiere `edit` en el share (el admin siempre) y un montaje escribible;
+        cualquier editor puede restaurar entradas de cualquier usuario.
+        Restaura con un `rename` atómico a `original_path`, nunca sobrescribe
+        (ADR 0008, ADR 0025 §4):
+        - Si la ruta original está ocupada, se usa `nombre (restaurado).ext`;
+          si también existe, `nombre (restaurado 2).ext`, `(restaurado 3)`, etc.
+          El sufijo va antes de la última extensión (`foto (restaurado).jpg`);
+          las carpetas y los nombres sin extensión lo llevan al final
+          (`Fotos (restaurado)`). `renamed` indica si se usó un sufijo.
+        - Las carpetas padre que faltan se recrean. Si un padre existe pero es un
+          archivo (o un symlink deshabilitado) se falla con 409 y la entrada
+          sigue en la papelera.
       parameters:
         - $ref: "#/components/parameters/ShareId"
         - $ref: "#/components/parameters/TrashEntryId"
         - $ref: "#/components/parameters/CsrfHeader"
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Elemento restaurado.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestoreResult"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014) o solo `view`. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe, o la entrada no existe, es de otro share o ya no está en la papelera (restaurada, purgada o en curso)."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "CONFLICT: un padre de la ruta original es un archivo, o el nombre con sufijo superaría 255 bytes. CROSS_DEVICE_OPERATION: la ruta original está ahora en otro sistema de archivos. SETUP_REQUIRED: falta crear el primer admin."
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        "507":
+          $ref: "#/components/responses/Error"
+          description: "INSUFFICIENT_STORAGE: no queda espacio para recrear las carpetas padre."
+        default:
+          $ref: "#/components/responses/Error"
   /shares/{share_id}/trash/{entry_id}:
     delete:
       tags: [trash]
       operationId: purgeTrashEntry
-      summary: Borrado definitivo; solo admin.
+      summary: Borra definitivamente una entrada de la papelera; solo admin.
+      description: |
+        Solo admin y con montaje escribible. Se ejecuta en el momento; si el
+        servidor se corta, la conciliación al arrancar lo completa (ADR 0025 §6).
       parameters:
         - $ref: "#/components/parameters/ShareId"
         - $ref: "#/components/parameters/TrashEntryId"
         - $ref: "#/components/parameters/CsrfHeader"
       responses:
-        "204": { description: Sin contenido }
-        default: { $ref: "#/components/responses/Error" }
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014) o el usuario no es admin. SHARE_READ_ONLY: montaje de solo lectura."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe, o la entrada no existe, es de otro share o ya no está en la papelera."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        default:
+          $ref: "#/components/responses/Error"
 
   /uploads:
     options:
@@ -1893,3 +2307,203 @@ components:
           description: Nombre del ZIP que se descargará.
           examples:
             - Fotos.zip
+
+    SharePath:
+      type: string
+      description: |
+        Ruta relativa al share separada por "/"; la raíz es "". `\` es un carácter
+        más del nombre (ADR 0016).
+    NewName:
+      type: string
+      description: |
+        Nombre nuevo de un elemento (ADR 0025 §1): no vacío ni solo espacios; sin
+        `.` inicial; sin `/`, `\` ni NUL; como máximo 255 bytes en UTF-8. No se
+        recorta ni se altera. Si no cumple: `400 INVALID_INPUT`.
+      minLength: 1
+      maxLength: 255
+      pattern: '^[^./\\\u0000][^/\\\u0000]*$'
+    ItemError:
+      type: object
+      description: Error de un elemento en una operación múltiple.
+      required: [code, message]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+          description: Mensaje en español, sin rutas del host.
+    NewFolder:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        path:
+          $ref: "#/components/schemas/SharePath"
+          description: Carpeta padre; "" (o ausente) para la raíz.
+        name:
+          $ref: "#/components/schemas/NewName"
+    RenameRequest:
+      type: object
+      additionalProperties: false
+      required: [path, new_name]
+      properties:
+        path:
+          $ref: "#/components/schemas/SharePath"
+          description: Elemento a renombrar; no puede ser la raíz.
+        new_name:
+          $ref: "#/components/schemas/NewName"
+    PathsRequest:
+      type: object
+      additionalProperties: false
+      required: [paths]
+      properties:
+        paths:
+          type: array
+          description: Elementos del share, sin repetir.
+          minItems: 1
+          maxItems: 1000
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/SharePath"
+    MoveRequest:
+      type: object
+      additionalProperties: false
+      required: [paths, destination]
+      properties:
+        paths:
+          type: array
+          description: Elementos a mover, sin repetir; se procesan en este orden.
+          minItems: 1
+          maxItems: 1000
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/SharePath"
+        destination:
+          $ref: "#/components/schemas/SharePath"
+          description: Carpeta destino del mismo share; "" para la raíz.
+    MoveResult:
+      type: object
+      required: [path, ok, new_path, error]
+      properties:
+        path:
+          type: string
+          description: Ruta tal como llegó en la petición.
+        ok:
+          type: boolean
+        new_path:
+          description: Ruta resultante; null si falló.
+          oneOf:
+            - type: string
+            - type: "null"
+        error:
+          description: Motivo del fallo; null si `ok` es true.
+          oneOf:
+            - $ref: "#/components/schemas/ItemError"
+            - type: "null"
+    MoveResults:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          description: Un resultado por ruta, en el orden de la petición.
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/MoveResult"
+    TrashResult:
+      type: object
+      required: [path, ok, entry_id, error]
+      properties:
+        path:
+          type: string
+          description: Ruta tal como llegó en la petición.
+        ok:
+          type: boolean
+        entry_id:
+          description: |
+            Id de la entrada de papelera creada; null si falló y siempre null en
+            el borrado definitivo (`/purge`).
+          oneOf:
+            - $ref: "#/components/schemas/Id"
+            - type: "null"
+        error:
+          description: Motivo del fallo; null si `ok` es true.
+          oneOf:
+            - $ref: "#/components/schemas/ItemError"
+            - type: "null"
+    TrashResults:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          description: Un resultado por ruta, en el orden de la petición.
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/TrashResult"
+    TrashEntry:
+      type: object
+      required: [id, name, original_path, kind, deleted_by, deleted_at, purge_after, days_left]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        name:
+          type: string
+          description: Nombre original (último componente de `original_path`).
+        original_path:
+          type: string
+          description: Ruta relativa al share desde la que se borró.
+        kind:
+          type: string
+          description: Tipo del elemento borrado; un symlink se guarda como enlace.
+          enum: [file, dir, symlink]
+        deleted_by:
+          type: string
+          description: |
+            Nombre del usuario que lo borró en ese momento. Es una etiqueta: se
+            conserva aunque el usuario se borre o cambie de nombre.
+        deleted_at:
+          $ref: "#/components/schemas/Timestamp"
+        purge_after:
+          $ref: "#/components/schemas/Timestamp"
+          description: "`deleted_at` + 30 días; a partir de entonces se purga automáticamente."
+        days_left:
+          type: integer
+          minimum: 0
+          description: Días que faltan hasta `purge_after`, redondeados hacia arriba; 0 si ya venció y está pendiente de purga.
+    TrashPage:
+      type: object
+      required: [entries, next_cursor]
+      properties:
+        entries:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/TrashEntry"
+        next_cursor:
+          description: Cursor opaco de la página siguiente; null en la última.
+          oneOf:
+            - type: string
+            - type: "null"
+    RestoreResult:
+      type: object
+      required: [path, renamed]
+      properties:
+        path:
+          type: string
+          description: Ruta donde quedó restaurado el elemento.
+        renamed:
+          type: boolean
+          description: true si la ruta original estaba ocupada y se usó un sufijo `(restaurado…)`.
+    EmptyTrashResult:
+      type: object
+      required: [purged, failed]
+      properties:
+        purged:
+          type: integer
+          minimum: 0
+          description: Entradas eliminadas definitivamente.
+        failed:
+          type: integer
+          minimum: 0
+          description: Entradas que no se pudieron eliminar y siguen en la papelera.

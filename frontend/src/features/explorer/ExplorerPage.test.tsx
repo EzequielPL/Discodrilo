@@ -330,14 +330,23 @@ describe("Explorador › selección y descargas", () => {
 });
 
 describe("Explorador › permisos", () => {
-  test("con permiso editar las acciones de edición se ven deshabilitadas", async () => {
+  test("con permiso editar: Subir aún pendiente; las acciones dependen de la selección", async () => {
     setup();
     await dataRows();
-    for (const name of ["Subir", "Nueva carpeta", "Renombrar", "Mover", "Eliminar"]) {
-      const button = screen.getByRole("button", { name });
-      expect(button).toBeDisabled();
-      expect(button).toHaveAttribute("title", "Disponible próximamente");
+    const upload = screen.getByRole("button", { name: "Subir" });
+    expect(upload).toBeDisabled();
+    expect(upload).toHaveAttribute("title", "Disponible próximamente");
+    expect(screen.getByRole("button", { name: "Nueva carpeta" })).toBeEnabled();
+    for (const name of ["Renombrar", "Mover", "Eliminar"]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
     }
+    fireEvent.click(await row("Documentos"));
+    for (const name of ["Renombrar", "Mover", "Eliminar"]) {
+      expect(screen.getByRole("button", { name })).toBeEnabled();
+    }
+    fireEvent.click(await row("Fotos"), { ctrlKey: true });
+    expect(screen.getByRole("button", { name: "Renombrar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Mover" })).toBeEnabled();
     expect(screen.queryByText(/solo lectura/)).not.toBeInTheDocument();
   });
 

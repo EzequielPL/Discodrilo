@@ -1,18 +1,30 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { ChevronRight, House, Search, X } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { errorMessage } from "@/components/ui/QueryState";
+import { useToast } from "@/components/ui/Toast";
+import { useCurrentUser } from "@/features/auth/session";
 import { api } from "@/lib/api";
+import { BATCH_LIMIT_MESSAGE, MAX_BATCH_PATHS } from "@/lib/validation";
 import type { Entry, Share, SortKey, SortOrder } from "@/types/api";
+import { DeleteDialog } from "./DeleteDialog";
 import { EntryGrid } from "./EntryGrid";
+import { EntryMenu, type EntryAction } from "./EntryMenu";
+import { MoveDialog } from "./MoveDialog";
+import { NameDialog } from "./NameDialog";
 import { EmptyFolder, ExplorerError, ListingSkeleton } from "./ExplorerStates";
 import { useCompactLayout, useDebouncedValue } from "./hooks";
 import { crumbs, explorerHref, pathFromPathname, splitPath } from "./paths";
 import { SearchResults } from "./SearchResults";
-import { SelectionBar, Toolbar } from "./Toolbar";
+import { SelectionBar, Toolbar, type EditHandlers } from "./Toolbar";
 import { useDownloads } from "./useDownloads";
 
 const SEARCH_DELAY_MS = 300;
@@ -108,6 +120,7 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
           key={path}
           shareId={shareId}
           share={share}
+          shareName={shareName}
           path={path}
           folderName={folderName}
           sort={sort.key}
@@ -213,6 +226,7 @@ function Breadcrumbs({
 interface FolderViewProps {
   shareId: string;
   share: Share | undefined;
+  shareName: string;
   path: string;
   folderName: string;
   sort: SortKey;
@@ -224,9 +238,16 @@ interface FolderViewProps {
 }
 
 /** Listado de una carpeta; se monta de nuevo al cambiar de ruta (selección limpia). */
+type DialogState =
+  | { type: "new-folder" }
+  | { type: "rename"; entry: Entry }
+  | { type: "move"; entries: Entry[] }
+  | { type: "delete"; entries: Entry[] };
+
 function FolderView({
   shareId,
   share,
+  shareName,
   path,
   folderName,
   sort,
@@ -255,9 +276,100 @@ function FolderView({
   const [selection, setSelection] = useState<Set<string>>(() => new Set());
   const selectedEntries = entries.filter((entry) => selection.has(entry.path) && !entry.disabled);
   const canEdit = share?.access === "edit" && !share.read_only;
+  const isAdmin = useCurrentUser().role === "admin";
+  const toast = useToast();
+  const queryClient = useQueryClient();
 
   const { fetchNextPage } = listing;
   const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage]);
+
+  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [menu, setMenu] = useState<{ entry: Entry; anchor: HTMLElement } | null>(null);
+  const [focusPath, setFocusPath] = useState<string | null>(null);
+  const clearFocusPath = useCallback(() => setFocusPath(null), []);
+
+  /** Máximo de rutas por petición: se bloquea la acción con un aviso claro. */
+  function withinLimit(count: number): boolean {
+    if (count <= MAX_BATCH_PATHS) return true;
+    toast.error(BATCH_LIMIT_MESSAGE);
+    return false;
+  }
+
+  function refreshListings() {
+    void queryClient.invalidateQueries({ queryKey: ["entries", shareId] });
+    void queryClient.invalidateQueries({ queryKey: ["folder-picker", shareId] });
+  }
+
+  /** Quita de la selección lo que ya no está en esta carpeta y recarga. */
+  function afterBatch(removed: string[]) {
+    if (removed.length > 0) {
+      setSelection((current) => {
+        const next = new Set(current);
+        for (const item of removed) next.delete(item);
+        return next;
+      });
+    }
+    refreshListings();
+  }
+
+  /** Selecciona y enfoca un elemento creado o renombrado cuando llegue el listado. */
+  function selectAndFocus(entry: Entry) {
+    setSelection(new Set([entry.path]));
+    setFocusPath(entry.path);
+    refreshListings();
+  }
+
+  function startMove(targets: Entry[]) {
+    if (targets.length === 0 || !withinLimit(targets.length)) return;
+    setDialog({ type: "move", entries: targets });
+  }
+
+  function startDelete(targets: Entry[]) {
+    if (targets.length === 0 || !withinLimit(targets.length)) return;
+    setDialog({ type: "delete", entries: targets });
+  }
+
+  function startRename(target: Entry | undefined) {
+    if (target && !target.disabled) setDialog({ type: "rename", entry: target });
+  }
+
+  function download(targets: Entry[]) {
+    if (withinLimit(targets.length)) downloads.downloadEntries(targets);
+  }
+
+  const edit: EditHandlers = {
+    onNewFolder: () => setDialog({ type: "new-folder" }),
+    onRename: () => {
+      if (selectedEntries.length === 1) startRename(selectedEntries[0]);
+    },
+    onMove: () => startMove(selectedEntries),
+    onDelete: () => startDelete(selectedEntries),
+  };
+
+  /** F2 y Supr: actúan sobre la selección o, si no hay, sobre la fila con el foco. */
+  function onKeyCommand(command: "rename" | "delete", focused: Entry) {
+    const targets =
+      selectedEntries.length > 0 ? selectedEntries : focused.disabled ? [] : [focused];
+    if (command === "delete") startDelete(targets);
+    else if (targets.length === 1) startRename(targets[0]);
+  }
+
+  function onMenuAction(action: EntryAction) {
+    if (!menu) return;
+    const { entry, anchor } = menu;
+    setMenu(null);
+    // El diálogo que se abre a continuación devolverá el foco al botón «⋯».
+    anchor.focus();
+    if (action === "open") open(entry);
+    else if (action === "rename") startRename(entry);
+    else if (action === "move") startMove([entry]);
+    else startDelete([entry]);
+  }
+
+  function closeMenu() {
+    menu?.anchor.focus();
+    setMenu(null);
+  }
 
   function open(entry: Entry) {
     if (entry.disabled) return;
@@ -278,8 +390,9 @@ function FolderView({
         compact={compact}
         folderEmpty={total === 0}
         archivePending={downloads.archive.isPending}
-        onDownload={() => downloads.downloadEntries(selectedEntries)}
+        onDownload={() => download(selectedEntries)}
         onDownloadFolder={() => downloads.downloadFolder(path)}
+        edit={edit}
       />
       {compact && entries.length > 0 && (
         <CompactSort sort={sort} order={order} onSort={onSort} />
@@ -309,6 +422,10 @@ function FolderView({
           hasNextPage={listing.hasNextPage && !listing.isFetchNextPageError}
           isFetchingNextPage={listing.isFetchingNextPage}
           fetchNextPage={loadMore}
+          onKeyCommand={canEdit ? onKeyCommand : undefined}
+          onRowMenu={compact ? (entry, anchor) => setMenu({ entry, anchor }) : undefined}
+          focusPath={focusPath}
+          onFocusHandled={clearFocusPath}
         />
       )}
       {compact && selectedEntries.length > 0 && (
@@ -316,8 +433,65 @@ function FolderView({
           selected={selectedEntries.length}
           canEdit={canEdit}
           archivePending={downloads.archive.isPending}
-          onDownload={() => downloads.downloadEntries(selectedEntries)}
+          onDownload={() => download(selectedEntries)}
           onClear={() => setSelection(new Set())}
+          edit={edit}
+        />
+      )}
+      {menu && (
+        <EntryMenu
+          entry={menu.entry}
+          canEdit={canEdit}
+          onAction={onMenuAction}
+          onClose={closeMenu}
+        />
+      )}
+      {dialog?.type === "new-folder" && (
+        <NameDialog
+          mode="create"
+          shareId={shareId}
+          parent={path}
+          onClose={() => setDialog(null)}
+          onDone={(created) => {
+            setDialog(null);
+            toast.success(`Carpeta «${created.name}» creada.`);
+            selectAndFocus(created);
+          }}
+        />
+      )}
+      {dialog?.type === "rename" && (
+        <NameDialog
+          mode="rename"
+          shareId={shareId}
+          entry={dialog.entry}
+          onClose={() => setDialog(null)}
+          onDone={(renamed) => {
+            setDialog(null);
+            toast.success(`«${dialog.entry.name}» se renombró como «${renamed.name}».`);
+            selectAndFocus(renamed);
+          }}
+        />
+      )}
+      {dialog?.type === "move" && (
+        <MoveDialog
+          shareId={shareId}
+          shareName={shareName}
+          currentPath={path}
+          entries={dialog.entries}
+          onClose={() => setDialog(null)}
+          onDone={afterBatch}
+        />
+      )}
+      {dialog?.type === "delete" && (
+        <DeleteDialog
+          shareId={shareId}
+          entries={dialog.entries}
+          isAdmin={isAdmin}
+          onClose={() => setDialog(null)}
+          onDone={(removed) => {
+            afterBatch(removed);
+            void queryClient.invalidateQueries({ queryKey: ["trash", shareId] });
+          }}
         />
       )}
     </div>

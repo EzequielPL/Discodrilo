@@ -1,4 +1,4 @@
-// Tipos del contrato REST /api/v1 usados en las fases 1 y 2.
+// Tipos del contrato REST /api/v1 usados en las fases 1, 2 y 3.
 
 export type Role = "admin" | "user";
 export type PermissionLevel = "none" | "view" | "edit";
@@ -116,4 +116,58 @@ export interface ArchiveTicket {
   archive_id: string;
   expires_at: string;
   name: string;
+}
+
+// Gestión y papelera (fase 3, ADR 0025). Las operaciones múltiples devuelven
+// un resultado por elemento, sin atomicidad entre ellos (ADR 0011).
+
+/** Error de un elemento dentro de una operación múltiple. */
+export interface ItemError {
+  code: string;
+  message: string;
+}
+
+export interface MoveItemResult {
+  path: string;
+  ok: boolean;
+  new_path: string | null;
+  error: ItemError | null;
+}
+
+export interface TrashItemResult {
+  path: string;
+  ok: boolean;
+  entry_id: string | null;
+  error: ItemError | null;
+}
+
+export interface BatchResult<T> {
+  results: T[];
+}
+
+export interface TrashEntry {
+  id: string;
+  name: string;
+  original_path: string;
+  kind: "file" | "dir" | "symlink";
+  /** Nombre del usuario que lo borró (etiqueta guardada en ese momento). */
+  deleted_by: string;
+  deleted_at: string;
+  purge_after: string;
+  days_left: number;
+}
+
+export interface TrashPage {
+  entries: TrashEntry[];
+  next_cursor: string | null;
+}
+
+export interface RestoreResult {
+  path: string;
+  renamed: boolean;
+}
+
+export interface EmptyTrashResult {
+  purged: number;
+  failed: number;
 }

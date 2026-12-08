@@ -61,13 +61,14 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// Abre la base de datos, aplica migraciones y detecta los shares.
+    /// Abre la base de datos, aplica migraciones, detecta los shares y concilia la
+    /// papelera.
     pub async fn initialize(config: Config, clock: Clock) -> Result<Self, sqlx::Error> {
         let db = db::Db::open(&config.data_dir).await?;
         let now = db::timestamp(clock.now());
         let shares = shares::Registry::discover(&db, &config.shares_dir, &now).await?;
         let has_users = db::users::any_exists(&db).await?;
-        Ok(Self {
+        let state = Self {
             config: Arc::new(config),
             db,
             clock,
@@ -80,7 +81,10 @@ impl AppState {
                 downloads::archive::MAX_CONCURRENT_ARCHIVES,
             )),
             archives: Arc::default(),
-        })
+        };
+        // Completa o deshace las operaciones de papelera interrumpidas (ADR 0025).
+        trash::reconcile(&state).await;
+        Ok(state)
     }
 }
 

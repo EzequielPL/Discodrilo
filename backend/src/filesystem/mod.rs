@@ -5,10 +5,11 @@
 //! `path` valida las rutas de los clientes y `root` las resuelve dentro del share
 //! con `cap-std`.
 
+pub mod mutate;
 pub mod path;
 pub mod root;
 
-pub use path::{PathError, SharePath};
+pub use path::{validate_new_name, PathError, SharePath};
 pub use root::{Entry, EntryKind, FsError, FsResult, ShareRoot};
 
 use std::io;

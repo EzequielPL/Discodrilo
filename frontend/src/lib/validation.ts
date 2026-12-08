@@ -48,3 +48,29 @@ export function collectErrors<K extends string>(
   }
   return any ? result : null;
 }
+
+/** Máximo de bytes UTF-8 de un nombre de archivo o carpeta (ADR 0025). */
+export const MAX_NAME_BYTES = 255;
+
+const encoder = new TextEncoder();
+
+/**
+ * Nombre nuevo al crear o renombrar (ADR 0025, punto 1): no vacío ni solo espacios,
+ * sin `/`, `\` ni NUL, sin `.` inicial y como máximo 255 bytes. No se recorta.
+ */
+export function validateEntryName(value: string): string | null {
+  if (value.trim().length === 0) return "Escribe un nombre.";
+  if (value.startsWith(".")) return "El nombre no puede empezar por un punto.";
+  if (/[/\\]/.test(value)) return "El nombre no puede contener «/» ni «\\».";
+  if (value.includes("\0")) return "El nombre contiene caracteres no válidos.";
+  if (encoder.encode(value).length > MAX_NAME_BYTES) {
+    return "El nombre es demasiado largo (máximo 255 bytes).";
+  }
+  return null;
+}
+
+/** Máximo de rutas por petición en las operaciones múltiples (mover, borrar, ZIP). */
+export const MAX_BATCH_PATHS = 1000;
+
+export const BATCH_LIMIT_MESSAGE =
+  "No se pueden procesar más de 1000 elementos a la vez. Reduce la selección e inténtalo de nuevo.";

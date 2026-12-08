@@ -2,12 +2,17 @@ import type {
   AdminShare,
   ApiErrorBody,
   ArchiveTicket,
+  BatchResult,
   CreatedMcpToken,
   Credentials,
+  EmptyTrashResult,
+  Entry,
   EntryPage,
   McpToken,
   Me,
+  MoveItemResult,
   NewUser,
+  RestoreResult,
   Role,
   SearchResult,
   SetupStatus,
@@ -15,6 +20,8 @@ import type {
   SharePermission,
   SortKey,
   SortOrder,
+  TrashItemResult,
+  TrashPage,
   UserDetail,
   UserSummary,
 } from "@/types/api";
@@ -214,4 +221,36 @@ export const api = {
     request<SearchResult>("GET", `/shares/${id(shareId)}/search${query({ q })}`, { signal }),
   prepareArchive: (shareId: string, paths: string[]) =>
     request<ArchiveTicket>("POST", `/shares/${id(shareId)}/archive`, { body: { paths } }),
+
+  // Gestión (RF-7) y papelera (RF-8).
+  createFolder: (shareId: string, path: string, name: string) =>
+    request<Entry>("POST", `/shares/${id(shareId)}/folders`, { body: { path, name } }),
+  rename: (shareId: string, path: string, newName: string) =>
+    request<Entry>("POST", `/shares/${id(shareId)}/rename`, {
+      body: { path, new_name: newName },
+    }),
+  move: (shareId: string, paths: string[], destination: string) =>
+    request<BatchResult<MoveItemResult>>("POST", `/shares/${id(shareId)}/move`, {
+      body: { paths, destination },
+    }),
+  trash: (shareId: string, paths: string[]) =>
+    request<BatchResult<TrashItemResult>>("POST", `/shares/${id(shareId)}/trash`, {
+      body: { paths },
+    }),
+  purge: (shareId: string, paths: string[]) =>
+    request<BatchResult<TrashItemResult>>("POST", `/shares/${id(shareId)}/purge`, {
+      body: { paths },
+    }),
+  trashEntries: (
+    shareId: string,
+    params: { cursor?: string | null; limit?: number } = {},
+    signal?: AbortSignal,
+  ) =>
+    request<TrashPage>("GET", `/shares/${id(shareId)}/trash${query({ ...params })}`, { signal }),
+  restore: (shareId: string, entryId: string) =>
+    request<RestoreResult>("POST", `/shares/${id(shareId)}/trash/${id(entryId)}/restore`),
+  purgeTrashEntry: (shareId: string, entryId: string) =>
+    request<void>("DELETE", `/shares/${id(shareId)}/trash/${id(entryId)}`),
+  emptyTrash: (shareId: string) =>
+    request<EmptyTrashResult>("DELETE", `/shares/${id(shareId)}/trash`),
 };

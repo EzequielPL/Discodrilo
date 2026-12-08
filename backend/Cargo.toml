@@ -39,6 +39,9 @@ zip.workspace = true
 [target.'cfg(unix)'.dependencies]
 nix.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix.workspace = true
+
 [dev-dependencies]
 http-body-util.workspace = true
 tempfile.workspace = true

@@ -23,6 +23,7 @@ getrandom = "0.3"
 mime_guess = "2"
 nix = { version = "0.30", features = ["fs", "user"] }
 rust-embed = "8"
+rustix = { version = "1", features = ["fs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

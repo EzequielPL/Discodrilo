@@ -29,6 +29,7 @@ añadir una, usa la skill `discodrilo-registrar-decision`.
 | [0022](0022-extraccion-de-texto-pdf.md) | Extracción de texto PDF con cuatro defensas | aceptada |
 | [0023](0023-parametros-de-identidad.md) | Parámetros de identidad y alcance de la fase 1 | aceptada |
 | [0024](0024-lectura-listado-busqueda-zip.md) | Listado paginado, symlinks, búsqueda, `Range` y ZIP | aceptada |
+| [0025](0025-gestion-y-papelera.md) | Gestión de archivos y papelera | aceptada |
 
 Repositorio: `EzequielPL/Discodrilo`; imagen: `ghcr.io/ezequielpl/discodrilo`.
 Resultados de la fase 0: [docs/spikes/fase0.md](../spikes/fase0.md).

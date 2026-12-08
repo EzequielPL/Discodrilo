@@ -111,6 +111,15 @@ impl TestApp {
         self.data.path()
     }
 
+    /// Marca un share como montado en solo lectura y reconstruye el router (simula
+    /// un montaje `ro` sin privilegios para montar).
+    pub fn mark_read_only(&mut self, share_id: &str) {
+        let mut registry = (*self.state.shares).clone();
+        registry.set_read_only(share_id, true);
+        self.state.shares = std::sync::Arc::new(registry);
+        self.router = discodrilo::app(self.state.clone());
+    }
+
     pub fn advance(&self, by: time::Duration) {
         self.state.clock.advance(by);
     }
@@ -513,4 +522,131 @@ pub fn encode(value: &str) -> String {
         }
     }
     out
+}
+
+// --- Gestión y papelera (fase 3) --------------------------------------------------
+
+pub const EDITOR: &str = "edu";
+pub const EDITOR2: &str = "eva";
+
+/// [`ReadFixture`] más `edu` y `eva`, ambos con `editar` en `peliculas`.
+pub struct EditFixture {
+    pub app: TestApp,
+    pub admin: Session,
+    pub editor: Session,
+    pub editor2: Session,
+    pub viewer: Session,
+    pub outsider: Session,
+    pub peliculas: String,
+    pub archivos: String,
+}
+
+impl EditFixture {
+    pub async fn new() -> Self {
+        let ReadFixture {
+            app,
+            admin,
+            viewer,
+            outsider,
+            peliculas,
+            archivos,
+        } = ReadFixture::new().await;
+        for name in [EDITOR, EDITOR2] {
+            app.create_user(
+                &admin,
+                name,
+                USER_PASSWORD,
+                "user",
+                json!([{ "share_id": peliculas, "level": "edit" }]),
+            )
+            .await;
+        }
+        let editor = app.login_ok(EDITOR, USER_PASSWORD).await;
+        let editor2 = app.login_ok(EDITOR2, USER_PASSWORD).await;
+        Self {
+            app,
+            admin,
+            editor,
+            editor2,
+            viewer,
+            outsider,
+            peliculas,
+            archivos,
+        }
+    }
+
+    /// Ruta en disco dentro de `peliculas`.
+    pub fn disk(&self, rel: &str) -> PathBuf {
+        self.app.shares_dir().join("peliculas").join(rel)
+    }
+
+    /// Escribe un archivo (creando carpetas) dentro de `peliculas`.
+    pub fn put(&self, rel: &str, bytes: &[u8]) -> PathBuf {
+        let path = self.disk(rel);
+        std::fs::create_dir_all(path.parent().expect("padre")).expect("carpetas");
+        std::fs::write(&path, bytes).expect("archivo");
+        path
+    }
+
+    pub fn mkdir(&self, rel: &str) -> PathBuf {
+        let path = self.disk(rel);
+        std::fs::create_dir_all(&path).expect("carpeta");
+        path
+    }
+
+    pub fn read(&self, rel: &str) -> Vec<u8> {
+        std::fs::read(self.disk(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+    }
+
+    /// `/api/v1/shares/{peliculas}/{endpoint}`.
+    pub fn url(&self, endpoint: &str) -> String {
+        format!("/api/v1/shares/{}/{endpoint}", self.peliculas)
+    }
+
+    /// `POST` JSON a un endpoint de `peliculas`.
+    pub async fn post(&self, session: &Session, endpoint: &str, body: Value) -> Resp {
+        self.app
+            .send(Req::post(&self.url(endpoint)).session(session).json(body))
+            .await
+    }
+
+    /// Envía `paths` a la papelera y devuelve los ids de las entradas.
+    pub async fn trash(&self, session: &Session, paths: &[&str]) -> Vec<String> {
+        let resp = self.post(session, "trash", json!({ "paths": paths })).await;
+        assert_eq!(resp.status, StatusCode::OK, "{}", resp.text());
+        resp.json()["results"]
+            .as_array()
+            .expect("results")
+            .iter()
+            .map(|r| {
+                assert_eq!(r["ok"], true, "{r}");
+                r["entry_id"].as_str().expect("entry_id").to_owned()
+            })
+            .collect()
+    }
+
+    /// Entradas de la papelera de `peliculas` vistas por `session`.
+    pub async fn trash_entries(&self, session: &Session) -> Vec<Value> {
+        let resp = self
+            .app
+            .send(Req::get(&self.url("trash")).session(session))
+            .await;
+        assert_eq!(resp.status, StatusCode::OK, "{}", resp.text());
+        resp.json()["entries"].as_array().expect("entries").clone()
+    }
+
+    /// Nombres presentes en `peliculas/.discodrilo/trash`.
+    pub fn trash_dir_names(&self) -> Vec<String> {
+        match std::fs::read_dir(self.disk(".discodrilo/trash")) {
+            Ok(items) => items
+                .map(|i| {
+                    i.expect("entrada")
+                        .file_name()
+                        .into_string()
+                        .expect("utf-8")
+                })
+                .collect(),
+            Err(_) => Vec::new(),
+        }
+    }
 }

@@ -22,12 +22,17 @@ pub enum PathError {
     Invalid,
     /// Algún componente está oculto: se responde como inexistente (ADR 0024).
     Hidden,
+    /// Nombre nuevo no válido (ADR 0025).
+    InvalidName,
 }
 
 impl From<PathError> for AppError {
     fn from(error: PathError) -> Self {
         match error {
             PathError::Invalid => AppError::invalid("Ruta no válida."),
+            PathError::InvalidName => AppError::invalid(
+                "Nombre no válido: no puede estar vacío, empezar por «.» ni contener «/» o «\\».",
+            ),
             PathError::Hidden => AppError::new(ErrorCode::NotFound, "No existe."),
         }
     }
@@ -121,6 +126,19 @@ impl fmt::Display for SharePath {
     }
 }
 
+/// Valida un nombre nuevo (crear, renombrar; ADR 0025): no vacío ni solo espacios,
+/// sin `/`, `\` ni NUL, sin `.` inicial y como máximo 255 bytes. No se altera.
+pub fn validate_new_name(name: &str) -> Result<(), PathError> {
+    if name.trim().is_empty()
+        || name.len() > MAX_COMPONENT_BYTES
+        || name.contains(['/', '\\', '\0'])
+        || is_hidden_name(name)
+    {
+        return Err(PathError::InvalidName);
+    }
+    Ok(())
+}
+
 /// Nombre oculto: empieza por `.` (RF-4; incluye `.discodrilo`).
 pub fn is_hidden_name(name: &str) -> bool {
     name.starts_with('.')
@@ -180,6 +198,35 @@ mod tests {
     fn hidden_components_are_not_found() {
         for raw in [".discodrilo", ".discodrilo/trash", "a/.oculto/b", ".env"] {
             assert_eq!(SharePath::parse(raw), Err(PathError::Hidden), "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn new_names_follow_adr_0025() {
+        for ok in [
+            "Fotos",
+            "a b.txt",
+            " con espacio ",
+            "año 2024",
+            "x".repeat(255).as_str(),
+        ] {
+            assert_eq!(validate_new_name(ok), Ok(()), "{ok:?}");
+        }
+        for bad in [
+            "",
+            "   ",
+            ".oculto",
+            "..",
+            "a/b",
+            "a\\b",
+            "a\0b",
+            "x".repeat(256).as_str(),
+        ] {
+            assert_eq!(
+                validate_new_name(bad),
+                Err(PathError::InvalidName),
+                "{bad:?}"
+            );
         }
     }
 

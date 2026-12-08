@@ -5,6 +5,7 @@ pub mod permissions;
 pub mod sessions;
 pub mod shares;
 pub mod tokens;
+pub mod trash;
 pub mod users;
 
 use std::path::Path;

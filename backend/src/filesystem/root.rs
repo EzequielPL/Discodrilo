@@ -63,6 +63,18 @@ pub enum FsError {
     Forbidden,
     NotADirectory,
     IsADirectory,
+    /// Ya existe algo con ese nombre (nunca se sobrescribe, ADR 0025).
+    AlreadyExists,
+    /// Montaje de solo lectura (`EROFS`).
+    ReadOnly,
+    /// Disco lleno (`ENOSPC`).
+    NoSpace,
+    /// El `rename` cruza dispositivos (`EXDEV`, ADR 0007).
+    CrossDevice,
+    /// Mover una carpeta dentro de sí misma.
+    InvalidMove,
+    /// Un padre de la ruta de restauración es un archivo (ADR 0008).
+    ParentOccupied,
     Path(PathError),
     Io(io::Error),
 }
@@ -71,7 +83,7 @@ impl From<PathError> for FsError {
     fn from(error: PathError) -> Self {
         match error {
             PathError::Hidden => Self::NotFound,
-            PathError::Invalid => Self::Path(error),
+            PathError::Invalid | PathError::InvalidName => Self::Path(error),
         }
     }
 }
@@ -83,6 +95,10 @@ impl From<io::Error> for FsError {
             io::ErrorKind::PermissionDenied => Self::Forbidden,
             io::ErrorKind::NotADirectory => Self::NotADirectory,
             io::ErrorKind::IsADirectory => Self::IsADirectory,
+            io::ErrorKind::AlreadyExists => Self::AlreadyExists,
+            io::ErrorKind::ReadOnlyFilesystem => Self::ReadOnly,
+            io::ErrorKind::StorageFull => Self::NoSpace,
+            io::ErrorKind::CrossesDevices => Self::CrossDevice,
             _ if is_symlink_loop(&error) => Self::Forbidden,
             _ => Self::Io(error),
         }
@@ -108,6 +124,25 @@ impl From<FsError> for AppError {
             }
             FsError::NotADirectory => AppError::invalid("No es una carpeta."),
             FsError::IsADirectory => AppError::invalid("Es una carpeta."),
+            FsError::AlreadyExists => AppError::conflict("Ya existe un elemento con ese nombre."),
+            FsError::ReadOnly => AppError::new(
+                ErrorCode::ShareReadOnly,
+                "La carpeta compartida es de solo lectura.",
+            ),
+            FsError::NoSpace => AppError::new(
+                ErrorCode::InsufficientStorage,
+                "No queda espacio en el disco.",
+            ),
+            FsError::CrossDevice => AppError::new(
+                ErrorCode::CrossDeviceOperation,
+                "El destino está en otro disco o montaje.",
+            ),
+            FsError::InvalidMove => {
+                AppError::invalid("No se puede mover una carpeta dentro de sí misma.")
+            }
+            FsError::ParentOccupied => AppError::conflict(
+                "No se puede restaurar: un archivo ocupa el lugar de una carpeta de la ruta.",
+            ),
             FsError::Path(e) => e.into(),
             FsError::Io(e) => AppError::internal(e),
         }
@@ -130,7 +165,7 @@ impl ShareRoot {
 
     /// Resuelve `path` dentro del share sin symlinks y comprueba que su ruta real
     /// no contiene componentes ocultos.
-    fn resolve(&self, path: &SharePath) -> FsResult<std::path::PathBuf> {
+    pub(super) fn resolve(&self, path: &SharePath) -> FsResult<std::path::PathBuf> {
         if path.is_root() {
             return Ok(".".into());
         }
@@ -150,7 +185,7 @@ impl ShareRoot {
     }
 
     /// Abre la carpeta `real` (ya resuelta) sin seguir symlinks en ningún componente.
-    fn open_dir_nofollow(&self, real: &Path) -> FsResult<Dir> {
+    pub(super) fn open_dir_nofollow(&self, real: &Path) -> FsResult<Dir> {
         let mut dir = self.dir.try_clone()?;
         for component in real.components() {
             match component {
@@ -163,7 +198,10 @@ impl ShareRoot {
     }
 
     /// Carpeta padre (abierta sin seguir symlinks) y nombre final de `real`.
-    fn split_nofollow<'a>(&self, real: &'a Path) -> FsResult<(Dir, &'a std::ffi::OsStr)> {
+    pub(super) fn split_nofollow<'a>(
+        &self,
+        real: &'a Path,
+    ) -> FsResult<(Dir, &'a std::ffi::OsStr)> {
         let name = real.file_name().ok_or(FsError::Forbidden)?;
         let parent = real.parent().unwrap_or(Path::new("."));
         Ok((self.open_dir_nofollow(parent)?, name))
@@ -326,7 +364,7 @@ fn disabled_link(path: &SharePath) -> Entry {
     }
 }
 
-fn entry_from(path: &SharePath, metadata: &Metadata, symlink: bool) -> Entry {
+pub(super) fn entry_from(path: &SharePath, metadata: &Metadata, symlink: bool) -> Entry {
     let kind = if metadata.is_file() {
         EntryKind::File
     } else if metadata.is_dir() {

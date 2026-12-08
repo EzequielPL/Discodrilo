@@ -1,0 +1,627 @@
+//! Operaciones que modifican un share (RF-7, RF-8, ADR 0025): crear carpetas,
+//! renombrar, mover, enviar a la papelera, restaurar y purgar.
+//!
+//! Reglas (skill `discodrilo-rutas-seguras`):
+//! - Las carpetas se abren componente a componente sin seguir symlinks.
+//! - El elemento sobre el que se actúa nunca se sigue: un symlink se renombra,
+//!   mueve o borra como enlace (ADR 0007).
+//! - Nunca se sobrescribe: `renameat2(RENAME_NOREPLACE)` en Linux y, donde no se
+//!   admite, comprobación justo antes del `rename`.
+//! - Los archivos y carpetas nuevos heredan PUID/PGID (el proceso ya corre con
+//!   ellos) y el `UMASK` del proceso.
+
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+
+use cap_fs_ext::DirExt;
+use cap_std::fs::Dir;
+
+use super::path::{validate_new_name, SharePath};
+use super::root::{entry_from, Entry, FsError, FsResult, ShareRoot};
+
+/// Carpeta interna de Discodrilo dentro de cada share (oculta, ADR 0007).
+pub const INTERNAL_DIR: &str = ".discodrilo";
+/// Papelera dentro de [`INTERNAL_DIR`] (RF-8).
+pub const TRASH_DIR: &str = "trash";
+/// Intentos máximos de nombre libre al restaurar con conflicto.
+const MAX_RESTORE_ATTEMPTS: u32 = 1000;
+
+/// Carpeta padre ya abierta y nombre del elemento, sin seguir el último componente.
+struct Located {
+    parent: Dir,
+    /// Ruta real de la carpeta padre dentro del share.
+    parent_real: PathBuf,
+    name: String,
+}
+
+impl ShareRoot {
+    /// Localiza `path` sin seguir su último componente. La raíz no se puede mover.
+    fn locate(&self, path: &SharePath) -> FsResult<Located> {
+        let (Some(parent), Some(name)) = (path.parent(), path.name()) else {
+            return Err(FsError::Forbidden);
+        };
+        let parent_real = self.resolve(&parent)?;
+        let parent_dir = self.open_dir_nofollow(&parent_real)?;
+        // Debe existir (como archivo, carpeta o enlace).
+        parent_dir.symlink_metadata(name)?;
+        Ok(Located {
+            parent: parent_dir,
+            parent_real,
+            name: name.to_owned(),
+        })
+    }
+
+    /// Ruta real de `path` (carpetas sin symlinks; el último componente se toma tal
+    /// cual). Es la que se guarda en la papelera para poder restaurar aunque se
+    /// borrara a través de un symlink interno (ADR 0008).
+    pub fn real_path(&self, path: &SharePath) -> FsResult<SharePath> {
+        let located = self.locate(path)?;
+        let mut real = SharePath::root();
+        for component in normalized(&located.parent_real).components() {
+            let name = component.as_os_str().to_str().ok_or(FsError::Forbidden)?;
+            real = real.child(name)?;
+        }
+        Ok(real.child(&located.name)?)
+    }
+
+    /// ¿Existe la papelera de este share? No la crea.
+    pub fn trash_exists(&self) -> FsResult<bool> {
+        Ok(self.existing_trash_dir()?.is_some())
+    }
+
+    /// Carpeta de destino ya resuelta y abierta sin seguir symlinks.
+    fn open_target_dir(&self, path: &SharePath) -> FsResult<(Dir, PathBuf)> {
+        let real = self.resolve(path)?;
+        let dir = self.open_dir_nofollow(&real)?;
+        Ok((dir, real))
+    }
+
+    /// Crea la carpeta `name` dentro de `parent`.
+    pub fn create_dir(&self, parent: &SharePath, name: &str) -> FsResult<Entry> {
+        validate_new_name(name)?;
+        let (dir, _) = self.open_target_dir(parent)?;
+        dir.create_dir(name)?;
+        let path = parent.child(name)?;
+        let metadata = dir.symlink_metadata(name)?;
+        Ok(entry_from(&path, &metadata, false))
+    }
+
+    /// Cambia el nombre de un elemento dentro de su misma carpeta.
+    pub fn rename(&self, path: &SharePath, new_name: &str) -> FsResult<SharePath> {
+        validate_new_name(new_name)?;
+        let located = self.locate(path)?;
+        let parent_path = path.parent().unwrap_or_default();
+        if located.name == new_name {
+            return Ok(path.clone());
+        }
+        let case_only = located.name.to_lowercase() == new_name.to_lowercase();
+        rename_noreplace(
+            &located.parent,
+            OsStr::new(&located.name),
+            &located.parent,
+            OsStr::new(new_name),
+            case_only,
+        )?;
+        Ok(parent_path.child(new_name)?)
+    }
+
+    /// Mueve un elemento a otra carpeta del mismo share conservando su nombre.
+    pub fn move_to(&self, path: &SharePath, destination: &SharePath) -> FsResult<SharePath> {
+        let located = self.locate(path)?;
+        let (target, target_real) = self.open_target_dir(destination)?;
+        // Una carpeta no puede ir dentro de sí misma ni de sus descendientes.
+        let source_real = normalized(&located.parent_real.join(&located.name));
+        let target_real = normalized(&target_real);
+        let is_dir = located.parent.symlink_metadata(&located.name)?.is_dir();
+        if is_dir && is_same_or_inside(&target_real, &source_real) {
+            return Err(FsError::InvalidMove);
+        }
+        if target_real == normalized(&located.parent_real) {
+            return Ok(path.clone());
+        }
+        rename_noreplace(
+            &located.parent,
+            OsStr::new(&located.name),
+            &target,
+            OsStr::new(&located.name),
+            false,
+        )?;
+        Ok(destination.child(&located.name)?)
+    }
+
+    /// Abre (creándola si hace falta) la papelera del share, sin seguir symlinks.
+    fn trash_dir(&self) -> FsResult<Dir> {
+        let root = self.open_dir_nofollow(Path::new("."))?;
+        let internal = open_or_create_dir(&root, INTERNAL_DIR)?;
+        open_or_create_dir(&internal, TRASH_DIR)
+    }
+
+    /// Envía un elemento a la papelera con el nombre interno `stored_name`
+    /// (generado por el servidor). Es un `rename` dentro del share.
+    pub fn move_to_trash(&self, path: &SharePath, stored_name: &str) -> FsResult<()> {
+        let located = self.locate(path)?;
+        let trash = self.trash_dir()?;
+        rename_noreplace(
+            &located.parent,
+            OsStr::new(&located.name),
+            &trash,
+            OsStr::new(stored_name),
+            false,
+        )
+    }
+
+    /// Abre la papelera sin crearla; `None` si todavía no existe. Las consultas no
+    /// deben crear `.discodrilo` en un share (p. ej. la conciliación al arrancar).
+    fn existing_trash_dir(&self) -> FsResult<Option<Dir>> {
+        let root = self.open_dir_nofollow(Path::new("."))?;
+        let internal = match root.open_dir_nofollow(INTERNAL_DIR) {
+            Ok(dir) => dir,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        match internal.open_dir_nofollow(TRASH_DIR) {
+            Ok(dir) => Ok(Some(dir)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// ¿Sigue en la papelera el elemento `stored_name`? No crea la papelera.
+    pub fn trash_contains(&self, stored_name: &str) -> FsResult<bool> {
+        match self.existing_trash_dir()? {
+            Some(trash) => exists_nofollow(&trash, stored_name),
+            None => Ok(false),
+        }
+    }
+
+    /// Nombres presentes en la papelera (para detectar huérfanos, ADR 0025 §7).
+    /// No crea la papelera.
+    pub fn trash_names(&self) -> FsResult<Vec<String>> {
+        let Some(trash) = self.existing_trash_dir()? else {
+            return Ok(Vec::new());
+        };
+        let mut names = Vec::new();
+        for item in trash.entries()? {
+            if let Ok(name) = item?.file_name().into_string() {
+                names.push(name);
+            }
+        }
+        Ok(names)
+    }
+
+    /// ¿Existe `path` (sin seguir su último componente)?
+    pub fn exists_nofollow(&self, path: &SharePath) -> FsResult<bool> {
+        match self.locate(path) {
+            Ok(_) => Ok(true),
+            Err(FsError::NotFound) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Restaura `stored_name` a `original` (ADR 0008, ADR 0025 §4): recrea los padres
+    /// que falten y, si el nombre está ocupado, usa `nombre (restaurado).ext`,
+    /// `nombre (restaurado 2).ext`… Devuelve la ruta final.
+    pub fn restore_from_trash(
+        &self,
+        stored_name: &str,
+        original: &SharePath,
+    ) -> FsResult<SharePath> {
+        let (Some(parent), Some(name)) = (original.parent(), original.name()) else {
+            return Err(FsError::Forbidden);
+        };
+        let trash = self.trash_dir()?;
+        if !exists_nofollow(&trash, stored_name)? {
+            return Err(FsError::NotFound);
+        }
+        let is_dir = trash.symlink_metadata(stored_name)?.is_dir();
+        let target = self.ensure_dirs(&parent)?;
+        for attempt in 0..MAX_RESTORE_ATTEMPTS {
+            let candidate = restored_name(name, attempt, is_dir);
+            // Sin nombre libre que quepa: 409 claro en vez de un error del sistema.
+            if candidate.len() > super::path::MAX_COMPONENT_BYTES {
+                return Err(FsError::AlreadyExists);
+            }
+            match rename_noreplace(
+                &trash,
+                OsStr::new(stored_name),
+                &target,
+                OsStr::new(&candidate),
+                false,
+            ) {
+                Ok(()) => return Ok(parent.child(&candidate)?),
+                Err(FsError::AlreadyExists) => continue,
+                Err(error) => return Err(error),
+            }
+        }
+        Err(FsError::AlreadyExists)
+    }
+
+    /// Abre la carpeta `path` creando las que falten. Si un componente existe y no
+    /// es una carpeta real (archivo o symlink), falla con [`FsError::ParentOccupied`].
+    fn ensure_dirs(&self, path: &SharePath) -> FsResult<Dir> {
+        let mut dir = self.open_dir_nofollow(Path::new("."))?;
+        for component in path.components() {
+            dir = match dir.symlink_metadata(component) {
+                Ok(metadata) if metadata.is_dir() => dir.open_dir_nofollow(component)?,
+                Ok(_) => return Err(FsError::ParentOccupied),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    match dir.create_dir(component) {
+                        Ok(()) => {}
+                        // Otro proceso la creó a la vez: se usa la existente.
+                        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                        Err(e) => return Err(e.into()),
+                    }
+                    dir.open_dir_nofollow(component)?
+                }
+                Err(error) => return Err(error.into()),
+            };
+        }
+        Ok(dir)
+    }
+
+    /// Borra definitivamente un elemento de la papelera.
+    pub fn purge_from_trash(&self, stored_name: &str) -> FsResult<()> {
+        let Some(trash) = self.existing_trash_dir()? else {
+            return Ok(());
+        };
+        match remove_nofollow(&trash, stored_name) {
+            Err(FsError::NotFound) => Ok(()),
+            other => other,
+        }
+    }
+
+    /// Borra definitivamente un elemento sin pasar por la papelera (solo admin,
+    /// ADR 0025 §5). Un symlink se borra como enlace.
+    pub fn delete_permanently(&self, path: &SharePath) -> FsResult<()> {
+        let located = self.locate(path)?;
+        remove_nofollow(&located.parent, &located.name)
+    }
+}
+
+/// Nombre del intento `attempt` al restaurar: el original y luego
+/// `nombre (restaurado).ext`, `nombre (restaurado 2).ext`…
+pub fn restored_name(name: &str, attempt: u32, is_dir: bool) -> String {
+    if attempt == 0 {
+        return name.to_owned();
+    }
+    let suffix = if attempt == 1 {
+        " (restaurado)".to_owned()
+    } else {
+        format!(" (restaurado {attempt})")
+    };
+    // Las carpetas no tienen extensión; `.` inicial tampoco cuenta.
+    match name.rfind('.').filter(|_| !is_dir) {
+        Some(dot) if dot > 0 => format!("{}{suffix}{}", &name[..dot], &name[dot..]),
+        _ => format!("{name}{suffix}"),
+    }
+}
+
+fn is_same_or_inside(candidate: &Path, ancestor: &Path) -> bool {
+    candidate.starts_with(ancestor)
+}
+
+/// Ruta real sin componentes `.` (la raíz del share queda vacía).
+fn normalized(path: &Path) -> PathBuf {
+    path.components()
+        .filter(|c| matches!(c, std::path::Component::Normal(_)))
+        .collect()
+}
+
+fn exists_nofollow(dir: &Dir, name: &str) -> FsResult<bool> {
+    match dir.symlink_metadata(name) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn open_or_create_dir(parent: &Dir, name: &str) -> FsResult<Dir> {
+    match parent.create_dir(name) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error.into()),
+    }
+    // Si alguien la ha sustituido por un symlink, falla en vez de seguirlo.
+    Ok(parent.open_dir_nofollow(name)?)
+}
+
+/// Borra un archivo, enlace o carpeta (recursivamente) sin seguir el enlace.
+fn remove_nofollow(parent: &Dir, name: &str) -> FsResult<()> {
+    let metadata = parent.symlink_metadata(name)?;
+    if metadata.is_dir() {
+        parent.remove_dir_all(name)?;
+    } else {
+        parent.remove_file(name)?;
+    }
+    Ok(())
+}
+
+/// `rename` sin sobrescribir. `case_only` permite cambiar solo mayúsculas en
+/// sistemas de archivos que no las distinguen (donde el destino «existe» porque
+/// es el mismo elemento).
+fn rename_noreplace(
+    from_dir: &Dir,
+    from: &OsStr,
+    to_dir: &Dir,
+    to: &OsStr,
+    case_only: bool,
+) -> FsResult<()> {
+    #[cfg(target_os = "linux")]
+    {
+        use rustix::fs::{renameat_with, RenameFlags};
+        match renameat_with(from_dir, from, to_dir, to, RenameFlags::NOREPLACE) {
+            Ok(()) => return Ok(()),
+            // Sistema de archivos sin `RENAME_NOREPLACE`: se usa la comprobación.
+            Err(rustix::io::Errno::INVAL | rustix::io::Errno::NOSYS) => {}
+            // En un montaje que no distingue mayúsculas (exFAT, SMB…) el destino
+            // «existe» porque es el mismo elemento: se permite el cambio.
+            Err(rustix::io::Errno::EXIST)
+                if case_only && same_entry(from_dir, from, to_dir, to) =>
+            {
+                from_dir.rename(from, to_dir, to)?;
+                return Ok(());
+            }
+            Err(errno) => return Err(std::io::Error::from(errno).into()),
+        }
+    }
+    // Sin `RENAME_NOREPLACE` (u otros sistemas): comprobación previa. Si el destino
+    // existe, solo se sigue cuando es el mismo elemento (cambio de mayúsculas en un
+    // sistema que no las distingue); si es otro, nunca se sobrescribe.
+    if exists_nofollow(to_dir, &to.to_string_lossy())?
+        && !(case_only && same_entry(from_dir, from, to_dir, to))
+    {
+        return Err(FsError::AlreadyExists);
+    }
+    from_dir.rename(from, to_dir, to)?;
+    Ok(())
+}
+
+/// ¿`from` y `to` son la misma entrada del sistema de archivos (mismo dispositivo
+/// e inodo)? Si no se puede saber, se responde que no.
+fn same_entry(from_dir: &Dir, from: &OsStr, to_dir: &Dir, to: &OsStr) -> bool {
+    use cap_fs_ext::MetadataExt;
+    match (from_dir.symlink_metadata(from), to_dir.symlink_metadata(to)) {
+        (Ok(a), Ok(b)) => a.ino() != 0 && a.dev() == b.dev() && a.ino() == b.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture() -> (tempfile::TempDir, ShareRoot) {
+        let tmp = tempfile::tempdir().expect("tmp");
+        let base = tmp.path();
+        std::fs::create_dir_all(base.join("docs/sub")).expect("dirs");
+        std::fs::create_dir_all(base.join("otra")).expect("dirs");
+        std::fs::write(base.join("docs/a.txt"), b"hola").expect("archivo");
+        std::fs::write(base.join("docs/sub/b.txt"), b"x").expect("archivo");
+        let root = ShareRoot::open(base).expect("abre");
+        (tmp, root)
+    }
+
+    fn path(raw: &str) -> SharePath {
+        SharePath::parse(raw).expect("ruta")
+    }
+
+    #[test]
+    fn restored_names_keep_the_extension() {
+        assert_eq!(restored_name("foto.jpg", 0, false), "foto.jpg");
+        assert_eq!(restored_name("foto.jpg", 1, false), "foto (restaurado).jpg");
+        assert_eq!(
+            restored_name("foto.jpg", 2, false),
+            "foto (restaurado 2).jpg"
+        );
+        assert_eq!(restored_name("Fotos", 1, true), "Fotos (restaurado)");
+        assert_eq!(
+            restored_name("Fotos 2024.06", 1, true),
+            "Fotos 2024.06 (restaurado)"
+        );
+        assert_eq!(restored_name("a.tar.gz", 1, false), "a.tar (restaurado).gz");
+    }
+
+    #[test]
+    fn creates_folders_without_overwriting() {
+        let (tmp, root) = fixture();
+        let entry = root.create_dir(&path("docs"), "nueva").expect("crea");
+        assert_eq!(entry.path.to_string(), "docs/nueva");
+        assert!(tmp.path().join("docs/nueva").is_dir());
+        assert!(matches!(
+            root.create_dir(&path("docs"), "nueva"),
+            Err(FsError::AlreadyExists)
+        ));
+        assert!(matches!(
+            root.create_dir(&path("docs"), "a.txt"),
+            Err(FsError::AlreadyExists)
+        ));
+        assert!(matches!(
+            root.create_dir(&path("docs"), ".x"),
+            Err(FsError::Path(_))
+        ));
+        assert!(matches!(
+            root.create_dir(&path("nada"), "x"),
+            Err(FsError::NotFound)
+        ));
+    }
+
+    #[test]
+    fn renames_without_overwriting() {
+        let (tmp, root) = fixture();
+        std::fs::write(tmp.path().join("docs/c.txt"), b"c").expect("archivo");
+        assert!(matches!(
+            root.rename(&path("docs/a.txt"), "c.txt"),
+            Err(FsError::AlreadyExists)
+        ));
+        assert_eq!(
+            std::fs::read(tmp.path().join("docs/c.txt")).expect("lee"),
+            b"c"
+        );
+        let renamed = root.rename(&path("docs/a.txt"), "z.txt").expect("renombra");
+        assert_eq!(renamed.to_string(), "docs/z.txt");
+        assert!(tmp.path().join("docs/z.txt").exists());
+        let upper = root
+            .rename(&path("docs/z.txt"), "Z.txt")
+            .expect("mayúsculas");
+        assert_eq!(upper.to_string(), "docs/Z.txt");
+        assert!(matches!(
+            root.rename(&SharePath::root(), "x"),
+            Err(FsError::Forbidden)
+        ));
+    }
+
+    #[test]
+    fn moves_within_the_share() {
+        let (tmp, root) = fixture();
+        let moved = root
+            .move_to(&path("docs/a.txt"), &path("otra"))
+            .expect("mueve");
+        assert_eq!(moved.to_string(), "otra/a.txt");
+        assert!(tmp.path().join("otra/a.txt").exists());
+        assert!(matches!(
+            root.move_to(&path("docs"), &path("docs/sub")),
+            Err(FsError::InvalidMove)
+        ));
+        assert!(matches!(
+            root.move_to(&path("docs"), &path("docs")),
+            Err(FsError::InvalidMove)
+        ));
+        std::fs::write(tmp.path().join("docs/a.txt"), b"nuevo").expect("archivo");
+        assert!(matches!(
+            root.move_to(&path("docs/a.txt"), &path("otra")),
+            Err(FsError::AlreadyExists)
+        ));
+        assert!(matches!(
+            root.move_to(&path("docs/a.txt"), &path("docs/sub/b.txt")),
+            Err(FsError::NotADirectory) | Err(FsError::Io(_))
+        ));
+    }
+
+    #[test]
+    fn trash_round_trip_with_conflicts_and_missing_parents() {
+        let (tmp, root) = fixture();
+        root.move_to_trash(&path("docs/a.txt"), "t1")
+            .expect("papelera");
+        assert!(!tmp.path().join("docs/a.txt").exists());
+        assert!(root.trash_contains("t1").expect("consulta"));
+        assert_eq!(root.trash_names().expect("nombres"), ["t1"]);
+
+        // Conflicto: el nombre original vuelve a existir.
+        std::fs::write(tmp.path().join("docs/a.txt"), b"otro").expect("archivo");
+        let restored = root
+            .restore_from_trash("t1", &path("docs/a.txt"))
+            .expect("restaura");
+        assert_eq!(restored.to_string(), "docs/a (restaurado).txt");
+        assert_eq!(
+            std::fs::read(tmp.path().join("docs/a (restaurado).txt")).expect("lee"),
+            b"hola"
+        );
+
+        // Padres ausentes: se recrean.
+        root.move_to_trash(&path("docs/sub"), "t2")
+            .expect("papelera");
+        std::fs::remove_dir_all(tmp.path().join("docs")).expect("borra");
+        let restored = root
+            .restore_from_trash("t2", &path("docs/sub"))
+            .expect("restaura");
+        assert_eq!(restored.to_string(), "docs/sub");
+        assert!(tmp.path().join("docs/sub/b.txt").exists());
+
+        // Padre ocupado por un archivo: falla sin perder nada.
+        root.move_to_trash(&path("docs/sub/b.txt"), "t3")
+            .expect("papelera");
+        std::fs::remove_dir_all(tmp.path().join("docs")).expect("borra");
+        std::fs::write(tmp.path().join("docs"), b"archivo").expect("archivo");
+        assert!(matches!(
+            root.restore_from_trash("t3", &path("docs/sub/b.txt")),
+            Err(FsError::ParentOccupied)
+        ));
+        assert!(root.trash_contains("t3").expect("sigue en la papelera"));
+
+        root.purge_from_trash("t3").expect("purga");
+        assert!(!root.trash_contains("t3").expect("consulta"));
+        root.purge_from_trash("t3")
+            .expect("purgar dos veces no falla");
+    }
+
+    #[test]
+    fn deletes_permanently() {
+        let (tmp, root) = fixture();
+        root.delete_permanently(&path("docs")).expect("borra");
+        assert!(!tmp.path().join("docs").exists());
+        assert!(matches!(
+            root.delete_permanently(&path("docs")),
+            Err(FsError::NotFound)
+        ));
+    }
+
+    #[test]
+    fn internal_dir_stays_hidden() {
+        let (_tmp, root) = fixture();
+        root.move_to_trash(&path("docs/a.txt"), "t1")
+            .expect("papelera");
+        let names: Vec<_> = root
+            .list(&SharePath::root())
+            .expect("lista")
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert!(!names.iter().any(|n| n.starts_with('.')), "{names:?}");
+    }
+
+    #[cfg(unix)]
+    mod symlinks {
+        use super::*;
+        use std::os::unix::fs::symlink;
+
+        #[test]
+        fn links_are_moved_and_deleted_as_links() {
+            let (tmp, root) = fixture();
+            let outside = tempfile::tempdir().expect("fuera");
+            std::fs::write(outside.path().join("secreto"), b"x").expect("archivo");
+            symlink(
+                outside.path().join("secreto"),
+                tmp.path().join("docs/externo"),
+            )
+            .expect("symlink");
+            root.rename(&path("docs/externo"), "enlace")
+                .expect("renombra el enlace");
+            root.move_to_trash(&path("docs/enlace"), "t1")
+                .expect("papelera");
+            root.purge_from_trash("t1").expect("purga");
+            assert!(
+                outside.path().join("secreto").exists(),
+                "el destino no se toca"
+            );
+
+            symlink("sub", tmp.path().join("docs/atajo")).expect("symlink");
+            root.delete_permanently(&path("docs/atajo"))
+                .expect("borra el enlace");
+            assert!(tmp.path().join("docs/sub/b.txt").exists());
+        }
+
+        #[test]
+        fn a_symlinked_internal_dir_is_not_followed() {
+            let (tmp, root) = fixture();
+            let outside = tempfile::tempdir().expect("fuera");
+            symlink(outside.path(), tmp.path().join(INTERNAL_DIR)).expect("symlink");
+            assert!(root.move_to_trash(&path("docs/a.txt"), "t1").is_err());
+            assert!(tmp.path().join("docs/a.txt").exists());
+            assert_eq!(std::fs::read_dir(outside.path()).expect("lee").count(), 0);
+        }
+
+        #[test]
+        fn restore_does_not_follow_a_symlinked_parent() {
+            let (tmp, root) = fixture();
+            root.move_to_trash(&path("docs/sub/b.txt"), "t1")
+                .expect("papelera");
+            std::fs::remove_dir_all(tmp.path().join("docs/sub")).expect("borra");
+            symlink("../otra", tmp.path().join("docs/sub")).expect("symlink");
+            assert!(matches!(
+                root.restore_from_trash("t1", &path("docs/sub/b.txt")),
+                Err(FsError::ParentOccupied)
+            ));
+            assert!(!tmp.path().join("otra/b.txt").exists());
+        }
+    }
+}

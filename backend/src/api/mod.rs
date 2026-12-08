@@ -5,6 +5,7 @@ mod admin;
 mod extract;
 mod files;
 mod identity;
+mod manage;
 mod me;
 mod shares;
 
@@ -63,6 +64,25 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route(
             "/shares/{share_id}/archive/{archive_id}",
             get(files::download_archive).head(files::archive_head),
+        )
+        // Gestión y papelera (fase 3, ADR 0025).
+        .route("/shares/{share_id}/folders", post(manage::create_folder))
+        .route("/shares/{share_id}/rename", post(manage::rename))
+        .route("/shares/{share_id}/move", post(manage::move_items))
+        .route("/shares/{share_id}/purge", post(manage::purge_paths))
+        .route(
+            "/shares/{share_id}/trash",
+            get(manage::list_trash)
+                .post(manage::move_to_trash)
+                .delete(manage::empty_trash),
+        )
+        .route(
+            "/shares/{share_id}/trash/{entry_id}/restore",
+            post(manage::restore),
+        )
+        .route(
+            "/shares/{share_id}/trash/{entry_id}",
+            delete(manage::purge_entry),
         )
         .route_layer(middleware::from_fn_with_state(
             state.clone(),

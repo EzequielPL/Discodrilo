@@ -2,13 +2,15 @@
 //! (24 h), purga de papelera (30 días) y reconciliación SQLite ↔ disco al arrancar.
 //!
 //! Fase 1: sesiones caducadas y contadores de bloqueo de login.
+//! Fase 3: purga de la papelera a los 30 días (la conciliación se hace al arrancar,
+//! en `AppState::initialize`).
 
 use std::time::Duration;
 
 use tokio::time::MissedTickBehavior;
 
 use crate::db::{self, sessions};
-use crate::AppState;
+use crate::{trash, AppState};
 
 const INTERVAL: Duration = Duration::from_secs(60 * 60);
 
@@ -32,4 +34,12 @@ pub async fn run_once(state: &AppState) {
         Err(error) => tracing::warn!(%error, "no se pudieron limpiar las sesiones"),
     }
     state.lockout.prune(now);
+    let purged = trash::purge_expired(state).await;
+    if purged.purged > 0 || purged.failed > 0 {
+        tracing::info!(
+            purged = purged.purged,
+            failed = purged.failed,
+            "purga automática de la papelera"
+        );
+    }
 }

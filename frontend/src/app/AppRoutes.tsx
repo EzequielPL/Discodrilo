@@ -7,12 +7,13 @@ import { WelcomePage } from "@/features/auth/WelcomePage";
 import { NotFoundPage } from "@/features/errors/NotFoundPage";
 import { ExplorerRoute } from "@/features/explorer/ExplorerPage";
 import { HomePage } from "@/features/shares/HomePage";
+import { TrashPage } from "@/features/trash/TrashPage";
 import { UserDetailPage } from "@/features/users/UserDetailPage";
 import { UsersPage } from "@/features/users/UsersPage";
 import { AppShell } from "./AppShell";
 
 // Pantallas de REQUIREMENTS §7 incluidas en la fase 1 (ADR 0023, punto 7) y el
-// navegador de solo lectura de la fase 2 (ADR 0024).
+// navegador de la fase 2 (ADR 0024), con la gestión y la papelera de la fase 3 (ADR 0025).
 export function AppRoutes() {
   return (
     <Routes>
@@ -22,6 +23,7 @@ export function AppRoutes() {
         <Route element={<AppShell />}>
           <Route index element={<HomePage />} />
           <Route path="s/:shareId/*" element={<ExplorerRoute />} />
+          <Route path="papelera" element={<TrashPage />} />
           <Route path="cuenta" element={<AccountPage />} />
           <Route path="admin" element={<RequireAdmin />}>
             <Route index element={<Navigate to="usuarios" replace />} />

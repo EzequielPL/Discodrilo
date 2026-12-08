@@ -1,4 +1,10 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import {
+  useId,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type Ref,
+  type SelectHTMLAttributes,
+} from "react";
 
 const CONTROL =
   "min-h-10 w-full rounded-sm border border-line bg-surface px-3 text-base text-fg aria-[invalid=true]:border-danger sm:text-sm";
@@ -38,6 +44,7 @@ function describedBy(id: string, hint: unknown, error: unknown) {
 }
 
 interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
+  ref?: Ref<HTMLInputElement>;
   label: string;
   hint?: ReactNode;
   error?: string | null;

@@ -5,7 +5,7 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Ellipsis } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -76,6 +76,13 @@ interface EntryGridProps {
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   fetchNextPage: () => void;
+  /** F2 y Supr sobre una fila (solo con permiso de edición). */
+  onKeyCommand?: (command: "rename" | "delete", focused: Entry) => void;
+  /** Botón «⋯» de cada fila en móvil (menú por elemento). */
+  onRowMenu?: (entry: Entry, button: HTMLElement) => void;
+  /** Ruta que debe recibir el foco cuando aparezca en el listado (p. ej. una carpeta nueva). */
+  focusPath?: string | null;
+  onFocusHandled?: () => void;
 }
 
 /**
@@ -98,6 +105,10 @@ export function EntryGrid({
   hasNextPage,
   isFetchingNextPage,
   fetchNextPage,
+  onKeyCommand,
+  onRowMenu,
+  focusPath = null,
+  onFocusHandled,
 }: EntryGridProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const headerHeight = compact ? 0 : ROW_HEIGHT;
@@ -144,6 +155,21 @@ export function EntryGrid({
       fetchNextPage();
     }
   }, [lastVisible, entries.length, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  // Foco pedido desde fuera: en cuanto la ruta está cargada, se enfoca su fila.
+  useEffect(() => {
+    if (!focusPath) return;
+    const index = entries.findIndex((entry) => entry.path === focusPath);
+    if (index < 0) return;
+    onFocusHandled?.();
+    virtualizer.scrollToIndex(index);
+    if (index === activeIndex) {
+      scrollRef.current?.querySelector<HTMLElement>(`[data-index="${index}"]`)?.focus();
+    } else {
+      focusPending.current = true;
+      setFocusIndex(index);
+    }
+  }, [focusPath, entries, activeIndex, virtualizer, onFocusHandled]);
 
   useEffect(() => {
     if (!focusPending.current) return;
@@ -251,6 +277,14 @@ export function EntryGrid({
         if (selection.size === 0) return;
         onSelectionChange(new Set());
         break;
+      case "F2":
+      case "Delete": {
+        // La fila que recibe la tecla (aunque el estado del foco aún no se haya actualizado).
+        const entry = entries[Number(event.target.dataset.index)];
+        if (!onKeyCommand || !entry) return;
+        onKeyCommand(event.key === "F2" ? "rename" : "delete", entry);
+        break;
+      }
       case "a":
       case "A":
         if (!(event.ctrlKey || event.metaKey)) return;
@@ -334,7 +368,7 @@ export function EntryGrid({
         role="grid"
         aria-label={label}
         aria-rowcount={rowCount}
-        aria-colcount={compact ? 2 : 5}
+        aria-colcount={compact ? (onRowMenu ? 3 : 2) : 5}
         aria-multiselectable="true"
         onKeyDown={onKeyDown}
         className={compact ? "" : "min-w-[44rem]"}
@@ -471,6 +505,26 @@ export function EntryGrid({
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </div>
                   ))
+                )}
+                {compact && onRowMenu && (
+                  <div role="gridcell" className="flex shrink-0 items-center pr-1">
+                    <button
+                      type="button"
+                      tabIndex={focused ? 0 : -1}
+                      aria-haspopup="menu"
+                      aria-label={`Acciones de ${entry.name}`}
+                      disabled={entry.disabled}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setFocusIndex(item.index);
+                        onRowMenu(entry, event.currentTarget);
+                      }}
+                      className="inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-selection hover:text-fg disabled:opacity-40"
+                    >
+                      <Ellipsis aria-hidden="true" className="size-5" />
+                    </button>
+                  </div>
                 )}
               </div>
             );

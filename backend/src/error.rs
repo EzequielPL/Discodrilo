@@ -23,6 +23,12 @@ pub enum ErrorCode {
     InsufficientStorage,
     CrossDeviceOperation,
     UnsupportedFileType,
+    /// Otra petición de la misma subida está en curso (tus: 423, reintentable).
+    UploadLocked,
+    /// El cuerpo de un `PATCH` se detuvo o se cortó (reintentable).
+    TransferInterrupted,
+    /// El usuario alcanzó el máximo de subidas sin completar.
+    TooManyUploads,
     Internal,
 }
 
@@ -33,9 +39,12 @@ impl ErrorCode {
             Self::Unauthenticated => StatusCode::UNAUTHORIZED,
             Self::Forbidden | Self::ShareReadOnly => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
-            Self::SetupRequired | Self::Conflict | Self::CrossDeviceOperation => {
-                StatusCode::CONFLICT
-            }
+            Self::SetupRequired
+            | Self::Conflict
+            | Self::CrossDeviceOperation
+            | Self::TooManyUploads => StatusCode::CONFLICT,
+            Self::UploadLocked => StatusCode::LOCKED,
+            Self::TransferInterrupted => StatusCode::REQUEST_TIMEOUT,
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::RangeNotSatisfiable => StatusCode::RANGE_NOT_SATISFIABLE,
             Self::LoginLocked => StatusCode::TOO_MANY_REQUESTS,

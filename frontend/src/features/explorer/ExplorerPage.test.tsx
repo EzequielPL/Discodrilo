@@ -330,12 +330,12 @@ describe("Explorador › selección y descargas", () => {
 });
 
 describe("Explorador › permisos", () => {
-  test("con permiso editar: Subir aún pendiente; las acciones dependen de la selección", async () => {
+  test("con permiso editar: Subir disponible; las acciones dependen de la selección", async () => {
     setup();
     await dataRows();
     const upload = screen.getByRole("button", { name: "Subir" });
-    expect(upload).toBeDisabled();
-    expect(upload).toHaveAttribute("title", "Disponible próximamente");
+    expect(upload).toBeEnabled();
+    expect(upload).toHaveAttribute("aria-haspopup", "menu");
     expect(screen.getByRole("button", { name: "Nueva carpeta" })).toBeEnabled();
     for (const name of ["Renombrar", "Mover", "Eliminar"]) {
       expect(screen.getByRole("button", { name })).toBeDisabled();

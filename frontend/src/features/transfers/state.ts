@@ -1,0 +1,260 @@
+import type { UploadConflict, UploadPolicy } from "@/types/api";
+
+/**
+ * Estados de una subida en el panel:
+ * - queued: esperando turno (máximo de subidas simultáneas).
+ * - uploading: transfiriendo con tus.
+ * - paused: detenida por el usuario; se reanuda desde el offset confirmado.
+ * - verifying: transferida; se consulta el estado de la publicación.
+ * - conflict: el destino apareció al publicar; espera decisión.
+ * - resolving: decisión de conflicto enviada (`finish`).
+ * - error: fallo con motivo; se puede reintentar.
+ * - completed: publicada.
+ */
+export type ItemStatus =
+  | "queued"
+  | "uploading"
+  | "paused"
+  | "verifying"
+  | "conflict"
+  | "resolving"
+  | "error"
+  | "completed";
+
+export interface UploadItem {
+  /** Identificador local (no el de la subida en el servidor). */
+  id: string;
+  shareId: string;
+  /** Ruta de destino relativa al share. */
+  path: string;
+  name: string;
+  size: number;
+  policy: UploadPolicy;
+  status: ItemStatus;
+  bytesSent: number;
+  /** Bytes por segundo (media suavizada); null si no se está transfiriendo. */
+  speed: number | null;
+  /** Última muestra para calcular la velocidad. */
+  sample: { bytes: number; at: number } | null;
+  /** Id de la subida en el servidor, cuando ya existe. */
+  uploadId: string | null;
+  /** Todos los bytes están en el servidor: reintentar consulta el estado, no transfiere. */
+  transferred: boolean;
+  error: string | null;
+  conflict: UploadConflict | null;
+  /** Ruta publicada (puede diferir de `path` al renombrar). */
+  finalPath: string | null;
+}
+
+export interface UploadsState {
+  items: UploadItem[];
+  minimized: boolean;
+}
+
+export const initialUploadsState: UploadsState = { items: [], minimized: false };
+
+export interface NewUpload {
+  id: string;
+  shareId: string;
+  path: string;
+  size: number;
+  policy: UploadPolicy;
+}
+
+export type UploadsAction =
+  | { type: "add"; uploads: NewUpload[] }
+  | { type: "start"; id: string }
+  | { type: "progress"; id: string; bytes: number; at: number }
+  | { type: "created"; id: string; uploadId: string }
+  | { type: "pause"; id: string }
+  | { type: "resume"; id: string }
+  | { type: "verify"; id: string }
+  | { type: "conflict"; id: string; conflict: UploadConflict; error?: string | null }
+  | { type: "resolve"; id: string; policy: UploadPolicy }
+  | { type: "complete"; id: string; finalPath: string | null }
+  | { type: "fail"; id: string; error: string; transferred?: boolean }
+  | { type: "retry"; id: string }
+  | { type: "remove"; id: string }
+  | { type: "clear-completed" }
+  | { type: "minimize"; minimized: boolean }
+  | { type: "reset" };
+
+/** Ventana mínima entre muestras de velocidad y peso de la nueva muestra. */
+const SPEED_WINDOW_MS = 1000;
+const SPEED_WEIGHT = 0.3;
+
+function nameOf(path: string): string {
+  return path.split("/").filter(Boolean).at(-1) ?? path;
+}
+
+function update(
+  state: UploadsState,
+  id: string,
+  change: (item: UploadItem) => UploadItem,
+): UploadsState {
+  let changed = false;
+  const items = state.items.map((item) => {
+    if (item.id !== id) return item;
+    const next = change(item);
+    if (next !== item) changed = true;
+    return next;
+  });
+  return changed ? { ...state, items } : state;
+}
+
+export function uploadsReducer(state: UploadsState, action: UploadsAction): UploadsState {
+  switch (action.type) {
+    case "add":
+      return {
+        minimized: false,
+        items: [
+          ...state.items,
+          ...action.uploads.map(
+            (upload): UploadItem => ({
+              ...upload,
+              name: nameOf(upload.path),
+              status: "queued",
+              bytesSent: 0,
+              speed: null,
+              sample: null,
+              uploadId: null,
+              transferred: false,
+              error: null,
+              conflict: null,
+              finalPath: null,
+            }),
+          ),
+        ],
+      };
+    case "start":
+      return update(state, action.id, (item) =>
+        item.status === "queued"
+          ? { ...item, status: "uploading", error: null, speed: null, sample: null }
+          : item,
+      );
+    case "progress":
+      return update(state, action.id, (item) => {
+        if (item.status !== "uploading") return item;
+        const { bytes, at } = action;
+        if (!item.sample) return { ...item, bytesSent: bytes, sample: { bytes, at } };
+        const elapsed = at - item.sample.at;
+        if (elapsed < SPEED_WINDOW_MS) return { ...item, bytesSent: bytes };
+        const instant = (Math.max(0, bytes - item.sample.bytes) * 1000) / elapsed;
+        const speed =
+          item.speed === null ? instant : item.speed * (1 - SPEED_WEIGHT) + instant * SPEED_WEIGHT;
+        return { ...item, bytesSent: bytes, speed, sample: { bytes, at } };
+      });
+    case "created":
+      return update(state, action.id, (item) => ({ ...item, uploadId: action.uploadId }));
+    case "pause":
+      return update(state, action.id, (item) =>
+        item.status === "uploading" || item.status === "queued"
+          ? { ...item, status: "paused", speed: null, sample: null }
+          : item,
+      );
+    case "resume":
+      return update(state, action.id, (item) =>
+        item.status === "paused" ? { ...item, status: "queued" } : item,
+      );
+    case "verify":
+      return update(state, action.id, (item) => ({
+        ...item,
+        status: "verifying",
+        transferred: true,
+        bytesSent: item.size,
+        speed: null,
+        sample: null,
+        error: null,
+      }));
+    case "conflict":
+      return update(state, action.id, (item) => ({
+        ...item,
+        status: "conflict",
+        transferred: true,
+        conflict: action.conflict,
+        error: action.error ?? null,
+      }));
+    case "resolve":
+      return update(state, action.id, (item) => ({
+        ...item,
+        status: "resolving",
+        policy: action.policy,
+        error: null,
+      }));
+    case "complete":
+      return update(state, action.id, (item) => ({
+        ...item,
+        status: "completed",
+        transferred: true,
+        bytesSent: item.size,
+        speed: null,
+        sample: null,
+        error: null,
+        conflict: null,
+        finalPath: action.finalPath,
+      }));
+    case "fail":
+      return update(state, action.id, (item) => ({
+        ...item,
+        status: "error",
+        speed: null,
+        sample: null,
+        error: action.error,
+        transferred: action.transferred ?? item.transferred,
+      }));
+    case "retry":
+      return update(state, action.id, (item) =>
+        item.status === "error" ? { ...item, status: "queued", error: null } : item,
+      );
+    case "remove":
+      return { ...state, items: state.items.filter((item) => item.id !== action.id) };
+    case "clear-completed":
+      return { ...state, items: state.items.filter((item) => item.status !== "completed") };
+    case "minimize":
+      return { ...state, minimized: action.minimized };
+    case "reset":
+      return initialUploadsState;
+  }
+}
+
+/** Estados que justifican avisar antes de cerrar la pestaña. */
+export function isActive(item: UploadItem): boolean {
+  return item.status !== "completed" && item.status !== "error";
+}
+
+export interface UploadsSummary {
+  total: number;
+  active: number;
+  completed: number;
+  failed: number;
+  conflicts: number;
+  bytesSent: number;
+  bytesTotal: number;
+}
+
+export function summarize(items: UploadItem[]): UploadsSummary {
+  const summary: UploadsSummary = {
+    total: items.length,
+    active: 0,
+    completed: 0,
+    failed: 0,
+    conflicts: 0,
+    bytesSent: 0,
+    bytesTotal: 0,
+  };
+  for (const item of items) {
+    if (item.status === "completed") summary.completed += 1;
+    else if (item.status === "error") summary.failed += 1;
+    else if (item.status === "conflict") summary.conflicts += 1;
+    if (isActive(item)) summary.active += 1;
+    summary.bytesSent += item.bytesSent;
+    summary.bytesTotal += item.size;
+  }
+  return summary;
+}
+
+/** Segundos restantes estimados, o null si aún no hay velocidad. */
+export function remainingSeconds(item: UploadItem): number | null {
+  if (item.status !== "uploading" || !item.speed || item.speed <= 0) return null;
+  return Math.max(0, (item.size - item.bytesSent) / item.speed);
+}

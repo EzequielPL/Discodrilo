@@ -8,8 +8,9 @@ mod identity;
 mod manage;
 mod me;
 mod shares;
+mod uploads;
 
-use axum::extract::{Request, State};
+use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::header::{CACHE_CONTROL, RETRY_AFTER, SET_COOKIE};
 use axum::http::HeaderValue;
 use axum::middleware::{self, Next};
@@ -84,6 +85,29 @@ pub fn router(state: AppState) -> Router<AppState> {
             "/shares/{share_id}/trash/{entry_id}",
             delete(manage::purge_entry),
         )
+        // Subida reanudable (fase 4, ADR 0026). Las rutas tus exigen y devuelven
+        // `Tus-Resumable`; el cuerpo de `PATCH` se lee en streaming, sin límite de
+        // axum (nunca más allá de `Upload-Length`).
+        .route(
+            "/shares/{share_id}/upload-plan",
+            post(uploads::plan).layer(DefaultBodyLimit::max(uploads::PLAN_BODY_LIMIT)),
+        )
+        .route(
+            "/uploads",
+            post(uploads::create)
+                .options(uploads::options)
+                .layer(middleware::from_fn(uploads::tus_layer)),
+        )
+        .route(
+            "/uploads/{upload_id}",
+            get(uploads::get_status)
+                .head(uploads::head)
+                .patch(uploads::patch)
+                .delete(uploads::terminate)
+                .layer(DefaultBodyLimit::disable())
+                .layer(middleware::from_fn(uploads::tus_layer)),
+        )
+        .route("/uploads/{upload_id}/finish", post(uploads::finish))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             require_setup_done,

@@ -3,11 +3,13 @@
 //! Ver skill `discodrilo-rutas-seguras` y ADR 0020.
 //!
 //! `path` valida las rutas de los clientes y `root` las resuelve dentro del share
-//! con `cap-std`.
+//! con `cap-std`; `mutate` modifica el share y `staging` guarda y publica las
+//! subidas.
 
 pub mod mutate;
 pub mod path;
 pub mod root;
+pub mod staging;
 
 pub use path::{validate_new_name, PathError, SharePath};
 pub use root::{Entry, EntryKind, FsError, FsResult, ShareRoot};

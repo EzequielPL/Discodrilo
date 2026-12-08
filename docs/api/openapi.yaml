@@ -7,11 +7,11 @@ info:
     identifier: MIT
   description: |
     API REST de Discodrilo. Los endpoints de las fases 1 (setup, auth, me, admin y
-    GET /shares), 2 (listado, info, búsqueda, descarga y ZIP) y 3 (crear
-    carpeta, renombrar, mover, papelera y borrado definitivo) están completos.
-    Los demás (previsualización y subidas) conservan solo la ruta y el resumen;
-    sus esquemas se completan en la fase que los implementa (skill
-    discodrilo-backend-dominio).
+    GET /shares), 2 (listado, info, búsqueda, descarga y ZIP), 3 (crear
+    carpeta, renombrar, mover, papelera y borrado definitivo) y 4 (subida
+    reanudable tus y plan de subida) están completos. La previsualización
+    conserva solo la ruta y el resumen; sus esquemas se completan en la fase que
+    la implementa (skill discodrilo-backend-dominio).
 
     Convenciones (ADR 0011): JSON salvo transferencias; rutas relativas al share
     separadas por "/", raíz ""; tamaños en bytes; fechas RFC 3339 UTC con
@@ -59,7 +59,23 @@ tags:
       requieren `edit`; vaciar, purgar una entrada y el borrado definitivo
       directo (`/purge`), solo admin. Todo exige un montaje escribible.
   - name: uploads
-    description: Subida reanudable tus 1.0 (RF-5).
+    description: |
+      Subida reanudable tus 1.0, núcleo + `creation` + `termination` (RF-5,
+      ADR 0005, ADR 0026). Flujo: `POST /shares/{id}/upload-plan` para detectar
+      conflictos; `POST /uploads` por archivo (con la política elegida);
+      `PATCH` en trozos de 8 MiB (`HEAD` para reanudar); tras el último trozo,
+      `GET /uploads/{id}` para ver si quedó `completed` o `conflict`, y
+      `/finish` para decidir sin retransmitir. El staging vive en
+      `<share>/.discodrilo/uploads` y se publica con un `rename` atómico: el
+      nombre final nunca aparece con contenido parcial. Las peticiones tus
+      (`POST /uploads`, `HEAD`, `PATCH`, `DELETE`) exigen `Tus-Resumable: 1.0.0`
+      (si no, 412 con `Tus-Version`) y todas sus respuestas lo llevan. Las
+      subidas sin actividad válida en 24 h se borran; los restos sin registro en
+      la carpeta de staging, también tras 24 h. Al arrancar se concilian las
+      subidas interrumpidas (ADR 0026 §9). Cada usuario puede tener como mucho
+      1000 subidas sin completar (ADR 0026 §11). `423 UPLOAD_LOCKED` y
+      `408 TRANSFER_INTERRUPTED` son transitorios: el cliente reintenta (tras
+      consultar el offset con `HEAD`).
 
 paths:
   /setup/status:
@@ -1261,13 +1277,71 @@ paths:
     post:
       tags: [uploads]
       operationId: planUpload
-      summary: Detecta conflictos de nombre antes de transferir (RF-5).
+      summary: "Clasifica los archivos antes de transferir: libres, existentes, bloqueados, excluidos… (RF-5)."
+      description: |
+        Requiere `edit` en el share (el admin siempre) y un montaje escribible
+        (`403 SHARE_READ_ONLY` en uno de solo lectura, también para el admin). No
+        crea ni modifica nada y no sigue symlinks. Devuelve un estado por archivo,
+        en el orden de la petición (las rutas repetidas reciben el mismo estado):
+        - `ok`: el destino no existe. Las carpetas que falten se crearán al
+          publicar; las existentes se fusionan.
+        - `exists`: existe un archivo regular con ese nombre; se puede subir con
+          la política `replace` o `rename`.
+        - `blocked`: el destino es una carpeta, un symlink u otra cosa que no es
+          un archivo regular (solo cabe `rename`), o algún componente de la
+          carpeta destino existe y no es una carpeta real (un archivo o un
+          symlink, que nunca se sigue): no se puede publicar ahí.
+        - `excluded`: algún componente es `.DS_Store`, `Thumbs.db`, `desktop.ini`
+          o empieza por `._`, sin distinguir mayúsculas. No se sube.
+        - `invalid`: ruta no válida: vacía, absoluta, con `..`, `.`, componentes
+          vacíos, `\`, NUL, algún componente oculto (empieza por `.`), solo
+          espacios o de más de 255 bytes.
+        - `in_progress`: hay otra subida activa (de cualquier usuario) hacia ese
+          destino; crearla respondería 409.
+
+        El plan es orientativo: la publicación vuelve a comprobar permisos,
+        montaje y conflictos (ADR 0026 §3). `total_size` suma los tamaños de las
+        entradas `ok` y `exists`; `free_space` es el espacio libre del share si el
+        sistema lo informa.
       parameters:
         - $ref: "#/components/parameters/ShareId"
         - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadPlanRequest"
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Estado de cada archivo, en el orden de la petición.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadPlan"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido (campos desconocidos, `size` negativo…) o más de 10000 archivos. El cuerpo admite como mucho 8 MiB."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014) o solo `view`. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        default:
+          $ref: "#/components/responses/Error"
 
   /shares/{share_id}/trash:
     parameters:
@@ -1525,51 +1599,398 @@ paths:
     options:
       tags: [uploads]
       operationId: tusOptions
-      summary: "tus 1.0: anuncia las extensiones creation y termination."
+      summary: "tus 1.0: versión y extensiones admitidas (creation, termination)."
+      description: |
+        No requiere sesión ni `Tus-Resumable`. Antes de crear el primer admin
+        responde `409 SETUP_REQUIRED`, como el resto de la API.
       security: []
       responses:
-        "204": { description: Sin contenido }
+        "204":
+          description: Capacidades tus del servidor.
+          headers:
+            Tus-Resumable:
+              $ref: "#/components/headers/TusResumable"
+            Tus-Version:
+              $ref: "#/components/headers/TusVersion"
+            Tus-Extension:
+              $ref: "#/components/headers/TusExtension"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
     post:
       tags: [uploads]
       operationId: tusCreate
-      summary: "tus: crea la subida con Upload-Length y Upload-Metadata."
+      summary: "tus creation: crea una subida hacia una ruta del share (RF-5, ADR 0026)."
+      description: |
+        Requiere `edit` en el share (el admin siempre) y un montaje escribible.
+        Anota la subida y crea su staging vacío en `<share>/.discodrilo/uploads`
+        (nombre generado por el servidor, nunca visible). El archivo no aparece
+        con su nombre final hasta que llega el último byte.
+
+        `Upload-Metadata` (tus 1.0: pares `clave valor-base64` separados por
+        comas) debe llevar:
+        - `share_id`: id del share.
+        - `path`: ruta relativa completa del archivo, con las subcarpetas de una
+          subida de carpeta (`Fotos/2024/a.jpg`). Cada componente debe ser un
+          nombre válido (ADR 0025 §1): sin `/`, `\` ni NUL, sin `.` inicial, no
+          vacío ni solo espacios y como mucho 255 bytes. Se rechazan (400) los
+          nombres de sistema `.DS_Store`, `Thumbs.db`, `desktop.ini` y `._*` en
+          cualquier componente, sin distinguir mayúsculas.
+        - `policy`: `fail`, `replace` o `rename`; qué hacer si el nombre final
+          existe al publicar. «Omitir» no crea subida.
+        `filename` y cualquier otra clave se admiten y se ignoran.
+
+        No se comprueba el destino al crear: si ya existe y la política es
+        `fail`, se crea igual y el conflicto se resuelve al publicar (ver
+        `GET /uploads/{upload_id}` y `/finish`). Con `Upload-Length: 0` se publica
+        en la misma petición (el conflicto, si lo hay, deja la subida en
+        `conflict`; un error de disco la descarta y se devuelve el error).
+
+        No se admiten `Upload-Defer-Length` ni las extensiones
+        `creation-with-upload`, `checksum`, `expiration` ni `concatenation`.
+        Una subida sin actividad válida durante 24 h se borra (staging y
+        registro). Cada usuario puede tener como mucho 1000 subidas sin
+        completar (`receiving`, `committing`, `conflict` o `terminating`); las
+        completadas no cuentan.
       parameters:
+        - $ref: "#/components/parameters/TusResumable"
         - $ref: "#/components/parameters/CsrfHeader"
+        - name: Upload-Length
+          in: header
+          required: true
+          description: Tamaño total en bytes (entero decimal, como mucho 2^63-1).
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: Upload-Metadata
+          in: header
+          required: true
+          description: "`share_id <b64>,path <b64>,policy <b64>[,filename <b64>]` en base64 estándar."
+          schema:
+            type: string
+          example: share_id czE=,path Rm90b3MvYS5qcGc=,policy ZmFpbA==
       responses:
-        "201": { description: Creado }
-        "412": { description: Versión de Tus-Resumable no soportada }
-        default: { $ref: "#/components/responses/Error" }
+        "201":
+          description: Subida creada.
+          headers:
+            Location:
+              description: "Ruta absoluta del servidor, sin host: `/api/v1/uploads/{upload_id}`."
+              schema:
+                type: string
+            Tus-Resumable:
+              $ref: "#/components/headers/TusResumable"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+        "400":
+          $ref: "#/components/responses/TusError"
+          description: "INVALID_INPUT: falta o no es válido `Upload-Length`, se envía `Upload-Defer-Length`, `Upload-Metadata` no es válido o le falta `share_id`, `path` o `policy`, política desconocida, ruta no válida, oculta o excluida."
+        "401":
+          $ref: "#/components/responses/TusError"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/TusError"
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014) o solo `view`. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
+        "404":
+          $ref: "#/components/responses/TusError"
+          description: "NOT_FOUND: el share no existe."
+        "409":
+          $ref: "#/components/responses/TusError"
+          description: "CONFLICT: ya hay otra subida activa (de cualquier usuario) hacia ese destino. TOO_MANY_UPLOADS: el usuario ya tiene 1000 subidas sin completar; debe terminar o cancelar alguna. SETUP_REQUIRED: falta crear el primer admin. Con `Upload-Length: 0`, también CROSS_DEVICE_OPERATION."
+        "412":
+          $ref: "#/components/responses/TusVersionMismatch"
+        "503":
+          $ref: "#/components/responses/TusError"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        "507":
+          $ref: "#/components/responses/TusError"
+          description: "INSUFFICIENT_STORAGE: `Upload-Length` supera el espacio libre conocido del share (si el sistema no lo informa, no se comprueba)."
+        default:
+          $ref: "#/components/responses/TusError"
   /uploads/{upload_id}:
     parameters:
-      - name: upload_id
-        in: path
-        required: true
-        schema: { type: string }
+      - $ref: "#/components/parameters/UploadId"
+    get:
+      tags: [uploads]
+      operationId: getUpload
+      summary: Estado de una subida en JSON (solo su creador).
+      description: |
+        Solo quien creó la subida la ve: para cualquier otro usuario (también el
+        admin) responde 404. No exige permisos sobre el share, para poder
+        consultar (y cancelar) una subida aunque se los hayan retirado. No es una
+        petición tus: no exige `Tus-Resumable`.
+
+        Tras el último `PATCH` (que responde 204 aunque haya conflicto), el
+        cliente consulta aquí si quedó `completed` o `conflict`. Una subida en
+        `receiving` con `offset == length` tiene todos los bytes pero no se pudo
+        publicar (error de disco o permisos, o la petición se cortó al publicar);
+        se reintenta con `/finish`, igual que una en `committing`. Las
+        completadas se conservan 24 h.
+      responses:
+        "200":
+          description: Estado de la subida.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+            Tus-Resumable:
+              $ref: "#/components/headers/TusResumable"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: no existe, es de otro usuario, se está cancelando o caducó."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
     head:
       tags: [uploads]
       operationId: tusHead
-      summary: "tus: longitud y offset confirmado."
+      summary: "tus: offset confirmado y longitud (solo su creador)."
+      description: |
+        `Upload-Offset` son los bytes confirmados (persistidos con `fsync`); el
+        cliente reanuda desde ahí. Otro usuario (también el admin) recibe 404.
+        Como `GET`, no exige permisos sobre el share.
+      parameters:
+        - $ref: "#/components/parameters/TusResumable"
       responses:
-        "200": { description: OK }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          description: Offset y longitud, sin cuerpo.
+          headers:
+            Upload-Offset:
+              $ref: "#/components/headers/UploadOffset"
+            Upload-Length:
+              $ref: "#/components/headers/UploadLength"
+            Tus-Resumable:
+              $ref: "#/components/headers/TusResumable"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+        "401":
+          $ref: "#/components/responses/ErrorHead"
+          description: "UNAUTHENTICATED: sin sesión válida (sin cuerpo)."
+        "404":
+          $ref: "#/components/responses/ErrorHead"
+          description: "NOT_FOUND: no existe, es de otro usuario, se está cancelando o caducó (sin cuerpo)."
+        "412":
+          $ref: "#/components/responses/ErrorHead"
+          description: "Falta `Tus-Resumable: 1.0.0` (sin cuerpo; lleva `Tus-Version`)."
+        default:
+          $ref: "#/components/responses/ErrorHead"
     patch:
       tags: [uploads]
       operationId: tusPatch
-      summary: "tus: añade bytes en el offset exacto (application/offset+octet-stream)."
+      summary: "tus: añade bytes en el offset confirmado; publica al llegar al final."
+      description: |
+        El cuerpo se recibe en streaming, sin límite de tamaño propio, pero nunca
+        más allá de `Upload-Length` (trozos de 8 MiB recomendados, ADR 0005).
+        Cada petición revalida `edit` y el montaje escribible (ADR 0026 §7): si se
+        retiró el permiso → 403 y el staging se conserva (el creador aún puede
+        cancelar con `DELETE`).
+
+        El offset solo avanza cuando el cuerpo llega completo y tras `fsync`
+        (ADR 0026 §2). Si el cuerpo se corta (error de lectura, desconexión o 20 s
+        sin datos → `408 TRANSFER_INTERRUPTED`), excede la longitud o el disco se
+        llena, lo recibido en esta petición se descarta y el staging vuelve al
+        offset confirmado; se repite el trozo. Mientras un `PATCH` (o `/finish`)
+        de la subida está en curso, otro responde `423 UPLOAD_LOCKED`; tras un
+        corte de red el `PATCH` viejo puede retener la subida hasta esos 20 s.
+
+        Al confirmar el último byte se publica en la misma petición: se revalidan
+        conflictos, se crean los padres que falten (las carpetas existentes se
+        fusionan; un padre que es un archivo o un symlink es un conflicto) y se
+        hace un `rename` atómico. Responde 204 aunque la subida quede en
+        `conflict`: el cliente consulta `GET /uploads/{upload_id}` y decide con
+        `/finish` sin retransmitir. Si la publicación falla por un error (no un
+        conflicto) se devuelve ese error; los bytes quedan confirmados
+        (`offset == length`) y se reintenta con `/finish`. La recepción y la
+        publicación no se interrumpen si el cliente cierra la conexión tras
+        enviar el último byte.
+
+        Cada `PATCH` válido renueva la caducidad (24 h desde la última actividad).
       parameters:
+        - $ref: "#/components/parameters/TusResumable"
         - $ref: "#/components/parameters/CsrfHeader"
+        - name: Upload-Offset
+          in: header
+          required: true
+          description: Debe ser igual al offset confirmado (`HEAD`).
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+      requestBody:
+        required: true
+        description: "Bytes desde `Upload-Offset`. `Content-Type` debe ser `application/offset+octet-stream` (si no, 415)."
+        content:
+          application/offset+octet-stream:
+            schema:
+              type: string
+              contentMediaType: application/octet-stream
       responses:
-        "204": { description: Sin contenido }
-        default: { $ref: "#/components/responses/Error" }
+        "204":
+          description: Bytes confirmados; si era el último trozo, la subida se publicó o quedó en `conflict`.
+          headers:
+            Upload-Offset:
+              $ref: "#/components/headers/UploadOffset"
+            Tus-Resumable:
+              $ref: "#/components/headers/TusResumable"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+        "400":
+          $ref: "#/components/responses/TusError"
+          description: "INVALID_INPUT: falta o no es válido `Upload-Offset`, o el cuerpo supera `Upload-Length` (por `Content-Length` o al leerlo); lo recibido se descarta."
+        "408":
+          $ref: "#/components/responses/TusError"
+          description: "TRANSFER_INTERRUPTED: el cuerpo se cortó o pasó 20 s sin datos; lo recibido se descarta y se reintenta desde el offset confirmado."
+        "401":
+          $ref: "#/components/responses/TusError"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/TusError"
+          description: "FORBIDDEN: X-CSRF-Token no válido, o ya no tiene `edit` en el share. SHARE_READ_ONLY: montaje de solo lectura. El staging se conserva."
+        "404":
+          $ref: "#/components/responses/TusError"
+          description: "NOT_FOUND: la subida no existe, es de otro usuario, se está cancelando o caducó; o el share ya no existe."
+        "409":
+          $ref: "#/components/responses/TusError"
+          description: "CONFLICT: `Upload-Offset` distinto del confirmado o la subida está en `conflict` o `completed`. CROSS_DEVICE_OPERATION: el destino está en otro montaje dentro del share (al publicar). SETUP_REQUIRED: falta crear el primer admin."
+        "412":
+          $ref: "#/components/responses/TusVersionMismatch"
+        "415":
+          $ref: "#/components/responses/TusError"
+          description: "INVALID_INPUT: `Content-Type` no es `application/offset+octet-stream`."
+        "423":
+          $ref: "#/components/responses/TusError"
+          description: "UPLOAD_LOCKED: otro `PATCH` (o `/finish`) de la misma subida está en curso; reintentable."
+        "503":
+          $ref: "#/components/responses/TusError"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        "507":
+          $ref: "#/components/responses/TusError"
+          description: "INSUFFICIENT_STORAGE: disco lleno; el staging vuelve al offset confirmado y se puede reintentar."
+        default:
+          $ref: "#/components/responses/TusError"
     delete:
       tags: [uploads]
       operationId: tusTerminate
-      summary: "tus: termina la subida y limpia el staging."
+      summary: "tus termination: cancela la subida y borra su staging."
+      description: |
+        Solo su creador, aunque ya no tenga permiso sobre el share. Anota
+        `terminating` antes de tocar el disco; si el servidor se corta, la
+        conciliación al arrancar termina el borrado. Si hay un `PATCH` en curso,
+        espera hasta 10 s a que termine. En un montaje de solo lectura no se puede
+        borrar el staging: responde `403 SHARE_READ_ONLY` y la subida sigue (la
+        limpieza de 24 h tampoco la toca mientras siga en solo lectura). Sobre una
+        subida `completed` solo olvida su registro: el archivo publicado no se
+        toca.
       parameters:
+        - $ref: "#/components/parameters/TusResumable"
         - $ref: "#/components/parameters/CsrfHeader"
       responses:
-        "204": { description: Sin contenido }
-        default: { $ref: "#/components/responses/Error" }
+        "204":
+          description: Subida cancelada.
+          headers:
+            Tus-Resumable:
+              $ref: "#/components/headers/TusResumable"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+        "401":
+          $ref: "#/components/responses/TusError"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/TusError"
+          description: "FORBIDDEN: X-CSRF-Token no válido. SHARE_READ_ONLY: montaje de solo lectura."
+        "404":
+          $ref: "#/components/responses/TusError"
+          description: "NOT_FOUND: la subida no existe o es de otro usuario."
+        "409":
+          $ref: "#/components/responses/TusError"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "412":
+          $ref: "#/components/responses/TusVersionMismatch"
+        "423":
+          $ref: "#/components/responses/TusError"
+          description: "UPLOAD_LOCKED: un `PATCH` (o `/finish`) de la subida sigue en curso tras 10 s; reintentable."
+        "503":
+          $ref: "#/components/responses/TusError"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        default:
+          $ref: "#/components/responses/TusError"
+  /uploads/{upload_id}/finish:
+    post:
+      tags: [uploads]
+      operationId: finishUpload
+      summary: Publica una subida completa con otra política, sin retransmitir (ADR 0026 §3).
+      description: |
+        Solo su creador, con `edit` en el share y montaje escribible. Requiere
+        `offset == length`. Sirve para decidir un conflicto (`conflict`) o para
+        reintentar una publicación que falló o se cortó (`receiving` o
+        `committing` completas; una en `committing` cuyo staging ya no existe se
+        da por publicada, como en la conciliación al arrancar). Intenta publicar
+        con la política indicada:
+        - `fail`: falla si el nombre existe.
+        - `replace`: `rename` atómico sobre el archivo existente, sin papelera
+          (ADR 0008). Nunca reemplaza una carpeta ni un symlink.
+        - `rename`: usa el primer nombre libre `archivo (1).ext`, `(2)`… (el
+          número va antes de la última extensión; sin extensión, al final). Si no
+          cabe en 255 bytes, conflicto `name_too_long`.
+        Si se publica responde 200 con el estado (`final_path` puede diferir de
+        `path`). Si sigue en conflicto responde `409 CONFLICT` y la subida queda en
+        `conflict` con el motivo (`GET` lo muestra). Si ya estaba `completed`,
+        responde 200 con el mismo estado (idempotente, sin volver a publicar).
+      parameters:
+        - $ref: "#/components/parameters/UploadId"
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinishUpload"
+      responses:
+        "200":
+          description: Publicada (o ya lo estaba).
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido o política distinta de `fail`, `replace` o `rename`."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido o ya no tiene `edit` en el share. SHARE_READ_ONLY: montaje de solo lectura."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: la subida no existe, es de otro usuario, se está cancelando o caducó."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "CONFLICT: sigue en conflicto con esa política (el motivo queda en el estado) o faltan bytes (`offset < length`). CROSS_DEVICE_OPERATION: el destino está en otro montaje dentro del share. SETUP_REQUIRED: falta crear el primer admin."
+        "423":
+          $ref: "#/components/responses/Error"
+          description: "UPLOAD_LOCKED: otra petición de la misma subida está en curso; reintentable."
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        "507":
+          $ref: "#/components/responses/Error"
+          description: "INSUFFICIENT_STORAGE: no queda espacio para crear las carpetas padre."
+        default:
+          $ref: "#/components/responses/Error"
 
 components:
   securitySchemes:
@@ -1653,6 +2074,21 @@ components:
       schema:
         type: string
 
+    UploadId:
+      name: upload_id
+      in: path
+      required: true
+      description: Id de la subida (el final de `Location`).
+      schema:
+        type: string
+    TusResumable:
+      name: Tus-Resumable
+      in: header
+      required: true
+      description: Versión de tus del cliente; solo se admite `1.0.0` (si no, 412).
+      schema:
+        type: string
+        const: 1.0.0
   headers:
     CacheControl:
       description: Las respuestas de la API nunca se cachean.
@@ -1722,6 +2158,33 @@ components:
         type: string
         const: nosniff
 
+    TusResumable:
+      description: Versión de tus del servidor (en todas las respuestas tus).
+      schema:
+        type: string
+        const: 1.0.0
+    TusVersion:
+      description: Versiones de tus admitidas.
+      schema:
+        type: string
+        const: 1.0.0
+    TusExtension:
+      description: Extensiones de tus admitidas.
+      schema:
+        type: string
+        const: creation,termination
+    UploadOffset:
+      description: Bytes confirmados (persistidos con `fsync`).
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+    UploadLength:
+      description: Tamaño total declarado al crear la subida.
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
   responses:
     Error:
       description: Error de dominio
@@ -1864,6 +2327,30 @@ components:
         Content-Range:
           $ref: "#/components/headers/ContentRangeUnsatisfied"
 
+    TusError:
+      description: Error de dominio de una petición tus (lleva `Tus-Resumable`).
+      headers:
+        Tus-Resumable:
+          $ref: "#/components/headers/TusResumable"
+        Cache-Control:
+          $ref: "#/components/headers/CacheControl"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TusVersionMismatch:
+      description: "Falta `Tus-Resumable: 1.0.0` o es otra versión. Error común con código INVALID_INPUT."
+      headers:
+        Tus-Version:
+          $ref: "#/components/headers/TusVersion"
+        Tus-Resumable:
+          $ref: "#/components/headers/TusResumable"
+        Cache-Control:
+          $ref: "#/components/headers/CacheControl"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
   schemas:
     ErrorCode:
       type: string
@@ -1878,8 +2365,11 @@ components:
         - SETUP_REQUIRED             # 409
         - CONFLICT                   # 409
         - CROSS_DEVICE_OPERATION     # 409
+        - TOO_MANY_UPLOADS           # 409
+        - TRANSFER_INTERRUPTED       # 408
         - PAYLOAD_TOO_LARGE          # 413
         - RANGE_NOT_SATISFIABLE      # 416
+        - UPLOAD_LOCKED              # 423
         - LOGIN_LOCKED               # 429
         - INTERNAL                   # 500
         - SHARE_UNAVAILABLE          # 503
@@ -2507,3 +2997,119 @@ components:
           type: integer
           minimum: 0
           description: Entradas que no se pudieron eliminar y siguen en la papelera.
+    UploadPolicy:
+      type: string
+      description: |
+        Qué hacer si el nombre final existe al publicar: `fail` (conflicto),
+        `replace` (solo sobre un archivo regular, ADR 0008) o `rename`
+        (`archivo (1).ext`, `(2)`…).
+      enum: [fail, replace, rename]
+    Upload:
+      type: object
+      required: [id, share_id, path, length, offset, state, policy, final_path, conflict]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        share_id:
+          $ref: "#/components/schemas/Id"
+        path:
+          type: string
+          description: Ruta relativa pedida al crear la subida.
+        length:
+          type: integer
+          format: int64
+          minimum: 0
+        offset:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Bytes confirmados.
+        state:
+          type: string
+          description: |
+            `receiving`: admite `PATCH` (si `offset == length`, espera `/finish`).
+            `committing`: publicándose. `conflict`: el destino estaba ocupado; el
+            staging se conserva hasta decidir con `/finish`, cancelar o caducar.
+            `completed`: publicada (el registro se conserva 24 h).
+          enum: [receiving, committing, conflict, completed]
+        policy:
+          $ref: "#/components/schemas/UploadPolicy"
+          description: Política actual (la última de `/finish`, si se usó).
+        final_path:
+          description: |
+            Ruta relativa con la que quedó publicada (difiere de `path` si se
+            renombró); null si no está `completed`. Excepcionalmente null en una
+            completada con `rename` cuya publicación interrumpió un corte del
+            servidor (no se sabe qué nombre se eligió).
+          oneOf:
+            - type: string
+            - type: "null"
+        conflict:
+          description: |
+            Motivo del conflicto; null salvo en `conflict`.
+            `exists`: hay un archivo con ese nombre (`replace` o `rename`).
+            `is_directory`: hay una carpeta o un symlink con ese nombre (solo
+            `rename`). `parent_occupied`: un componente de la carpeta destino es un
+            archivo o un symlink. `name_too_long`: ningún nombre libre cabe en 255
+            bytes.
+          oneOf:
+            - type: string
+              enum: [exists, is_directory, parent_occupied, name_too_long]
+            - type: "null"
+    FinishUpload:
+      type: object
+      additionalProperties: false
+      required: [policy]
+      properties:
+        policy:
+          $ref: "#/components/schemas/UploadPolicy"
+    UploadPlanRequest:
+      type: object
+      additionalProperties: false
+      required: [files]
+      properties:
+        files:
+          type: array
+          maxItems: 10000
+          items:
+            type: object
+            additionalProperties: false
+            required: [path, size]
+            properties:
+              path:
+                type: string
+                description: Ruta relativa completa del archivo (igual que `path` en `Upload-Metadata`).
+              size:
+                type: integer
+                format: int64
+                minimum: 0
+    UploadPlan:
+      type: object
+      required: [files, total_size, free_space]
+      properties:
+        files:
+          type: array
+          description: Un resultado por archivo, en el orden de la petición.
+          maxItems: 10000
+          items:
+            type: object
+            required: [path, status]
+            properties:
+              path:
+                type: string
+                description: Ruta tal como llegó en la petición.
+              status:
+                type: string
+                enum: [ok, exists, blocked, excluded, invalid, in_progress]
+        total_size:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Suma de `size` de las entradas `ok` y `exists`.
+        free_space:
+          description: Bytes libres del share; null si el sistema no lo informa.
+          oneOf:
+            - type: integer
+              format: int64
+              minimum: 0
+            - type: "null"

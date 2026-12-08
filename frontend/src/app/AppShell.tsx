@@ -4,6 +4,8 @@ import { Brand } from "@/components/ui/Brand";
 import { Button } from "@/components/ui/Button";
 import { ToastProvider } from "@/components/ui/Toast";
 import { useCurrentUser } from "@/features/auth/session";
+import { UploadsPanel } from "@/features/transfers/UploadsPanel";
+import { useUploads } from "@/features/transfers/UploadsProvider";
 import { api } from "@/lib/api";
 
 const LINK =
@@ -12,11 +14,16 @@ const LINK =
 export function AppShell() {
   const me = useCurrentUser();
   const navigate = useNavigate();
+  const uploads = useUploads();
 
   const logout = useMutation({
     mutationFn: api.logout,
     // Aunque falle (sesión ya caducada…), se va al login, que descarta el estado local.
-    onSettled: () => navigate("/login", { replace: true }),
+    // Las subidas en curso se detienen: sin sesión no pueden continuar.
+    onSettled: () => {
+      uploads.reset();
+      navigate("/login", { replace: true });
+    },
   });
 
   return (
@@ -81,6 +88,7 @@ export function AppShell() {
             </div>
           </main>
         </div>
+        <UploadsPanel />
       </div>
     </ToastProvider>
   );

@@ -58,11 +58,13 @@ pub struct AppState {
     pub archive_slots: Arc<tokio::sync::Semaphore>,
     /// Descargas ZIP pendientes del segundo paso (ADR 0019).
     pub archives: Arc<downloads::ArchiveStore>,
+    /// Subidas con una petición que escribe o publica en curso (ADR 0026 §7).
+    pub upload_locks: Arc<uploads::Locks>,
 }
 
 impl AppState {
     /// Abre la base de datos, aplica migraciones, detecta los shares y concilia la
-    /// papelera.
+    /// papelera y las subidas.
     pub async fn initialize(config: Config, clock: Clock) -> Result<Self, sqlx::Error> {
         let db = db::Db::open(&config.data_dir).await?;
         let now = db::timestamp(clock.now());
@@ -81,9 +83,12 @@ impl AppState {
                 downloads::archive::MAX_CONCURRENT_ARCHIVES,
             )),
             archives: Arc::default(),
+            upload_locks: Arc::default(),
         };
         // Completa o deshace las operaciones de papelera interrumpidas (ADR 0025).
         trash::reconcile(&state).await;
+        // Ajusta las subidas interrumpidas al estado real del disco (ADR 0026 §9).
+        uploads::reconcile(&state).await;
         Ok(state)
     }
 }

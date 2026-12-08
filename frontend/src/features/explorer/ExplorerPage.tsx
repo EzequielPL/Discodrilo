@@ -12,6 +12,10 @@ import { Badge } from "@/components/ui/Badge";
 import { errorMessage } from "@/components/ui/QueryState";
 import { useToast } from "@/components/ui/Toast";
 import { useCurrentUser } from "@/features/auth/session";
+import { DropOverlay } from "@/features/transfers/DropOverlay";
+import { UploadMenu } from "@/features/transfers/UploadMenu";
+import { useUploads } from "@/features/transfers/UploadsProvider";
+import { useUploadFlow } from "@/features/transfers/useUploadFlow";
 import { api } from "@/lib/api";
 import { BATCH_LIMIT_MESSAGE, MAX_BATCH_PATHS } from "@/lib/validation";
 import type { Entry, Share, SortKey, SortOrder } from "@/types/api";
@@ -280,6 +284,10 @@ function FolderView({
   const toast = useToast();
   const queryClient = useQueryClient();
 
+  const uploadFlow = useUploadFlow({ shareId, shareName, folder: path });
+  // En móvil, el panel de subidas ocupa la franja inferior: lo flotante se eleva.
+  const panelShown = useUploads().state.items.length > 0;
+
   const { fetchNextPage } = listing;
   const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage]);
 
@@ -393,6 +401,12 @@ function FolderView({
         onDownload={() => download(selectedEntries)}
         onDownloadFolder={() => downloads.downloadFolder(path)}
         edit={edit}
+        upload={
+          <UploadMenu
+            onPicked={(picked) => void uploadFlow.start(picked)}
+            pending={uploadFlow.pending}
+          />
+        }
       />
       {compact && entries.length > 0 && (
         <CompactSort sort={sort} order={order} onSort={onSort} />
@@ -436,8 +450,21 @@ function FolderView({
           onDownload={() => download(selectedEntries)}
           onClear={() => setSelection(new Set())}
           edit={edit}
+          raised={panelShown}
         />
       )}
+      {compact && canEdit && selectedEntries.length === 0 && (
+        <UploadMenu
+          variant="fab"
+          raised={panelShown}
+          onPicked={(picked) => void uploadFlow.start(picked)}
+          pending={uploadFlow.pending}
+        />
+      )}
+      {canEdit && (
+        <DropOverlay folderName={folderName} onDrop={(picked) => void uploadFlow.start(picked)} />
+      )}
+      {uploadFlow.dialogs}
       {menu && (
         <EntryMenu
           entry={menu.entry}

@@ -1,5 +1,6 @@
 //! Operaciones que modifican un share (RF-7, RF-8, ADR 0025): crear carpetas,
-//! renombrar, mover, enviar a la papelera, restaurar y purgar.
+//! renombrar, mover, enviar a la papelera, restaurar y purgar. La publicación de
+//! subidas (`staging`) reutiliza estos auxiliares.
 //!
 //! Reglas (skill `discodrilo-rutas-seguras`):
 //! - Las carpetas se abren componente a componente sin seguir symlinks.
@@ -238,7 +239,7 @@ impl ShareRoot {
 
     /// Abre la carpeta `path` creando las que falten. Si un componente existe y no
     /// es una carpeta real (archivo o symlink), falla con [`FsError::ParentOccupied`].
-    fn ensure_dirs(&self, path: &SharePath) -> FsResult<Dir> {
+    pub(super) fn ensure_dirs(&self, path: &SharePath) -> FsResult<Dir> {
         let mut dir = self.open_dir_nofollow(Path::new("."))?;
         for component in path.components() {
             dir = match dir.symlink_metadata(component) {
@@ -296,6 +297,21 @@ pub fn restored_name(name: &str, attempt: u32, is_dir: bool) -> String {
     }
 }
 
+/// Nombre del intento `attempt` al publicar una subida con la política «renombrar»
+/// (RF-5, ADR 0026 §4): el original y luego `archivo (1).ext`, `archivo (2).ext`…
+/// El número va antes de la última extensión; sin extensión (o con `.` solo al
+/// principio), al final. Puede superar 255 bytes: quien llama lo comprueba.
+pub fn numbered_name(name: &str, attempt: u32) -> String {
+    if attempt == 0 {
+        return name.to_owned();
+    }
+    let suffix = format!(" ({attempt})");
+    match name.rfind('.') {
+        Some(dot) if dot > 0 => format!("{}{suffix}{}", &name[..dot], &name[dot..]),
+        _ => format!("{name}{suffix}"),
+    }
+}
+
 fn is_same_or_inside(candidate: &Path, ancestor: &Path) -> bool {
     candidate.starts_with(ancestor)
 }
@@ -307,7 +323,7 @@ fn normalized(path: &Path) -> PathBuf {
         .collect()
 }
 
-fn exists_nofollow(dir: &Dir, name: &str) -> FsResult<bool> {
+pub(super) fn exists_nofollow(dir: &Dir, name: &str) -> FsResult<bool> {
     match dir.symlink_metadata(name) {
         Ok(_) => Ok(true),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
@@ -315,7 +331,7 @@ fn exists_nofollow(dir: &Dir, name: &str) -> FsResult<bool> {
     }
 }
 
-fn open_or_create_dir(parent: &Dir, name: &str) -> FsResult<Dir> {
+pub(super) fn open_or_create_dir(parent: &Dir, name: &str) -> FsResult<Dir> {
     match parent.create_dir(name) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
@@ -326,7 +342,7 @@ fn open_or_create_dir(parent: &Dir, name: &str) -> FsResult<Dir> {
 }
 
 /// Borra un archivo, enlace o carpeta (recursivamente) sin seguir el enlace.
-fn remove_nofollow(parent: &Dir, name: &str) -> FsResult<()> {
+pub(super) fn remove_nofollow(parent: &Dir, name: &str) -> FsResult<()> {
     let metadata = parent.symlink_metadata(name)?;
     if metadata.is_dir() {
         parent.remove_dir_all(name)?;
@@ -339,7 +355,7 @@ fn remove_nofollow(parent: &Dir, name: &str) -> FsResult<()> {
 /// `rename` sin sobrescribir. `case_only` permite cambiar solo mayúsculas en
 /// sistemas de archivos que no las distinguen (donde el destino «existe» porque
 /// es el mismo elemento).
-fn rename_noreplace(
+pub(super) fn rename_noreplace(
     from_dir: &Dir,
     from: &OsStr,
     to_dir: &Dir,
@@ -419,6 +435,18 @@ mod tests {
             "Fotos 2024.06 (restaurado)"
         );
         assert_eq!(restored_name("a.tar.gz", 1, false), "a.tar (restaurado).gz");
+    }
+
+    #[test]
+    fn numbered_names_go_before_the_extension() {
+        assert_eq!(numbered_name("archivo.txt", 0), "archivo.txt");
+        assert_eq!(numbered_name("archivo.txt", 1), "archivo (1).txt");
+        assert_eq!(numbered_name("archivo.txt", 12), "archivo (12).txt");
+        assert_eq!(numbered_name("a.tar.gz", 2), "a.tar (2).gz");
+        assert_eq!(numbered_name("LEEME", 1), "LEEME (1)");
+        assert_eq!(numbered_name("año 2024.ñ", 1), "año 2024 (1).ñ");
+        // Un `.` final cuenta como extensión vacía.
+        assert_eq!(numbered_name("raro.", 1), "raro (1).");
     }
 
     #[test]

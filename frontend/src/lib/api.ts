@@ -22,6 +22,10 @@ import type {
   SortOrder,
   TrashItemResult,
   TrashPage,
+  UploadInfo,
+  UploadPlan,
+  UploadPlanFile,
+  UploadPolicy,
   UserDetail,
   UserSummary,
 } from "@/types/api";
@@ -67,6 +71,11 @@ export function setCsrfToken(token: string | null) {
   csrfToken = token;
 }
 
+/** Token CSRF vigente, para peticiones que no pasan por `request` (subidas tus). */
+export function getCsrfToken(): string | null {
+  return csrfToken;
+}
+
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 interface RequestOptions {
@@ -75,14 +84,16 @@ interface RequestOptions {
   bootstrap?: boolean;
   /** Permite cancelar la petición (TanStack Query pasa la suya). */
   signal?: AbortSignal;
+  /** Cabeceras adicionales (p. ej. `Tus-Resumable` al terminar una subida). */
+  headers?: Record<string, string>;
 }
 
 export async function request<T>(
   method: Method,
   path: string,
-  { body, bootstrap = false, signal }: RequestOptions = {},
+  { body, bootstrap = false, signal, headers: extra }: RequestOptions = {},
 ): Promise<T> {
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const headers: Record<string, string> = { Accept: "application/json", ...extra };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET") headers["X-CSRF-Token"] = bootstrap ? "1" : (csrfToken ?? "");
 
@@ -253,4 +264,15 @@ export const api = {
     request<void>("DELETE", `/shares/${id(shareId)}/trash/${id(entryId)}`),
   emptyTrash: (shareId: string) =>
     request<EmptyTrashResult>("DELETE", `/shares/${id(shareId)}/trash`),
+
+  // Subida reanudable (RF-5, ADR 0026). La transferencia va por tus-js-client.
+  uploadPlan: (shareId: string, files: UploadPlanFile[]) =>
+    request<UploadPlan>("POST", `/shares/${id(shareId)}/upload-plan`, { body: { files } }),
+  upload: (uploadId: string) => request<UploadInfo>("GET", `/uploads/${id(uploadId)}`),
+  finishUpload: (uploadId: string, policy: UploadPolicy) =>
+    request<UploadInfo>("POST", `/uploads/${id(uploadId)}/finish`, { body: { policy } }),
+  cancelUpload: (uploadId: string) =>
+    request<void>("DELETE", `/uploads/${id(uploadId)}`, {
+      headers: { "Tus-Resumable": "1.0.0" },
+    }),
 };

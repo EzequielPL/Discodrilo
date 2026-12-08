@@ -1,7 +1,6 @@
-import { Download, FolderDown, FolderInput, FolderPlus, Pencil, Trash2, Upload, X } from "lucide-react";
+import { Download, FolderDown, FolderInput, FolderPlus, Pencil, Trash2, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
-
-const SOON = "Disponible próximamente";
 
 /** Acciones de edición sobre la selección (renombrar exige exactamente un elemento). */
 export interface EditHandlers {
@@ -9,16 +8,6 @@ export interface EditHandlers {
   onRename: () => void;
   onMove: () => void;
   onDelete: () => void;
-}
-
-/** La subida llega en la fase 4: visible con permiso editar, aún deshabilitada. */
-function UploadButton() {
-  return (
-    <Button variant="secondary" disabled title={SOON}>
-      <Upload aria-hidden="true" className="size-4" />
-      Subir
-    </Button>
-  );
 }
 
 interface ToolbarProps {
@@ -31,6 +20,8 @@ interface ToolbarProps {
   onDownload: () => void;
   onDownloadFolder: () => void;
   edit: EditHandlers;
+  /** Menú «Subir» (solo con editar; en móvil es el botón flotante). */
+  upload?: ReactNode;
 }
 
 export function Toolbar({
@@ -42,6 +33,7 @@ export function Toolbar({
   onDownload,
   onDownloadFolder,
   edit,
+  upload,
 }: ToolbarProps) {
   return (
     <div role="toolbar" aria-label="Acciones" className="flex flex-wrap items-center gap-2">
@@ -66,7 +58,7 @@ export function Toolbar({
       </Button>
       {canEdit && (
         <>
-          <UploadButton />
+          {!compact && upload}
           <Button variant="secondary" onClick={edit.onNewFolder}>
             <FolderPlus aria-hidden="true" className="size-4" />
             Nueva carpeta
@@ -116,6 +108,8 @@ interface SelectionBarProps {
   onDownload: () => void;
   onClear: () => void;
   edit: EditHandlers;
+  /** Deja sitio debajo para el panel de subidas minimizado. */
+  raised?: boolean;
 }
 
 /** Barra inferior de la selección en móvil. */
@@ -126,12 +120,13 @@ export function SelectionBar({
   onDownload,
   onClear,
   edit,
+  raised = false,
 }: SelectionBarProps) {
   return (
     <div
       role="region"
       aria-label="Selección"
-      className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2 border-t border-line bg-surface px-4 py-3"
+      className={`fixed inset-x-0 ${raised ? "bottom-14" : "bottom-0"} z-20 flex flex-wrap items-center gap-2 border-t border-line bg-surface px-4 py-3`}
     >
       <p aria-live="polite" className="mr-auto text-sm font-medium">
         {selected} {selected === 1 ? "seleccionado" : "seleccionados"}

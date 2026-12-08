@@ -4,13 +4,15 @@
 //! Fase 1: sesiones caducadas y contadores de bloqueo de login.
 //! Fase 3: purga de la papelera a los 30 días (la conciliación se hace al arrancar,
 //! en `AppState::initialize`).
+//! Fase 4: subidas sin actividad en 24 h y restos de staging sin registro
+//! (ADR 0026 §8).
 
 use std::time::Duration;
 
 use tokio::time::MissedTickBehavior;
 
 use crate::db::{self, sessions};
-use crate::{trash, AppState};
+use crate::{trash, uploads, AppState};
 
 const INTERVAL: Duration = Duration::from_secs(60 * 60);
 
@@ -40,6 +42,15 @@ pub async fn run_once(state: &AppState) {
             purged = purged.purged,
             failed = purged.failed,
             "purga automática de la papelera"
+        );
+    }
+    let cleaned = uploads::cleanup(state).await;
+    if cleaned != uploads::CleanupOutcome::default() {
+        tracing::info!(
+            expired = cleaned.expired,
+            leftovers = cleaned.leftovers,
+            failed = cleaned.failed,
+            "limpieza de subidas"
         );
     }
 }

@@ -1,4 +1,4 @@
-// Tipos del contrato REST /api/v1 usados en las fases 1, 2 y 3.
+// Tipos del contrato REST /api/v1 usados en las fases 1 a 4.
 
 export type Role = "admin" | "user";
 export type PermissionLevel = "none" | "view" | "edit";
@@ -170,4 +170,41 @@ export interface RestoreResult {
 export interface EmptyTrashResult {
   purged: number;
   failed: number;
+}
+
+// Subida reanudable (RF-5, ADR 0026).
+
+/** Qué hacer si el destino existe al publicar: fallar, reemplazar o renombrar. */
+export type UploadPolicy = "fail" | "replace" | "rename";
+
+export type UploadState = "receiving" | "committing" | "conflict" | "completed";
+
+export type UploadConflict = "exists" | "is_directory" | "parent_occupied" | "name_too_long";
+
+/** `GET /uploads/{id}`: estado de una subida tus. */
+export interface UploadInfo {
+  id: string;
+  share_id: string;
+  path: string;
+  length: number;
+  offset: number;
+  state: UploadState;
+  policy: UploadPolicy;
+  final_path: string | null;
+  conflict: UploadConflict | null;
+}
+
+export interface UploadPlanFile {
+  /** Ruta relativa al share, sin `/` inicial. */
+  path: string;
+  size: number;
+}
+
+export type UploadPlanStatus = "ok" | "exists" | "blocked" | "excluded" | "invalid" | "in_progress";
+
+/** `POST /shares/{id}/upload-plan`: resultado por archivo, en el mismo orden. */
+export interface UploadPlan {
+  files: { path: string; status: UploadPlanStatus }[];
+  total_size: number;
+  free_space: number | null;
 }

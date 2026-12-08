@@ -3,6 +3,7 @@ import { render } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router";
 import { AppRoutes } from "@/app/AppRoutes";
 import { createQueryClient } from "@/app/queryClient";
+import { UploadsProvider } from "@/features/transfers/UploadsProvider";
 import type { Me } from "@/types/api";
 
 export interface MockReply {
@@ -94,10 +95,12 @@ export function renderApp(route: string) {
   const client = createQueryClient({ retry: false });
   const result = render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[route]}>
-        <AppRoutes />
-        <LocationProbe />
-      </MemoryRouter>
+      <UploadsProvider>
+        <MemoryRouter initialEntries={[route]}>
+          <AppRoutes />
+          <LocationProbe />
+        </MemoryRouter>
+      </UploadsProvider>
     </QueryClientProvider>,
   );
   return { ...result, client };

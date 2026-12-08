@@ -362,6 +362,13 @@ impl Req {
         self
     }
 
+    /// Cuerpo arbitrario (bytes o un stream), sin `Content-Type` ni
+    /// `Content-Length`.
+    pub fn body(mut self, body: impl Into<Body>) -> Self {
+        self.body = body.into();
+        self
+    }
+
     pub fn cookie(self, token: &str) -> Self {
         self.header(COOKIE.as_str(), &format!("discodrilo_session={token}"))
     }

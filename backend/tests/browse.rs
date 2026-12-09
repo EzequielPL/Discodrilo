@@ -119,7 +119,7 @@ async fn manipulated_paths_are_rejected() {
     fx.put("peliculas", ".oculto/b.txt", b"x");
     let app = &fx.app;
 
-    for endpoint in ["entries", "info", "download"] {
+    for endpoint in ["entries", "info", "download", "preview"] {
         for raw in [
             "../archivos",
             "docs/../../x",

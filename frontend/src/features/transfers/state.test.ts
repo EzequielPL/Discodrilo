@@ -30,6 +30,14 @@ describe("reducer del panel de subidas", () => {
     ]);
   });
 
+  test("mostrar despliega el panel aunque esté vacío y pide el foco; ocultar lo cierra", () => {
+    let state = run([{ type: "minimize", minimized: true }, { type: "show" }]);
+    expect(state).toMatchObject({ shown: true, minimized: false, focusRequest: 1 });
+    state = run([{ type: "show" }, add], state);
+    expect(state).toMatchObject({ shown: true, focusRequest: 2 });
+    expect(run([{ type: "hide" }], state).shown).toBe(false);
+  });
+
   test("progreso: velocidad suavizada y tiempo restante", () => {
     let state = run([add, { type: "start", id: "a" }, { type: "progress", id: "a", bytes: 0, at: 0 }]);
     state = run([{ type: "progress", id: "a", bytes: 100, at: 500 }], state);

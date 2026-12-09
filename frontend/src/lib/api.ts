@@ -186,6 +186,37 @@ export function downloadUrl(shareId: string, path: string): string {
   return `${BASE}/shares/${id(shareId)}/download${query({ path })}`;
 }
 
+/**
+ * URL del visor (ADR 0027): mismo control de acceso que la descarga, pero
+ * `inline` y solo para los tipos previsualizables. Se usa en `<img>` y en pdf.js.
+ */
+export function previewUrl(shareId: string, path: string): string {
+  return `${BASE}/shares/${id(shareId)}/preview${query({ path })}`;
+}
+
+/**
+ * Contenido de un archivo previsualizable como bytes (texto del visor). Los
+ * errores llegan como `ApiError` (413 demasiado grande, 415 tipo no admitido…).
+ */
+export async function fetchPreview(
+  shareId: string,
+  path: string,
+  signal?: AbortSignal,
+): Promise<ArrayBuffer> {
+  let response: Response;
+  try {
+    response = await fetch(previewUrl(shareId, path), {
+      credentials: "same-origin",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new NetworkError();
+  }
+  if (!response.ok) throw await toError(response);
+  return response.arrayBuffer();
+}
+
 /** URL del ZIP preparado (ADR 0019, paso 2). */
 export function archiveUrl(shareId: string, archiveId: string): string {
   return `${BASE}/shares/${id(shareId)}/archive/${id(archiveId)}`;

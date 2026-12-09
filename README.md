@@ -38,6 +38,11 @@ npm install
 npm run dev
 ```
 
+Pruebas end-to-end (Playwright, solo Chromium, contra el binario real): compila
+antes el frontend (`npm run build`) y el backend (`cargo build -p discodrilo`) y
+ejecuta `cd tests/e2e && npm ci && npx playwright install chromium && npm test`.
+Detalles en [`tests/e2e/README.md`](tests/e2e/README.md).
+
 ## Detrás de un proxy inverso
 
 Pon la IP del proxy en `TRUSTED_PROXIES`. Solo de esas IPs se aceptan

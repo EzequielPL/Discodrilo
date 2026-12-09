@@ -49,9 +49,21 @@ export interface UploadItem {
 export interface UploadsState {
   items: UploadItem[];
   minimized: boolean;
+  /**
+   * El panel se abrió desde «Transferencias» (ADR 0027 §8): se muestra aunque
+   * no haya subidas, hasta que el usuario lo cierre.
+   */
+  shown: boolean;
+  /** Aumenta con cada apertura pedida: el panel recibe el foco al cambiar. */
+  focusRequest: number;
 }
 
-export const initialUploadsState: UploadsState = { items: [], minimized: false };
+export const initialUploadsState: UploadsState = {
+  items: [],
+  minimized: false,
+  shown: false,
+  focusRequest: 0,
+};
 
 export interface NewUpload {
   id: string;
@@ -77,6 +89,8 @@ export type UploadsAction =
   | { type: "remove"; id: string }
   | { type: "clear-completed" }
   | { type: "minimize"; minimized: boolean }
+  | { type: "show" }
+  | { type: "hide" }
   | { type: "reset" };
 
 /** Ventana mínima entre muestras de velocidad y peso de la nueva muestra. */
@@ -106,6 +120,7 @@ export function uploadsReducer(state: UploadsState, action: UploadsAction): Uplo
   switch (action.type) {
     case "add":
       return {
+        ...state,
         minimized: false,
         items: [
           ...state.items,
@@ -212,6 +227,10 @@ export function uploadsReducer(state: UploadsState, action: UploadsAction): Uplo
       return { ...state, items: state.items.filter((item) => item.status !== "completed") };
     case "minimize":
       return { ...state, minimized: action.minimized };
+    case "show":
+      return { ...state, shown: true, minimized: false, focusRequest: state.focusRequest + 1 };
+    case "hide":
+      return { ...state, shown: false };
     case "reset":
       return initialUploadsState;
   }

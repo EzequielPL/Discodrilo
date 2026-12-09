@@ -197,6 +197,16 @@ fn truncate_seconds(at: OffsetDateTime) -> OffsetDateTime {
 /// `Content-Disposition: attachment` con nombre ASCII de reserva y `filename*`
 /// UTF-8 (RFC 6266/8187).
 pub fn content_disposition(name: &str) -> String {
+    disposition("attachment", name)
+}
+
+/// `Content-Disposition: inline` para el visor, con los mismos nombres que la
+/// descarga (ADR 0027 §3).
+pub fn inline_disposition(name: &str) -> String {
+    disposition("inline", name)
+}
+
+fn disposition(kind: &str, name: &str) -> String {
     let fallback: String = name
         .chars()
         .map(|c| {
@@ -215,7 +225,7 @@ pub fn content_disposition(name: &str) -> String {
             encoded.push_str(&format!("%{byte:02X}"));
         }
     }
-    format!("attachment; filename=\"{fallback}\"; filename*=UTF-8''{encoded}")
+    format!("{kind}; filename=\"{fallback}\"; filename*=UTF-8''{encoded}")
 }
 
 #[cfg(test)]
@@ -317,6 +327,10 @@ mod tests {
         assert_eq!(
             content_disposition("a.txt"),
             "attachment; filename=\"a.txt\"; filename*=UTF-8''a.txt"
+        );
+        assert_eq!(
+            inline_disposition("año.pdf"),
+            "inline; filename=\"a_o.pdf\"; filename*=UTF-8''a%C3%B1o.pdf"
         );
     }
 

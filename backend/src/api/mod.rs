@@ -60,6 +60,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/shares/{share_id}/search", get(files::search))
         // `get` también atiende `HEAD`.
         .route("/shares/{share_id}/download", get(files::download))
+        .route("/shares/{share_id}/preview", get(files::preview))
         .route("/shares/{share_id}/archive", post(files::create_archive))
         // `HEAD` no debe consumir el id de un solo uso ni empezar el ZIP.
         .route(

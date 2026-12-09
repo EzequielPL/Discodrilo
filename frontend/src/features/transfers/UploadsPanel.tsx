@@ -11,7 +11,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { formatBytes } from "@/lib/format";
 import type { UploadConflict, UploadPolicy } from "@/types/api";
 import { CONFLICT_MESSAGES } from "./errors";
@@ -115,13 +115,22 @@ function liveText(items: UploadItem[]): string {
  * Panel de subidas (§7): progreso, velocidad, tiempo restante, pausa, reintento,
  * error con motivo, conflicto pendiente, completado y minimizado. Vive en el
  * layout autenticado y lee el estado global, así que sobrevive a la navegación.
+ * «Transferencias» del menú lateral lo abre y despliega aunque esté vacío (ADR 0027 §8).
  */
 export function UploadsPanel() {
   const uploads = useUploads();
-  const { items, minimized } = uploads.state;
+  const { items, minimized, shown, focusRequest } = uploads.state;
   const titleId = useId();
   const listId = useId();
-  if (items.length === 0) return null;
+  const panelRef = useRef<HTMLElement>(null);
+  const visibleNow = items.length > 0 || shown;
+
+  // Abierto desde el menú: el foco pasa al panel para que el teclado llegue a él.
+  useEffect(() => {
+    if (focusRequest > 0) panelRef.current?.focus();
+  }, [focusRequest]);
+
+  if (!visibleNow) return null;
 
   const summary = summarize(items);
   const overall =
@@ -142,10 +151,13 @@ export function UploadsPanel() {
       if (item.status !== "completed") void uploads.cancel(item.id);
     }
     uploads.clearCompleted();
+    uploads.hidePanel();
   }
 
   return (
     <section
+      ref={panelRef}
+      tabIndex={-1}
       aria-labelledby={titleId}
       data-upload-panel=""
       className="fixed inset-x-0 bottom-0 z-30 flex max-h-[70dvh] flex-col rounded-t-lg border border-line bg-surface text-fg shadow-lg sm:inset-x-auto sm:bottom-4 sm:left-4 sm:max-h-[60dvh] sm:w-[26rem] sm:rounded-lg"
@@ -159,7 +171,8 @@ export function UploadsPanel() {
             Subidas
           </h2>
           <p className="truncate text-xs text-muted">
-            {summary.completed} de {summary.total} completadas
+            {summary.total === 0 && "Sin subidas"}
+            {summary.total > 0 && `${summary.completed} de ${summary.total} completadas`}
             {summary.failed > 0 && ` · ${summary.failed} con error`}
             {summary.conflicts > 0 && ` · ${summary.conflicts} con conflicto`}
             {summary.active > 0 && ` · ${overall} %`}
@@ -174,18 +187,22 @@ export function UploadsPanel() {
             Limpiar completadas
           </button>
         )}
-        <IconButton
-          icon={minimized ? ChevronUp : ChevronDown}
-          label={minimized ? "Expandir el panel de subidas" : "Minimizar el panel de subidas"}
-          onClick={() => uploads.setMinimized(!minimized)}
-          expanded={!minimized}
-          controls={listId}
-        />
+        {items.length > 0 && (
+          <IconButton
+            icon={minimized ? ChevronUp : ChevronDown}
+            label={minimized ? "Expandir el panel de subidas" : "Minimizar el panel de subidas"}
+            onClick={() => uploads.setMinimized(!minimized)}
+            expanded={!minimized}
+            controls={listId}
+          />
+        )}
         {summary.active === 0 && (
           <IconButton icon={X} label="Cerrar el panel de subidas" onClick={closeAll} />
         )}
       </header>
-      {minimized ? (
+      {items.length === 0 ? (
+        <p className="px-3 py-4 text-sm text-muted">No hay subidas en curso.</p>
+      ) : minimized ? (
         <ProgressBar value={overall} label="Progreso total de las subidas" thin />
       ) : (
         <ul id={listId} className="flex min-h-0 flex-col divide-y divide-line overflow-y-auto">

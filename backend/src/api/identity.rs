@@ -1,7 +1,7 @@
 //! Primer arranque (RF-1), login y logout (RF-2).
 
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
@@ -70,10 +70,18 @@ pub async fn logout(
     client: Client,
 ) -> AppResult<Response> {
     auth::logout(&state, &auth.session).await?;
-    Ok(with_cookie(
-        StatusCode::NO_CONTENT.into_response(),
-        clear_session_cookie(client.https),
-    ))
+    // Sin previsualizaciones en la caché del navegador tras salir (ADR 0027 §12).
+    // Solo "cache": la cookie ya se borra arriba y el almacenamiento local guarda
+    // preferencias, no datos.
+    let response = (
+        StatusCode::NO_CONTENT,
+        [(
+            HeaderName::from_static("clear-site-data"),
+            HeaderValue::from_static("\"cache\""),
+        )],
+    )
+        .into_response();
+    Ok(with_cookie(response, clear_session_cookie(client.https)))
 }
 
 fn session_response(

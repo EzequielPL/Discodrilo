@@ -35,7 +35,8 @@ const ToastContext = createContext<ToastApi | null>(null);
  * existen desde el principio para que los lectores de pantalla anuncien lo que
  * se añade: éxitos con `aria-live="polite"` y errores con `"assertive"`. Sin
  * role="status"/"alert" en el contenedor vacío, para no confundirlo con los
- * mensajes de la página. Se apilan, se cierran solos y también con su botón.
+ * mensajes de la página (y, sin rol, tampoco admite `aria-label`). Se apilan,
+ * se cierran solos y también con su botón.
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
@@ -84,13 +85,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div className="pointer-events-none fixed inset-x-4 bottom-24 z-50 flex flex-col items-stretch gap-2 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-96">
         <ToastRegion
           live="polite"
-          label="Avisos"
           items={items.filter((item) => item.tone === "success")}
           onDismiss={dismiss}
         />
         <ToastRegion
           live="assertive"
-          label="Errores"
           items={items.filter((item) => item.tone === "error")}
           onDismiss={dismiss}
         />
@@ -101,12 +100,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 function ToastRegion({
   live,
-  label,
   items,
   onDismiss,
 }: {
   live: "polite" | "assertive";
-  label: string;
   items: ToastItem[];
   onDismiss: (id: number) => void;
 }) {
@@ -114,7 +111,6 @@ function ToastRegion({
     <div
       aria-live={live}
       aria-relevant="additions"
-      aria-label={label}
       data-testid={`toasts-${live}`}
       className="flex flex-col gap-2"
     >

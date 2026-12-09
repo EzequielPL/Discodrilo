@@ -1,6 +1,64 @@
 # Pruebas end-to-end
 
-Playwright contra el binario real con shares temporales. Se configuran en la fase 5
-(ADR 0004). Flujos mínimos: setup y login con retorno a la ruta original; admin,
-`editar` y `ver` en el explorador; subida con conflicto; papelera y restauración;
-visor; móvil; las transferencias continúan al navegar entre pantallas.
+Playwright (solo Chromium) contra el **binario real** con shares temporales
+(ADR 0004 y 0027 §11). Proyecto npm propio en esta carpeta.
+
+## Ejecutarlas
+
+```bash
+# 1. Frontend compilado (el binario lo embebe) y binario de depuración
+(cd frontend && npm ci && npm run build)
+cargo build -p discodrilo
+
+# 2. Dependencias y navegador (una vez)
+cd tests/e2e
+npm ci
+npx playwright install chromium          # en Linux/CI: --with-deps chromium
+
+# 3. Pruebas
+npm test                                  # preparación + escritorio + móvil
+npm run test:escritorio                   # o: npx playwright test --project=móvil
+npm run report                            # informe HTML de la última ejecución
+```
+
+`global-setup.ts` busca `target/debug/discodrilo(.exe)` (o
+`$CARGO_TARGET_DIR/debug/…`, o la ruta de `DISCODRILO_BIN`), crea un directorio
+temporal con `shares/` y `data/`, lo arranca con `DISCODRILO_SHARES_DIR` /
+`DISCODRILO_DATA_DIR` (ADR 0017) en un puerto libre de `127.0.0.1` y lo para al
+terminar (también si Playwright se interrumpe con Ctrl+C o SIGTERM). Si falta el
+binario o el frontend, borra el temporal antes de fallar. Con
+`DISCODRILO_E2E_KEEP=1` se conserva el temporal (incluye `servidor.log`).
+
+En depuración rust-embed lee `frontend/dist` del disco; la CI compila con
+`cargo build -p discodrilo --features rust-embed/debug-embed` para probar los
+recursos incrustados como en release (también vale en local).
+
+Shares de prueba: `Documentos` (con `notas.txt`, `Proyectos/` y `Visor/` con PNG,
+SVG con `<script>`, PDF mínimo válido, texto y un `.bin` no previsualizable) y
+`Fotos`. En Linux, además, `Documentos/Enlaces/fuera` es un symlink que sale del
+share.
+
+## Proyectos
+
+| Proyecto | Qué hace |
+|---|---|
+| `preparación` | Bienvenida (validación y primer admin), usuarios `editora` (`editar`) y `lector` (`ver`) y sus sesiones |
+| `escritorio` | Todos los `specs/*.spec.ts` con Desktop Chrome |
+| `móvil` | Los mismos con un Pixel 7 emulado en Chromium |
+
+## Flujos cubiertos (`specs/`)
+
+| Archivo | Flujo |
+|---|---|
+| `preparacion.setup.ts` | Setup: errores de validación, crear admin, la bienvenida desaparece |
+| `auth.spec.ts` | Login con error y retorno a la ruta original; cerrar sesión |
+| `explorador.spec.ts` | Acciones visibles para admin, `editar` y `ver`; `ver` no puede modificar (tampoco por API); búsqueda con rutas y sin resultados; menú lateral; Geist servida como `font/woff2`; symlink deshabilitado (solo Linux) |
+| `subidas.spec.ts` | Subida con conflicto (diálogo → Renombrar); la subida sigue al navegar a Papelera y volver (PATCH de tus retenido); «Transferencias» abre el panel |
+| `papelera.spec.ts` | Borrar a la papelera y restaurar |
+| `visor.spec.ts` | Imagen, SVG sin ejecutar su `<script>` ni sus manejadores `onload`/`onerror` (`window.__svg` sigue sin definir; en `<img>` y abierto directamente con CSP `sandbox`), PDF pintado en `<canvas>`, texto en Geist Mono, no previsualizable, anterior/siguiente, ← y Atrás cierra |
+| `movil.spec.ts` | Lista compacta, menú por elemento, pulsación larga, botón flotante y menú en franja sin desbordar (solo `móvil`) |
+| `accesibilidad.spec.ts` | axe (WCAG 2.x A/AA) sin infracciones `serious`/`critical` en login, Inicio, explorador, búsqueda, visor, panel de subidas, diálogo de borrado, Papelera, Mi cuenta, Usuarios, Usuario y 404, en tema claro y oscuro |
+
+Omitidas en Windows: el caso de symlinks (crear symlinks exige privilegios);
+corre en la CI (Linux, job `e2e` de `.github/workflows/ci.yml`). La bienvenida no
+se analiza con axe porque deja de existir tras el setup.

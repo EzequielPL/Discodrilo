@@ -38,7 +38,7 @@ export function NewTokenDialog({
           readOnly
           value={token.token}
           onFocus={(e) => e.currentTarget.select()}
-          className="min-h-10 w-full rounded-sm border border-line bg-bg px-3 font-mono text-sm text-fg"
+          className="min-h-10 w-full rounded-sm border border-control bg-bg px-3 font-mono text-sm text-fg"
         />
       </div>
       <div aria-live="polite" className="text-sm">

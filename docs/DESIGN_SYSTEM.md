@@ -7,7 +7,7 @@ Geist, fallback system-ui; Lucide; sidebar 240px, header 64px, filas 48px, espac
 
 Definidos en `frontend/src/styles/index.css` (ADR 0006: Forest oscuro y Clean claro,
 aplicados según `prefers-color-scheme`). Los marcados con * son derivados: no
-figuran arriba y se ajustarán al verificar el contraste en la fase 5.
+figuran arriba. Los marcados con † se ajustaron en la fase 5 para cumplir AA.
 
 | Token | Claro (Clean) | Oscuro (Forest) |
 |---|---|---|
@@ -15,10 +15,11 @@ figuran arriba y se ajustarán al verificar el contraste en la fase 5.
 | `sidebar` | #EEF4EF * | #19231D |
 | `surface` | #FFFFFF | #1B2820 |
 | `line` | #DCE7DF | #2A382F |
+| `control` | #829388 * | #62766A * |
 | `fg` | #192C23 | #E5EEE8 |
-| `muted` | #64796D | #91A498 |
-| `accent` | #168653 | #4ADE80 |
-| `accent-strong` | #11643E * | #22C55E |
+| `muted` | #56695D † (antes #64796D) | #91A498 |
+| `accent` | #11774A † (antes #168653) | #4ADE80 |
+| `accent-strong` | #0D5C39 † (antes #11643E) | #22C55E |
 | `selection` | #E7F5ED | #1F3527 * |
 | `on-accent` | #FFFFFF * | #10271B * |
 | `danger` | #B42318 * | #F87171 * |
@@ -26,5 +27,44 @@ figuran arriba y se ajustarán al verificar el contraste en la fase 5.
 | `warning` | #8A5A00 * | #FBBF24 * |
 | `warning-soft` | #FDF3DC * | #362B12 * |
 
-Pendiente de decidir: si además del tema automático habrá un selector manual
-claro/oscuro (este documento lo menciona; §6 solo exige seguir al sistema).
+`line` es solo para separadores y bordes decorativos; los campos de formulario
+(input, select, búsqueda) usan `control`, que llega a 3:1 frente al fondo (WCAG 1.4.11).
+
+### Contraste verificado (fase 5, ADR 0027 §10)
+
+Ratios WCAG 2.x de cada par texto/fondo que usa la interfaz. Mínimo: 4.5:1 para
+texto normal; 3:1 para componentes (bordes de campo, anillo de foco, barras).
+
+| Par | Claro antes | Claro ahora | Oscuro |
+|---|---|---|---|
+| `fg` / `bg`, `surface`, `sidebar`, `selection` | 13.10–14.73 | igual | 11.10–15.36 |
+| `fg` / `danger-soft`, `warning-soft` (avisos) | 12.88–13.35 | igual | 11.73–12.91 |
+| `muted` / `bg` | 4.45 ✗ | 5.60 | 6.90 |
+| `muted` / `surface` | 4.67 | 5.88 | 5.81 |
+| `muted` / `sidebar` | 4.18 ✗ | 5.27 | 6.13 |
+| `muted` / `selection` | 4.15 ✗ | 5.23 | 4.99 |
+| `accent` (texto, foco) / `bg` | 4.38 ✗ | 5.33 | 10.44 |
+| `accent` / `surface` | 4.60 | 5.58 | 8.79 |
+| `accent` / `sidebar` | 4.12 ✗ | 5.00 | 9.27 |
+| `accent` / `selection` (enlace activo) | 4.09 ✗ | 4.97 | 7.55 |
+| `on-accent` / `accent` (botón primario) | 4.60 | 5.58 | 9.07 |
+| `on-accent` / `accent-strong` (hover) | 7.20 | 8.06 | 6.94 |
+| `danger` / `surface`, `bg`, `danger-soft` | 5.75–6.57 | igual | 5.53–6.58 |
+| `warning` / `surface`, `bg`, `warning-soft` | 5.37–5.93 | igual | 8.32–10.90 |
+| `control` / `surface`, `bg` (borde de campo) | 1.27 / 1.21 con `line` ✗ | 3.24 / 3.09 | 3.15 / 3.74 |
+| `accent` / `line` (barra de progreso) | 3.62 | 4.40 | 7.07 |
+
+Además: foco visible con `:focus-visible` (contorno `accent`) en todo control;
+diálogos sobre `<dialog>` nativo (foco atrapado, Escape, foco devuelto al cerrar);
+`prefers-reduced-motion: reduce` anula animaciones y transiciones; los botones de
+icono llevan `aria-label`. Las E2E pasan axe en ambos temas sin infracciones
+`serious` ni `critical`.
+
+## Tipografía
+
+Geist y Geist Mono servidas desde el propio binario (`@fontsource-variable/geist`
+y `@fontsource-variable/geist-mono`, OFL): `--font-sans` para la interfaz y
+`--font-mono` para `code`, `pre` (texto del visor) y los tokens MCP.
+
+Selector manual claro/oscuro: fuera de alcance (ADR 0027); el tema sigue al
+sistema, como exige §6.

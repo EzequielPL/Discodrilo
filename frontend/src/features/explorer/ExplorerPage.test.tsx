@@ -170,11 +170,15 @@ describe("Explorador › listado", () => {
     await waitFor(() => expect(location()).toBe("/s/s1/"));
   });
 
-  test("doble clic en una carpeta navega; en un archivo, lo descarga", async () => {
+  test("doble clic en una carpeta navega; en un archivo, abre el visor", async () => {
     const downloads = captureDownloads();
     setup();
     fireEvent.doubleClick(await row("informe.pdf"));
-    expect(downloads).toEqual(["/api/v1/shares/s1/download?path=informe.pdf"]);
+    await waitFor(() => expect(location()).toBe("/s/s1/?ver=informe.pdf"));
+    expect(screen.getByRole("dialog", { name: "informe.pdf" })).toBeInTheDocument();
+    expect(downloads).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar visor" }));
+    await waitFor(() => expect(location()).toBe("/s/s1/"));
 
     fireEvent.doubleClick(await row("Documentos"));
     await waitFor(() => expect(location()).toBe("/s/s1/Documentos"));
@@ -347,7 +351,8 @@ describe("Explorador › permisos", () => {
     fireEvent.click(await row("Fotos"), { ctrlKey: true });
     expect(screen.getByRole("button", { name: "Renombrar" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Mover" })).toBeEnabled();
-    expect(screen.queryByText(/solo lectura/)).not.toBeInTheDocument();
+    // El menú lateral marca otras carpetas de solo lectura: se mira solo el contenido.
+    expect(within(screen.getByRole("main")).queryByText(/solo lectura/)).not.toBeInTheDocument();
   });
 
   test("con permiso ver no hay acciones de edición y se avisa del solo lectura", async () => {
@@ -402,7 +407,7 @@ describe("Explorador › búsqueda", () => {
     });
   }
 
-  test("resultados con ruta; carpeta navega y archivo descarga", async () => {
+  test("resultados con ruta; carpeta navega y archivo abre el visor", async () => {
     const downloads = captureDownloads();
     const { calls } = setup({
       "GET /shares/s1/search": searchReply([
@@ -417,14 +422,26 @@ describe("Explorador › búsqueda", () => {
     const list = screen.getByRole("list", { name: "Resultados" });
     expect(list).toHaveTextContent("/Documentos/Informes/informe final.pdf");
 
-    fireEvent.click(within(list).getByRole("button", { name: /informe final\.pdf/ }));
-    expect(downloads).toEqual([
-      "/api/v1/shares/s1/download?path=Documentos%2FInformes%2Finforme+final.pdf",
-    ]);
-
     fireEvent.click(within(list).getByRole("button", { name: /^Informes/ }));
     await waitFor(() => expect(location()).toBe("/s/s1/Documentos/Informes"));
     expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(downloads).toEqual([]);
+  });
+
+  test("un archivo de la búsqueda se abre en el visor dentro de su carpeta", async () => {
+    const downloads = captureDownloads();
+    setup({
+      "GET /shares/s1/search": searchReply([file("Documentos/Informes/informe final.pdf")]),
+    });
+    await dataRows();
+    search("inform");
+    const list = await screen.findByRole("list", { name: "Resultados" });
+    fireEvent.click(within(list).getByRole("button", { name: /informe final\.pdf/ }));
+    await waitFor(() =>
+      expect(location()).toBe("/s/s1/Documentos/Informes?ver=informe+final.pdf"),
+    );
+    expect(await screen.findByRole("dialog", { name: "informe final.pdf" })).toBeInTheDocument();
+    expect(downloads).toEqual([]);
   });
 
   test("sin resultados y Escape limpia la búsqueda", async () => {

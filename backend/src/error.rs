@@ -35,7 +35,9 @@ pub enum ErrorCode {
 impl ErrorCode {
     pub fn status(self) -> StatusCode {
         match self {
-            Self::InvalidInput | Self::UnsupportedFileType => StatusCode::BAD_REQUEST,
+            Self::InvalidInput => StatusCode::BAD_REQUEST,
+            // El visor no sabe mostrarlo (ADR 0027 §1); en MCP solo cuenta el código.
+            Self::UnsupportedFileType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::Unauthenticated => StatusCode::UNAUTHORIZED,
             Self::Forbidden | Self::ShareReadOnly => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,

@@ -8,6 +8,10 @@ node_modules/
 /frontend/test-results/
 /frontend/playwright-report/
 
+# E2E (Playwright)
+/tests/e2e/test-results/
+/tests/e2e/playwright-report/
+
 # Datos locales de desarrollo
 /dev-data/
 *.db

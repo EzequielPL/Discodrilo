@@ -28,7 +28,12 @@ export function Dialog({ title, onClose, children, size = "md" }: DialogProps) {
   // colocar el foco (o la selección de texto) sin que showModal la pise.
   useLayoutEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      // React aplica autoFocus al montar el hijo, cuando el <dialog> sigue cerrado
+      // (no enfocable), y showModal enfoca el primer control: se corrige aquí.
+      dialog.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    }
     return () => {
       if (dialog?.open) dialog.close();
       if (opener?.isConnected) opener.focus();

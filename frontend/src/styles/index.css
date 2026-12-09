@@ -10,19 +10,25 @@
   --color-sidebar: #eef4ef;
   --color-surface: #ffffff;
   --color-line: #dce7df;
+  /* Borde de campos de formulario: 3:1 frente al fondo (WCAG 1.4.11). */
+  --color-control: #829388;
   --color-fg: #192c23;
-  --color-muted: #64796d;
-  --color-accent: #168653;
-  --color-accent-strong: #11643e;
+  /* Ajustados en la fase 5 para llegar a AA (4.5:1) sobre sidebar y selección. */
+  --color-muted: #56695d;
+  --color-accent: #11774a;
+  --color-accent-strong: #0d5c39;
   --color-selection: #e7f5ed;
   --color-on-accent: #ffffff;
-  /* Derivados para estados (fase 1); contraste a verificar en la fase 5. */
+  /* Derivados para estados (fase 1); contraste verificado en la fase 5. */
   --color-danger: #b42318;
   --color-danger-soft: #fdecea;
   --color-warning: #8a5a00;
   --color-warning-soft: #fdf3dc;
 
-  --font-sans: "Geist", system-ui, sans-serif;
+  /* Geist y Geist Mono servidas localmente (@fontsource-variable, ADR 0027 §9). */
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-mono:
+    "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --radius-sm: 8px;
   --radius-md: 10px;
   --radius-lg: 12px;
@@ -37,6 +43,7 @@
     --color-sidebar: #19231d;
     --color-surface: #1b2820;
     --color-line: #2a382f;
+    --color-control: #62766a;
     --color-fg: #e5eee8;
     --color-muted: #91a498;
     --color-accent: #4ade80;
@@ -66,11 +73,20 @@ body {
   outline-offset: 2px;
 }
 
+code,
+kbd,
+pre,
+samp {
+  font-family: var(--font-mono);
+}
+
+/* Sin animaciones ni transiciones si el sistema pide movimiento reducido. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    transition-duration: 0ms !important;
-    animation-duration: 0ms !important;
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
 }

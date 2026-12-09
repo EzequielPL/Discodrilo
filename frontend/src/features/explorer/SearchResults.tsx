@@ -11,7 +11,8 @@ interface SearchResultsProps {
   shareName: string;
   query: string;
   onOpenFolder: (path: string) => void;
-  onDownloadFile: (path: string) => void;
+  /** Abre el archivo en el visor, dentro de su carpeta. */
+  onOpenFile: (path: string) => void;
 }
 
 function statusText(searching: boolean, count: number | null, query: string): string {
@@ -31,7 +32,7 @@ export function SearchResults({
   shareName,
   query,
   onOpenFolder,
-  onDownloadFile,
+  onOpenFile,
 }: SearchResultsProps) {
   const search = useQuery({
     queryKey: ["search", shareId, query],
@@ -45,7 +46,7 @@ export function SearchResults({
   function open(entry: Entry) {
     if (entry.disabled) return;
     if (entry.kind === "dir") onOpenFolder(entry.path);
-    else onDownloadFile(entry.path);
+    else if (entry.kind === "file") onOpenFile(entry.path);
   }
 
   return (

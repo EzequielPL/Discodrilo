@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { ChevronRight, House, Search, X } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
@@ -16,6 +16,9 @@ import { DropOverlay } from "@/features/transfers/DropOverlay";
 import { UploadMenu } from "@/features/transfers/UploadMenu";
 import { useUploads } from "@/features/transfers/UploadsProvider";
 import { useUploadFlow } from "@/features/transfers/useUploadFlow";
+import { useFolderViewer, type MoreEntries } from "@/features/viewer/useFolderViewer";
+import { viewerHref } from "@/features/viewer/useViewerUrl";
+import { Viewer } from "@/features/viewer/Viewer";
 import { api } from "@/lib/api";
 import { BATCH_LIMIT_MESSAGE, MAX_BATCH_PATHS } from "@/lib/validation";
 import type { Entry, Share, SortKey, SortOrder } from "@/types/api";
@@ -81,6 +84,12 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
     navigate(explorerHref(shareId, target));
   }
 
+  /** Un archivo de la búsqueda se abre en el visor, dentro de su carpeta. */
+  function openFile(filePath: string) {
+    setSearchText("");
+    navigate(viewerHref(shareId, filePath), { state: { viewer: true } });
+  }
+
   const folderName = splitPath(path).at(-1) ?? shareName;
 
   return (
@@ -117,7 +126,7 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
           shareName={shareName}
           query={activeQuery}
           onOpenFolder={openFolder}
-          onDownloadFile={downloads.downloadFile}
+          onOpenFile={openFile}
         />
       ) : (
         <FolderView
@@ -167,7 +176,7 @@ function SearchBox({
             onChange("");
           }
         }}
-        className="min-h-10 w-full rounded-sm border border-line bg-surface pl-9 pr-9 text-base text-fg sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+        className="min-h-10 w-full rounded-sm border border-control bg-surface pl-9 pr-9 text-base text-fg sm:text-sm [&::-webkit-search-cancel-button]:hidden"
       />
       {value && (
         <button
@@ -291,10 +300,41 @@ function FolderView({
   const { fetchNextPage } = listing;
   const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage]);
 
+  /** Página siguiente para el visor: todas las entradas cargadas tras pedirla. */
+  const loadMoreForViewer = useCallback(async (): Promise<MoreEntries | null> => {
+    const result = await fetchNextPage();
+    if (result.isFetchNextPageError || !result.data) return null;
+    return {
+      entries: result.data.pages.flatMap((item) => item.entries),
+      hasNextPage: result.hasNextPage,
+    };
+  }, [fetchNextPage]);
+
+  const viewer = useFolderViewer({
+    entries,
+    hasNextPage: listing.hasNextPage,
+    isFetchingNextPage: listing.isFetchingNextPage,
+    fetchNextPageFailed: listing.isFetchNextPageError,
+    loadMore: loadMoreForViewer,
+  });
+
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [menu, setMenu] = useState<{ entry: Entry; anchor: HTMLElement } | null>(null);
   const [focusPath, setFocusPath] = useState<string | null>(null);
   const clearFocusPath = useCallback(() => setFocusPath(null), []);
+
+  // Al cerrar el visor, el foco vuelve a la fila del último archivo mostrado.
+  const lastViewed = useRef<string | null>(null);
+  useEffect(() => {
+    if (viewer.name !== null) {
+      lastViewed.current = viewer.name;
+      return;
+    }
+    const last = lastViewed.current;
+    lastViewed.current = null;
+    const target = last === null ? undefined : entries.find((entry) => entry.name === last);
+    if (target) setFocusPath(target.path);
+  }, [viewer.name, entries]);
 
   /** Máximo de rutas por petición: se bloquea la acción con un aviso claro. */
   function withinLimit(count: number): boolean {
@@ -369,6 +409,7 @@ function FolderView({
     // El diálogo que se abre a continuación devolverá el foco al botón «⋯».
     anchor.focus();
     if (action === "open") open(entry);
+    else if (action === "download") downloads.downloadFile(entry.path);
     else if (action === "rename") startRename(entry);
     else if (action === "move") startMove([entry]);
     else startDelete([entry]);
@@ -382,7 +423,7 @@ function FolderView({
   function open(entry: Entry) {
     if (entry.disabled) return;
     if (entry.kind === "dir") onOpenFolder(entry.path);
-    else if (entry.kind === "file") downloads.downloadFile(entry.path);
+    else if (entry.kind === "file") viewer.open(entry.name);
   }
 
   if (listing.isPending) return <ListingSkeleton />;
@@ -465,6 +506,20 @@ function FolderView({
         <DropOverlay folderName={folderName} onDrop={(picked) => void uploadFlow.start(picked)} />
       )}
       {uploadFlow.dialogs}
+      {viewer.name !== null && (
+        <Viewer
+          shareId={shareId}
+          name={viewer.name}
+          entry={viewer.entry}
+          status={viewer.status}
+          position={viewer.position}
+          onPrevious={viewer.onPrevious}
+          onNext={viewer.onNext}
+          navigating={viewer.navigating}
+          onClose={viewer.close}
+          onDownload={(entry) => downloads.downloadFile(entry.path)}
+        />
+      )}
       {menu && (
         <EntryMenu
           entry={menu.entry}
@@ -544,7 +599,7 @@ function CompactSort({
         id="orden-movil"
         value={sort}
         onChange={(event) => onSort(event.target.value as SortKey)}
-        className="min-h-10 rounded-sm border border-line bg-surface px-2 text-fg"
+        className="min-h-10 rounded-sm border border-control bg-surface px-2 text-fg"
       >
         {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
           <option key={key} value={key}>

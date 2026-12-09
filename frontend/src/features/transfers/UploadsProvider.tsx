@@ -58,6 +58,10 @@ export interface UploadsApi {
   resolveConflict: (id: string, policy: UploadPolicy) => Promise<void>;
   clearCompleted: () => void;
   setMinimized: (minimized: boolean) => void;
+  /** Muestra y despliega el panel y le da el foco («Transferencias» del menú). */
+  showPanel: () => void;
+  /** Oculta el panel abierto a mano (solo se oculta del todo si no hay subidas). */
+  hidePanel: () => void;
   /** Detiene todo y vacía el panel (al cerrar sesión). */
   reset: () => void;
 }
@@ -444,6 +448,9 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const showPanel = useCallback(() => dispatch({ type: "show" }), []);
+  const hidePanel = useCallback(() => dispatch({ type: "hide" }), []);
+
   const reset = useCallback(() => {
     for (const id of runtimes.current.keys()) stop(id);
     runtimes.current.clear();
@@ -464,9 +471,24 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
       resolveConflict,
       clearCompleted,
       setMinimized,
+      showPanel,
+      hidePanel,
       reset,
     }),
-    [state, enqueue, pause, resume, retry, cancel, resolveConflict, clearCompleted, setMinimized, reset],
+    [
+      state,
+      enqueue,
+      pause,
+      resume,
+      retry,
+      cancel,
+      resolveConflict,
+      clearCompleted,
+      setMinimized,
+      showPanel,
+      hidePanel,
+      reset,
+    ],
   );
 
   return <UploadsContext.Provider value={value}>{children}</UploadsContext.Provider>;

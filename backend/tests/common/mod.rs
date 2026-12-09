@@ -16,6 +16,7 @@ use axum::http::{HeaderMap, Method, Request, StatusCode};
 use axum::Router;
 use discodrilo::clock::Clock;
 use discodrilo::config::Config;
+use discodrilo::db::Db;
 use discodrilo::AppState;
 use http_body_util::BodyExt;
 use serde_json::{json, Value};
@@ -281,10 +282,19 @@ async fn build_state(
         path_string(shares.to_path_buf()),
     );
     let config = Config::from_lookup(|name| vars.get(name).cloned()).expect("config válida");
-    AppState::initialize(config, clock)
+    // Con muchas pruebas en paralelo (y E/S lenta en Windows o Docker) abrir y
+    // migrar puede esperar más que los 30 s de producción. El error completo
+    // (Debug) distingue `PoolTimedOut` de «database is locked».
+    let db = Db::open_with_acquire_timeout(&config.data_dir, TEST_ACQUIRE_TIMEOUT)
         .await
-        .expect("estado inicializado")
+        .unwrap_or_else(|error| panic!("base de datos de prueba no abierta: {error:?}"));
+    AppState::initialize_with_db(config, clock, db)
+        .await
+        .unwrap_or_else(|error| panic!("estado no inicializado: {error:?}"))
 }
+
+/// Espera por conexión del pool en las pruebas (producción: 30 s).
+const TEST_ACQUIRE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
 fn path_string(path: PathBuf) -> String {
     path.into_os_string()

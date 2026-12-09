@@ -1,9 +1,9 @@
-import { Download, FolderInput, FolderOpen, Pencil, Trash2, type LucideIcon } from "lucide-react";
+import { Download, Eye, FolderInput, FolderOpen, Pencil, Trash2, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import type { Entry } from "@/types/api";
 
-export type EntryAction = "open" | "rename" | "move" | "delete";
+export type EntryAction = "open" | "download" | "rename" | "move" | "delete";
 
 interface EntryMenuProps {
   entry: Entry;
@@ -31,7 +31,10 @@ export function EntryMenu({ entry, canEdit, onAction, onClose }: EntryMenuProps)
   const items: Item[] = [
     entry.kind === "dir"
       ? { action: "open", label: "Abrir", icon: FolderOpen }
-      : { action: "open", label: "Descargar", icon: Download },
+      : { action: "open", label: "Abrir", icon: Eye },
+    ...(entry.kind === "file"
+      ? [{ action: "download", label: "Descargar", icon: Download } as Item]
+      : []),
     ...(canEdit
       ? [
           { action: "rename", label: "Renombrar", icon: Pencil } as Item,

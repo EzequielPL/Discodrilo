@@ -5,7 +5,7 @@
 use std::borrow::Cow;
 
 use axum::extract::State;
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, LOCATION};
+use axum::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, LOCATION};
 use axum::http::{HeaderName, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
@@ -16,6 +16,16 @@ use crate::AppState;
 
 /// Ruta de la pantalla de bienvenida en la SPA.
 pub const WELCOME_ROUTE: &str = "/bienvenida";
+
+/// CSP de la SPA (index.html y recursos; ADR 0027 §12). Solo código propio: sin
+/// scripts en línea ni `eval`; pdf.js y su worker son chunks del mismo origen.
+/// `'unsafe-inline'` en estilos cubre los atributos `style` de React; `data:` y
+/// `blob:` en imágenes, las que generan el navegador y pdf.js. No se aplica a
+/// `/api` (JSON y el visor, con su propia CSP) ni a `/mcp`.
+pub const CONTENT_SECURITY_POLICY_VALUE: &str = "default-src 'self'; script-src 'self'; \
+    worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
+    font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; \
+    frame-ancestors 'none'; form-action 'self'";
 
 #[derive(rust_embed::Embed)]
 #[folder = "../frontend/dist/"]
@@ -81,10 +91,16 @@ fn redirect(to: &'static str) -> Response {
         .into_response()
 }
 
-fn file_response(path: &str, data: Cow<'static, [u8]>, immutable: bool) -> Response {
+/// Tipo MIME de un recurso de la SPA por su extensión (`.woff2` → `font/woff2`,
+/// `.mjs` del worker de pdf.js → JavaScript…); desconocido → `application/octet-stream`.
+pub fn content_type(path: &str) -> HeaderValue {
     let mime = mime_guess::from_path(path).first_or_octet_stream();
-    let content_type = HeaderValue::from_str(mime.as_ref())
-        .unwrap_or(HeaderValue::from_static("application/octet-stream"));
+    HeaderValue::from_str(mime.as_ref())
+        .unwrap_or(HeaderValue::from_static("application/octet-stream"))
+}
+
+fn file_response(path: &str, data: Cow<'static, [u8]>, immutable: bool) -> Response {
+    let content_type = content_type(path);
     let cache = if immutable {
         "public, max-age=31536000, immutable"
     } else {
@@ -94,6 +110,10 @@ fn file_response(path: &str, data: Cow<'static, [u8]>, immutable: bool) -> Respo
         [
             (CONTENT_TYPE, content_type),
             (CACHE_CONTROL, HeaderValue::from_static(cache)),
+            (
+                CONTENT_SECURITY_POLICY,
+                HeaderValue::from_static(CONTENT_SECURITY_POLICY_VALUE),
+            ),
             (
                 HeaderName::from_static("x-content-type-options"),
                 HeaderValue::from_static("nosniff"),

@@ -202,6 +202,14 @@ paths:
           headers:
             Set-Cookie:
               $ref: "#/components/headers/ClearSessionCookie"
+            Clear-Site-Data:
+              description: |
+                Siempre `"cache"`: el navegador vacía su caché HTTP del origen para
+                que no queden previsualizaciones (ADR 0027 §12). No borra cookies
+                ni almacenamiento.
+              schema:
+                type: string
+                const: '"cache"'
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
         "401":
@@ -1263,16 +1271,112 @@ paths:
         default:
           $ref: "#/components/responses/Error"
   /shares/{share_id}/preview:
+    parameters:
+      - $ref: "#/components/parameters/ShareId"
+      - $ref: "#/components/parameters/Path"
+      - $ref: "#/components/parameters/RangeHeader"
+      - $ref: "#/components/parameters/IfRangeHeader"
     get:
       tags: [shares]
       operationId: previewFile
       summary: "Contenido para el visor con cabeceras seguras; SVG sin scripts (RF-9)."
-      parameters:
-        - $ref: "#/components/parameters/ShareId"
-        - $ref: "#/components/parameters/Path"
+      description: |
+        Requiere `view` o `edit` en el share (el admin siempre); un share `ro` se
+        sigue pudiendo ver. Mismas reglas de ruta, ocultos y symlinks que la
+        descarga, que se aplican antes de mirar el tipo (ADR 0024, 0027).
+
+        El tipo se decide solo por la extensión del nombre, sin distinguir
+        mayúsculas, contra una lista cerrada; nunca se examina el contenido:
+        - Imagen: jpg/jpeg, png, gif, webp, avif, bmp, ico, svg (`image/svg+xml`).
+        - PDF: pdf (`application/pdf`).
+        - Texto, siempre `text/plain; charset=utf-8` (HTML y XML incluidos, nunca
+          se interpretan): txt, md, log, csv, tsv, json, xml, yaml, yml, toml,
+          ini, conf, cfg, env, srt, vtt, nfo, sh, bash, ps1, bat, py, js, mjs,
+          cjs, ts, tsx, jsx, css, scss, html, htm, rs, go, java, kt, c, h, cpp,
+          hpp, cs, rb, php, sql, lua, swift, dockerfile, gitignore.
+
+        Sin extensión u otra extensión → 415. Un texto de más de 1 MiB
+        (1 048 576 bytes) → 413, también con `Range`; imágenes y PDF no tienen
+        límite. `Range`, `ETag` e `If-Range` como en la descarga; no se evalúa
+        `If-None-Match` (nunca 304). Navegable con un enlace normal: GET no exige
+        CSRF. Llevan `X-Content-Type-Options: nosniff` el contenido (200/206) y
+        los errores que decide el propio visor (400 de ruta o carpeta, 403, 404,
+        413, 415, 416); los rechazos previos (401 sin sesión, 409
+        SETUP_REQUIRED, 400 por parámetros de consulta mal formados) son errores
+        JSON comunes de la API, con `no-store` y sin esa cabecera.
       responses:
-        "200": { description: Contenido }
-        default: { $ref: "#/components/responses/Error" }
+        "200":
+          $ref: "#/components/responses/PreviewContent"
+        "206":
+          $ref: "#/components/responses/PartialPreviewContent"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: ruta no válida o la ruta es una carpeta (también la raíz)."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: sin acceso al share (ADR 0014) o la ruta es un symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404, ADR 0024 §13) o un archivo especial."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe, la ruta no existe o algún componente es oculto (ADR 0024)."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "413":
+          $ref: "#/components/responses/Error"
+          description: "PAYLOAD_TOO_LARGE: texto de más de 1 MiB; hay que descargarlo."
+        "415":
+          $ref: "#/components/responses/Error"
+          description: "UNSUPPORTED_FILE_TYPE: la extensión no está en la lista del visor; hay que descargarlo."
+        "416":
+          $ref: "#/components/responses/RangeNotSatisfiable"
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        default:
+          $ref: "#/components/responses/Error"
+    head:
+      tags: [shares]
+      operationId: headPreview
+      summary: Metadatos del contenido del visor.
+      description: |
+        Mismas reglas, estados y cabeceras que GET, sin cuerpo (tampoco en los
+        errores).
+      responses:
+        "200":
+          $ref: "#/components/responses/PreviewHead"
+        "206":
+          $ref: "#/components/responses/PartialPreviewHead"
+        "400":
+          $ref: "#/components/responses/ErrorHead"
+          description: "INVALID_INPUT: ruta no válida o la ruta es una carpeta."
+        "401":
+          $ref: "#/components/responses/ErrorHead"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/ErrorHead"
+          description: "FORBIDDEN: sin acceso al share o symlink deshabilitado externo o en bucle."
+        "404":
+          $ref: "#/components/responses/ErrorHead"
+          description: "NOT_FOUND: el share o la ruta no existen, o algún componente es oculto."
+        "409":
+          $ref: "#/components/responses/ErrorHead"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "413":
+          $ref: "#/components/responses/ErrorHead"
+          description: "PAYLOAD_TOO_LARGE: texto de más de 1 MiB."
+        "415":
+          $ref: "#/components/responses/ErrorHead"
+          description: "UNSUPPORTED_FILE_TYPE: tipo no admitido por el visor."
+        "416":
+          $ref: "#/components/responses/RangeNotSatisfiableHead"
+        "503":
+          $ref: "#/components/responses/ErrorHead"
+          description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
+        default:
+          $ref: "#/components/responses/ErrorHead"
   /shares/{share_id}/upload-plan:
     post:
       tags: [uploads]
@@ -2157,6 +2261,39 @@ components:
       schema:
         type: string
         const: nosniff
+    PreviewCacheControl:
+      description: El navegador puede guardar el contenido del visor, pero siempre lo revalida.
+      schema:
+        type: string
+        const: private, no-cache
+    PreviewContentType:
+      description: |
+        Según la extensión (ADR 0027 §2): `image/jpeg`, `image/png`, `image/gif`,
+        `image/webp`, `image/avif`, `image/bmp`, `image/x-icon`, `image/svg+xml`,
+        `application/pdf` o `text/plain; charset=utf-8`.
+      schema:
+        type: string
+    InlineDisposition:
+      description: |
+        `inline; filename="<ascii>"; filename*=UTF-8''<nombre codificado>`, con los
+        mismos nombres que la descarga.
+      schema:
+        type: string
+    PreviewCsp:
+      description: Sin scripts ni recursos externos; `sandbox` por si se abre directamente.
+      schema:
+        type: string
+        const: "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox"
+    CorpSameOrigin:
+      description: Solo lo puede incrustar el propio origen.
+      schema:
+        type: string
+        const: same-origin
+    NoReferrer:
+      description: No se envía `Referer` desde el contenido.
+      schema:
+        type: string
+        const: no-referrer
 
     TusResumable:
       description: Versión de tus del servidor (en todas las respuestas tus).
@@ -2308,6 +2445,134 @@ components:
           $ref: "#/components/headers/NoSniff"
         Content-Range:
           $ref: "#/components/headers/ContentRange"
+    PreviewContent:
+      description: Archivo completo para el visor.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/PreviewCacheControl"
+        Content-Type:
+          $ref: "#/components/headers/PreviewContentType"
+        Content-Length:
+          $ref: "#/components/headers/ContentLength"
+        Accept-Ranges:
+          $ref: "#/components/headers/AcceptRanges"
+        ETag:
+          $ref: "#/components/headers/ETag"
+        Last-Modified:
+          $ref: "#/components/headers/LastModified"
+        Content-Disposition:
+          $ref: "#/components/headers/InlineDisposition"
+        X-Content-Type-Options:
+          $ref: "#/components/headers/NoSniff"
+        Content-Security-Policy:
+          $ref: "#/components/headers/PreviewCsp"
+        Cross-Origin-Resource-Policy:
+          $ref: "#/components/headers/CorpSameOrigin"
+        Referrer-Policy:
+          $ref: "#/components/headers/NoReferrer"
+      content:
+        image/*:
+          schema:
+            type: string
+            contentMediaType: image/*
+        application/pdf:
+          schema:
+            type: string
+            contentMediaType: application/pdf
+        text/plain:
+          schema:
+            type: string
+    PartialPreviewContent:
+      description: Rango solicitado del archivo para el visor.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/PreviewCacheControl"
+        Content-Type:
+          $ref: "#/components/headers/PreviewContentType"
+        Content-Length:
+          $ref: "#/components/headers/ContentLength"
+        Accept-Ranges:
+          $ref: "#/components/headers/AcceptRanges"
+        ETag:
+          $ref: "#/components/headers/ETag"
+        Last-Modified:
+          $ref: "#/components/headers/LastModified"
+        Content-Disposition:
+          $ref: "#/components/headers/InlineDisposition"
+        X-Content-Type-Options:
+          $ref: "#/components/headers/NoSniff"
+        Content-Security-Policy:
+          $ref: "#/components/headers/PreviewCsp"
+        Cross-Origin-Resource-Policy:
+          $ref: "#/components/headers/CorpSameOrigin"
+        Referrer-Policy:
+          $ref: "#/components/headers/NoReferrer"
+        Content-Range:
+          $ref: "#/components/headers/ContentRange"
+      content:
+        image/*:
+          schema:
+            type: string
+            contentMediaType: image/*
+        application/pdf:
+          schema:
+            type: string
+            contentMediaType: application/pdf
+        text/plain:
+          schema:
+            type: string
+    PreviewHead:
+      description: Cabeceras del contenido completo del visor, sin cuerpo.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/PreviewCacheControl"
+        Content-Type:
+          $ref: "#/components/headers/PreviewContentType"
+        Content-Length:
+          $ref: "#/components/headers/ContentLength"
+        Accept-Ranges:
+          $ref: "#/components/headers/AcceptRanges"
+        ETag:
+          $ref: "#/components/headers/ETag"
+        Last-Modified:
+          $ref: "#/components/headers/LastModified"
+        Content-Disposition:
+          $ref: "#/components/headers/InlineDisposition"
+        X-Content-Type-Options:
+          $ref: "#/components/headers/NoSniff"
+        Content-Security-Policy:
+          $ref: "#/components/headers/PreviewCsp"
+        Cross-Origin-Resource-Policy:
+          $ref: "#/components/headers/CorpSameOrigin"
+        Referrer-Policy:
+          $ref: "#/components/headers/NoReferrer"
+    PartialPreviewHead:
+      description: Cabeceras del contenido parcial del visor, sin cuerpo.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/PreviewCacheControl"
+        Content-Type:
+          $ref: "#/components/headers/PreviewContentType"
+        Content-Length:
+          $ref: "#/components/headers/ContentLength"
+        Accept-Ranges:
+          $ref: "#/components/headers/AcceptRanges"
+        ETag:
+          $ref: "#/components/headers/ETag"
+        Last-Modified:
+          $ref: "#/components/headers/LastModified"
+        Content-Disposition:
+          $ref: "#/components/headers/InlineDisposition"
+        X-Content-Type-Options:
+          $ref: "#/components/headers/NoSniff"
+        Content-Security-Policy:
+          $ref: "#/components/headers/PreviewCsp"
+        Cross-Origin-Resource-Policy:
+          $ref: "#/components/headers/CorpSameOrigin"
+        Referrer-Policy:
+          $ref: "#/components/headers/NoReferrer"
+        Content-Range:
+          $ref: "#/components/headers/ContentRange"
     RangeNotSatisfiable:
       description: "RANGE_NOT_SATISFIABLE: el rango empieza más allá del final del archivo."
       headers:
@@ -2357,7 +2622,7 @@ components:
       description: Mismos códigos en REST y MCP (backend/src/error.rs).
       enum:
         - INVALID_INPUT              # 400
-        - UNSUPPORTED_FILE_TYPE      # 400
+        - UNSUPPORTED_FILE_TYPE      # 415
         - UNAUTHENTICATED            # 401
         - FORBIDDEN                  # 403
         - SHARE_READ_ONLY            # 403

@@ -424,6 +424,7 @@ describe("Explorador › móvil", () => {
     const menu = screen.getByRole("menu", { name: "informe.pdf" });
     const items = within(menu).getAllByRole("menuitem");
     expect(items.map((item) => item.textContent)).toEqual([
+      "Abrir",
       "Descargar",
       "Renombrar",
       "Mover a…",

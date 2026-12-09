@@ -1,12 +1,13 @@
 //! Lectura de archivos de un share: listado, información, búsqueda, descarga con
-//! `Range` y ZIP en dos pasos (RF-4, RF-6, RF-10, ADR 0019, 0024). Los handlers
+//! `Range`, ZIP en dos pasos y visor (RF-4, RF-6, RF-9, RF-10, ADR 0019, 0024,
+//! 0027). Los handlers
 //! solo traducen HTTP; la autorización está en los dominios.
 
 use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::header::{
-    ACCEPT_RANGES, ALLOW, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG,
-    IF_RANGE, LAST_MODIFIED, RANGE,
+    ACCEPT_RANGES, ALLOW, CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE,
+    CONTENT_SECURITY_POLICY, CONTENT_TYPE, ETAG, IF_RANGE, LAST_MODIFIED, RANGE, REFERRER_POLICY,
 };
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -18,6 +19,7 @@ use crate::db;
 use crate::downloads::{self, archive, RangePlan};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::filesystem::{Entry, EntryKind};
+use crate::preview;
 use crate::search::{self, LimitReason};
 use crate::shares::browse::{self, ListOptions};
 use crate::AppState;
@@ -158,6 +160,76 @@ pub async fn download(
     headers: HeaderMap,
 ) -> AppResult<Response> {
     let opened = downloads::open(&state, auth.principal(), &share_id, &query.path).await?;
+    let disposition = downloads::content_disposition(&opened.entry.name);
+    serve_file(
+        &method,
+        &headers,
+        opened,
+        None,
+        &disposition,
+        HeaderMap::new(),
+    )
+}
+
+/// Cabeceras de seguridad del visor (ADR 0027 §3), salvo `Content-Disposition`.
+/// `Cache-Control` sustituye al `no-store` de la API: el navegador puede guardar
+/// el contenido, pero siempre lo revalida.
+fn preview_headers() -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(preview::CONTENT_SECURITY_POLICY),
+    );
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+    headers.insert(
+        HeaderName::from_static("cross-origin-resource-policy"),
+        HeaderValue::from_static("same-origin"),
+    );
+    headers.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    headers
+}
+
+/// Contenido para el visor (RF-9, ADR 0027). Mismas reglas de acceso, `Range`,
+/// `ETag` e `If-Range` que la descarga; los errores llevan también `nosniff`.
+pub async fn preview(
+    State(state): State<AppState>,
+    auth: Authenticated,
+    method: Method,
+    Path(share_id): Path<String>,
+    ApiQuery(query): ApiQuery<PathQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let served = async {
+        let opened = preview::open(&state, auth.principal(), &share_id, &query.path).await?;
+        let disposition = downloads::inline_disposition(&opened.download.entry.name);
+        serve_file(
+            &method,
+            &headers,
+            opened.download,
+            Some(opened.content_type),
+            &disposition,
+            preview_headers(),
+        )
+    }
+    .await;
+    let mut response = served.unwrap_or_else(IntoResponse::into_response);
+    let (name, value) = NOSNIFF;
+    response.headers_mut().insert(name, value);
+    response
+}
+
+/// Responde con el archivo abierto: 200 completo, 206 con un rango o 416, según
+/// `Range` e `If-Range` (ADR 0024 §5, §9). `HEAD` lleva las mismas cabeceras sin
+/// cuerpo. `content_type` sustituye al MIME de la descarga; `extra` se añade a
+/// las respuestas 200 y 206 (el 416 es un error común con `nosniff`).
+fn serve_file(
+    method: &Method,
+    headers: &HeaderMap,
+    opened: downloads::FileDownload,
+    content_type: Option<&str>,
+    disposition: &str,
+    extra: HeaderMap,
+) -> AppResult<Response> {
     let entry = &opened.entry;
     let size = entry.size.unwrap_or(0);
     let text = |name| {
@@ -181,11 +253,12 @@ pub async fn download(
             .insert(CONTENT_RANGE, header_value(&format!("bytes */{size}"))?);
         return Ok(response);
     }
-    response_headers.insert(CONTENT_TYPE, header_value(&opened.mime)?);
+    response_headers.extend(extra);
     response_headers.insert(
-        CONTENT_DISPOSITION,
-        header_value(&downloads::content_disposition(&entry.name))?,
+        CONTENT_TYPE,
+        header_value(content_type.unwrap_or(&opened.mime))?,
     );
+    response_headers.insert(CONTENT_DISPOSITION, header_value(disposition)?);
     if let Some(etag) = entry.etag() {
         response_headers.insert(ETAG, header_value(&etag)?);
     }
@@ -203,7 +276,7 @@ pub async fn download(
         _ => (StatusCode::OK, 0, size),
     };
     response_headers.insert(CONTENT_LENGTH, HeaderValue::from(len));
-    let body = if method == Method::HEAD {
+    let body = if *method == Method::HEAD {
         Body::empty()
     } else {
         Body::from_stream(downloads::file_stream(opened.file, start, len))

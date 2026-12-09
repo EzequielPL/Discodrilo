@@ -31,6 +31,7 @@ añadir una, usa la skill `discodrilo-registrar-decision`.
 | [0024](0024-lectura-listado-busqueda-zip.md) | Listado paginado, symlinks, búsqueda, `Range` y ZIP | aceptada |
 | [0025](0025-gestion-y-papelera.md) | Gestión de archivos y papelera | aceptada |
 | [0026](0026-subida-reanudable.md) | Subida reanudable tus: offset, publicación, conflictos y limpieza | aceptada |
+| [0027](0027-visor-e-interfaz.md) | Visor (tipos, cabeceras, pdf.js), menú, tipografía, accesibilidad y E2E | aceptada |
 
 Repositorio: `EzequielPL/Discodrilo`; imagen: `ghcr.io/ezequielpl/discodrilo`.
 Resultados de la fase 0: [docs/spikes/fase0.md](../spikes/fase0.md).

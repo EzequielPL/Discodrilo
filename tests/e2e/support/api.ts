@@ -1,0 +1,65 @@
+// Ayudas para las pruebas: API REST con la sesión de cada cuenta y archivos en disco.
+
+import { request, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { BASE_URL, SHARES, SHARES_DIR, authFile, type Role } from "./entorno";
+
+export const API = "/api/v1";
+
+/** Cliente REST con la sesión guardada de `role` y su token CSRF (ADR 0018). */
+export async function apiAs(role: Role): Promise<{ api: APIRequestContext; csrf: string }> {
+  const api = await request.newContext({ baseURL: BASE_URL, storageState: authFile(role) });
+  const me = await api.get(`${API}/me`);
+  if (!me.ok()) throw new Error(`GET /me como ${role}: ${me.status()}`);
+  const { csrf_token: csrf } = (await me.json()) as { csrf_token: string };
+  return { api, csrf };
+}
+
+let shareIds: Record<string, string> | null = null;
+
+/** Id de un share por su nombre (consulta como admin una vez por worker). */
+export async function shareId(name: string = SHARES.documentos): Promise<string> {
+  if (!shareIds) {
+    const { api } = await apiAs("admin");
+    const body = (await (await api.get(`${API}/shares`)).json()) as {
+      shares: { id: string; name: string }[];
+    };
+    shareIds = Object.fromEntries(body.shares.map((share) => [share.name, share.id]));
+    await api.dispose();
+  }
+  const id = shareIds[name];
+  if (!id) throw new Error(`No existe el share ${name}`);
+  return id;
+}
+
+/** URL del explorador (mismo formato que `explorerHref` del frontend). */
+export function explorerUrl(id: string, path = ""): string {
+  const segments = path.split("/").filter(Boolean).map(encodeURIComponent);
+  return `/s/${encodeURIComponent(id)}/${segments.join("/")}`;
+}
+
+/**
+ * Carpeta propia de una prueba dentro de Documentos, creada directamente en
+ * disco (el servidor lista el disco en cada petición). El nombre incluye el
+ * proyecto para que «escritorio» y «móvil» no se pisen.
+ */
+export function testFolder(info: TestInfo, base: string, files: Record<string, string | Buffer> = {}) {
+  const name = `${base}-${info.project.name === "móvil" ? "movil" : info.project.name}-${info.retry}`;
+  const dir = join(SHARES_DIR, SHARES.documentos, name);
+  mkdirSync(dir, { recursive: true });
+  for (const [file, content] of Object.entries(files)) writeFileSync(join(dir, file), content);
+  return { name, dir };
+}
+
+/** Fila del listado (rejilla) por nombre exacto del archivo o carpeta. */
+export function row(page: Page, name: string) {
+  return page
+    .getByRole("grid")
+    .getByRole("row")
+    .filter({ has: page.getByText(name, { exact: true }) });
+}
+
+export function isMobile(info: TestInfo): boolean {
+  return info.project.name === "móvil";
+}

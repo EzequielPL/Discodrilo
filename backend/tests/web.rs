@@ -84,3 +84,43 @@ async fn pages_only_accept_get_and_head() {
     let resp = app.send(Req::new(axum::http::Method::HEAD, "/")).await;
     assert_eq!(resp.status, StatusCode::OK);
 }
+
+#[test]
+fn asset_content_types() {
+    // Tipografías Geist (ADR 0027 §9), worker de pdf.js y el resto de la SPA.
+    for (path, expected) in [
+        ("assets/geist-latin-wght-normal-abc.woff2", "font/woff2"),
+        // Ambos tipos de JavaScript son válidos para módulos (RFC 9239).
+        ("assets/pdf.worker.min-abc.mjs", "application/javascript"),
+        ("assets/index-abc.js", "text/javascript"),
+        ("assets/index-abc.css", "text/css"),
+        ("logo.svg", "image/svg+xml"),
+        ("index.html", "text/html"),
+        ("sin-extension", "application/octet-stream"),
+    ] {
+        assert_eq!(discodrilo::web::content_type(path), expected, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn spa_responses_carry_csp_but_api_does_not() {
+    let app = TestApp::new().await;
+    app.setup_admin().await;
+    let expected = discodrilo::web::CONTENT_SECURITY_POLICY_VALUE;
+    assert!(expected.contains("script-src 'self';"), "{expected}");
+    assert!(expected.contains("frame-ancestors 'none'"), "{expected}");
+    // Ruta de la SPA (fallback a index.html) y recurso servido por su nombre.
+    for path in ["/", "/cuenta", "/index.html"] {
+        let resp = app.send(Req::get(path)).await;
+        assert_eq!(resp.status, StatusCode::OK, "{path}");
+        assert_eq!(
+            resp.header("content-security-policy"),
+            Some(expected),
+            "{path}"
+        );
+        assert_eq!(resp.header("x-frame-options"), Some("DENY"), "{path}");
+    }
+    let resp = app.send(Req::get("/api/v1/setup/status")).await;
+    assert_eq!(resp.status, StatusCode::OK);
+    assert_eq!(resp.header("content-security-policy"), None);
+}

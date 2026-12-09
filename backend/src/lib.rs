@@ -67,6 +67,16 @@ impl AppState {
     /// papelera y las subidas.
     pub async fn initialize(config: Config, clock: Clock) -> Result<Self, sqlx::Error> {
         let db = db::Db::open(&config.data_dir).await?;
+        Self::initialize_with_db(config, clock, db).await
+    }
+
+    /// Como [`AppState::initialize`] sobre una base de datos ya abierta (las
+    /// pruebas la abren con otra espera por conexión).
+    pub async fn initialize_with_db(
+        config: Config,
+        clock: Clock,
+        db: db::Db,
+    ) -> Result<Self, sqlx::Error> {
         let now = db::timestamp(clock.now());
         let shares = shares::Registry::discover(&db, &config.shares_dir, &now).await?;
         let has_users = db::users::any_exists(&db).await?;

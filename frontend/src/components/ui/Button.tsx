@@ -23,12 +23,16 @@ export function Button({
   type = "button",
   className = "",
   disabled,
+  autoFocus,
   children,
   ...rest
 }: ButtonProps) {
   return (
     <button
       type={type}
+      autoFocus={autoFocus}
+      // Marca para Dialog: el autoFocus de React se pierde si el <dialog> aún está cerrado.
+      data-autofocus={autoFocus || undefined}
       disabled={disabled || pending}
       aria-busy={pending || undefined}
       className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-sm border px-4 text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${VARIANTS[variant]} ${className}`}

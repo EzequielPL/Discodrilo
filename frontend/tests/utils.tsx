@@ -10,6 +10,8 @@ export interface MockReply {
   status?: number;
   body?: unknown;
   headers?: Record<string, string>;
+  /** Cuerpo tal cual (bytes o texto), en lugar de `body` en JSON. */
+  raw?: Uint8Array | string;
 }
 
 type Handler = MockReply | ((init: RequestInit, url: URL) => MockReply);
@@ -61,7 +63,8 @@ export function mockApi(routes: Record<string, Handler | Handler[]>) {
 
     const status = reply.status ?? 200;
     const hasBody = reply.body !== undefined && status !== 204;
-    return new Response(hasBody ? JSON.stringify(reply.body) : null, {
+    const payload = reply.raw ?? (hasBody ? JSON.stringify(reply.body) : null);
+    return new Response(payload, {
       status,
       headers: { "Content-Type": "application/json", ...reply.headers },
     });

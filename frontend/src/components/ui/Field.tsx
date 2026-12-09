@@ -7,7 +7,7 @@ import {
 } from "react";
 
 const CONTROL =
-  "min-h-10 w-full rounded-sm border border-line bg-surface px-3 text-base text-fg aria-[invalid=true]:border-danger sm:text-sm";
+  "min-h-10 w-full rounded-sm border border-control bg-surface px-3 text-base text-fg aria-[invalid=true]:border-danger sm:text-sm";
 
 interface FieldShellProps {
   id: string;

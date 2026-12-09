@@ -491,6 +491,8 @@ async fn logout_closes_session_and_clears_cookie() {
     let cookie = resp.session_set_cookie().expect("borra la cookie");
     assert!(cookie.starts_with("discodrilo_session=;"), "{cookie}");
     assert!(cookie.contains("Max-Age=0"));
+    // Las previsualizaciones no quedan en la caché del navegador; solo la caché.
+    assert_eq!(resp.header("clear-site-data"), Some("\"cache\""));
     assert_eq!(app.me_status(&admin).await, StatusCode::UNAUTHORIZED);
     // Solo se cierra esa sesión.
     assert_eq!(app.me_status(&other).await, StatusCode::OK);

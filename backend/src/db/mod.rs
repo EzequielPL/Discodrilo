@@ -30,9 +30,22 @@ pub struct Db {
     pool: SqlitePool,
 }
 
+/// Espera máxima por una conexión libre del pool en producción (el valor por
+/// defecto de sqlx, explícito). Agotarla da `PoolTimedOut`.
+pub const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(30);
+
 impl Db {
     /// Abre (o crea) la base de datos en `data_dir` y aplica las migraciones.
     pub async fn open(data_dir: &Path) -> Result<Self, sqlx::Error> {
+        Self::open_with_acquire_timeout(data_dir, ACQUIRE_TIMEOUT).await
+    }
+
+    /// Como [`Db::open`] con otra espera por conexión (las pruebas, con muchas
+    /// bases en paralelo y E/S lenta, usan una mayor).
+    pub async fn open_with_acquire_timeout(
+        data_dir: &Path,
+        acquire_timeout: Duration,
+    ) -> Result<Self, sqlx::Error> {
         let options = SqliteConnectOptions::from_str("sqlite:")?
             .filename(data_dir.join(DATABASE_FILE))
             .create_if_missing(true)
@@ -42,6 +55,7 @@ impl Db {
             .busy_timeout(Duration::from_secs(5));
         let pool = SqlitePoolOptions::new()
             .max_connections(8)
+            .acquire_timeout(acquire_timeout)
             .connect_with(options)
             .await?;
         MIGRATOR.run(&pool).await?;

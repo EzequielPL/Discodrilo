@@ -1,0 +1,132 @@
+import { expect, test, type Page } from "@playwright/test";
+import { API, apiAs, explorerUrl, isMobile, row, shareId } from "../support/api";
+import { authFile, SHARES, type Role } from "../support/entorno";
+
+const EDIT_ACTIONS = ["Nueva carpeta", "Renombrar", "Mover", "Eliminar"];
+
+async function openDocs(page: Page) {
+  await page.goto(explorerUrl(await shareId()));
+  await expect(page.getByRole("heading", { name: SHARES.documentos, level: 1 })).toBeVisible();
+  await expect(row(page, "notas.txt")).toBeVisible();
+}
+
+for (const role of ["admin", "editora"] as const satisfies Role[]) {
+  test.describe(`explorador como ${role}`, () => {
+    test.use({ storageState: authFile(role) });
+
+    test("ve las acciones de edición", async ({ page }, info) => {
+      await openDocs(page);
+      await expect(page.getByText("Permiso: Editar")).toBeVisible();
+      if (isMobile(info)) {
+        // Móvil: botón flotante de subida y menú por elemento con todas las acciones.
+        await expect(page.getByRole("button", { name: "Subir" })).toBeVisible();
+        await page.getByRole("button", { name: "Acciones de notas.txt" }).click();
+        const menu = page.getByRole("menu");
+        for (const name of ["Abrir", "Descargar", "Renombrar", "Mover a…", "Eliminar"]) {
+          await expect(menu.getByRole("menuitem", { name })).toBeVisible();
+        }
+        await page.keyboard.press("Escape");
+        await expect(menu).toBeHidden();
+      } else {
+        const toolbar = page.getByRole("toolbar", { name: "Acciones" });
+        await expect(toolbar.getByRole("button", { name: "Subir" })).toBeEnabled();
+        for (const name of EDIT_ACTIONS) {
+          await expect(toolbar.getByRole("button", { name, exact: true })).toBeVisible();
+        }
+        await row(page, "notas.txt").click();
+        await expect(toolbar.getByRole("button", { name: "Renombrar" })).toBeEnabled();
+        await expect(toolbar.getByRole("button", { name: "Eliminar" })).toBeEnabled();
+      }
+    });
+  });
+}
+
+test.describe("explorador como lector (`ver`)", () => {
+  test.use({ storageState: authFile("lector") });
+
+  test("solo ve, busca y descarga: sin acciones de edición", async ({ page }, info) => {
+    await openDocs(page);
+    await expect(page.getByText("Permiso: Ver")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Subir" })).toHaveCount(0);
+    for (const name of EDIT_ACTIONS) {
+      await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
+    }
+    await expect(page.getByRole("button", { name: "Descargar carpeta" })).toBeVisible();
+    if (isMobile(info)) {
+      await page.getByRole("button", { name: "Acciones de notas.txt" }).click();
+      const menu = page.getByRole("menu");
+      await expect(menu.getByRole("menuitem")).toHaveText(["Abrir", "Descargar"]);
+      await page.keyboard.press("Escape");
+    }
+
+    // Búsqueda: resultados con su ruta.
+    await page.getByRole("searchbox", { name: /Buscar en/ }).fill("notas");
+    const results = page.getByRole("list", { name: "Resultados" });
+    await expect(results.getByText("/Visor/d-notas.txt")).toBeVisible();
+    await expect(results.getByText("/notas.txt", { exact: true })).toBeVisible();
+    await page.getByRole("searchbox", { name: /Buscar en/ }).fill("no-existe-nada");
+    await expect(page.getByText("Sin resultados para «no-existe-nada».")).toBeVisible();
+
+    // Sin otras carpetas: el menú lateral solo ofrece Documentos y no hay Usuarios.
+    const nav = page.getByRole("navigation", { name: "Principal" });
+    await expect(nav.getByRole("list", { name: "Carpetas" }).getByRole("link")).toHaveText([
+      SHARES.documentos,
+    ]);
+    await expect(nav.getByRole("link", { name: "Usuarios" })).toHaveCount(0);
+  });
+
+  test("tampoco puede modificar por la API", async () => {
+    const { api, csrf } = await apiAs("lector");
+    const id = await shareId();
+    const headers = { "X-CSRF-Token": csrf };
+    const create = await api.post(`${API}/shares/${id}/folders`, {
+      headers,
+      data: { path: "", name: "intruso" },
+    });
+    expect(create.status()).toBe(403);
+    const rename = await api.post(`${API}/shares/${id}/rename`, {
+      headers,
+      data: { path: "notas.txt", new_name: "cambiado.txt" },
+    });
+    expect(rename.status()).toBe(403);
+    // Ni ve los shares sin permiso.
+    const other = await api.get(`${API}/shares/${await shareId(SHARES.fotos)}/entries`);
+    expect(other.status()).toBe(403);
+    await api.dispose();
+  });
+});
+
+test.describe("enlaces simbólicos", () => {
+  test.use({ storageState: authFile("admin") });
+  // En Windows crear symlinks exige privilegios: este caso corre en la CI (Linux).
+  test.skip(process.platform === "win32", "Depende de symlinks: solo Linux (CI)");
+
+  test("un symlink que sale del share aparece deshabilitado", async ({ page }) => {
+    await page.goto(explorerUrl(await shareId(), "Enlaces"));
+    const link = row(page, "fuera");
+    await expect(link).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByText("Enlace no disponible").first()).toBeAttached();
+  });
+});
+
+test.describe("tipografía", () => {
+  test.use({ storageState: authFile("admin") });
+
+  test("Geist se sirve localmente como font/woff2", async ({ page }) => {
+    const fonts: { url: string; type: string | undefined }[] = [];
+    page.on("response", (response) => {
+      if (response.url().endsWith(".woff2")) {
+        fonts.push({ url: response.url(), type: response.headers()["content-type"] });
+      }
+    });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Inicio", level: 1 })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(await page.evaluate(() => document.fonts.check('16px "Geist Variable"'))).toBe(true);
+    expect(fonts.length).toBeGreaterThan(0);
+    for (const font of fonts) {
+      expect(new URL(font.url).origin).toBe(new URL(page.url()).origin);
+      expect(font.type).toBe("font/woff2");
+    }
+  });
+});

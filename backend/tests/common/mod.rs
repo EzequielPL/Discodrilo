@@ -288,9 +288,15 @@ async fn build_state(
     let db = Db::open_with_acquire_timeout(&config.data_dir, TEST_ACQUIRE_TIMEOUT)
         .await
         .unwrap_or_else(|error| panic!("base de datos de prueba no abierta: {error:?}"));
-    AppState::initialize_with_db(config, clock, db)
+    let mut state = AppState::initialize_with_db(config, clock, db)
         .await
-        .unwrap_or_else(|error| panic!("estado no inicializado: {error:?}"))
+        .unwrap_or_else(|error| panic!("estado no inicializado: {error:?}"));
+    // El ejecutable de la prueba no es el servidor: el hijo de extracción PDF es el
+    // binario real (ADR 0029).
+    state.pdf = std::sync::Arc::new(discodrilo::text::pdf::Extractor::new(PathBuf::from(env!(
+        "CARGO_BIN_EXE_discodrilo"
+    ))));
+    state
 }
 
 /// Espera por conexión del pool en las pruebas (producción: 30 s).

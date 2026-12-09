@@ -3,12 +3,26 @@ use std::process::ExitCode;
 
 use discodrilo::clock::Clock;
 use discodrilo::config::Config;
-use discodrilo::{maintenance, privileges, AppState};
+use discodrilo::{maintenance, privileges, text, AppState};
 use tracing_subscriber::EnvFilter;
 
+/// Filtro del log si no hay `RUST_LOG`: rmcp solo avisa de lo anómalo.
+const DEFAULT_LOG_FILTER: &str = "info,rmcp=warn";
+
 fn main() -> ExitCode {
+    // Hijo de extracción PDF (ADR 0029): antes que nada, sin configuración,
+    // privilegios, runtime ni acceso a /data o /shares.
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == text::pdf::SUBCOMMAND)
+    {
+        return text::pdf_child::run();
+    }
+
     tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| DEFAULT_LOG_FILTER.into()),
+        )
         .init();
 
     let config = match Config::from_env() {

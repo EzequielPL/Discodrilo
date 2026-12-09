@@ -49,6 +49,16 @@ pub fn public_host<'a>(
     }
 }
 
+/// `Origin` del propio host público (setup, login y `/mcp`): mismo `host[:puerto]`
+/// sin distinguir mayúsculas. El esquema no se compara (detrás de un proxy TLS el
+/// servidor ve HTTP); un `Origin` sin esquema (`null`) o sin host no coincide.
+pub fn origin_matches_host(origin: &str, host: Option<&str>) -> bool {
+    let origin_host = origin
+        .split_once("://")
+        .map(|(_, rest)| rest.trim_end_matches('/'));
+    matches!((origin_host, host), (Some(o), Some(h)) if !o.is_empty() && o.eq_ignore_ascii_case(h))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -93,6 +103,17 @@ mod tests {
         );
         assert_eq!(public_host(proxy, None, host, &[proxy]), host);
         assert_eq!(public_host(ip("203.0.113.5"), fwd, host, &[proxy]), host);
+    }
+
+    #[test]
+    fn origin_must_be_the_public_host() {
+        let host = Some("archivos.casa:8080");
+        assert!(origin_matches_host("https://Archivos.casa:8080", host));
+        assert!(origin_matches_host("http://archivos.casa:8080/", host));
+        assert!(!origin_matches_host("https://archivos.casa", host));
+        assert!(!origin_matches_host("https://malo.example", host));
+        assert!(!origin_matches_host("null", host));
+        assert!(!origin_matches_host("https://archivos.casa:8080", None));
     }
 
     #[test]

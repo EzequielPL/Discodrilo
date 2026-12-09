@@ -9,9 +9,7 @@ edition = "2021"
 license = "MIT"
 publish = false
 
-# Dependencias compartidas. Las que aún no usa ningún crate se añadirán en la fase
-# que las necesite (ver docs/ROADMAP.md y docs/decisions/): rmcp (fase 6) y
-# pdf-extract (fase 6, ADR 0022).
+# Dependencias compartidas (ver docs/ROADMAP.md y docs/decisions/).
 [workspace.dependencies]
 argon2 = { version = "0.5", features = ["std"] }
 axum = "0.8"
@@ -19,9 +17,17 @@ base64 = "0.22"
 futures-util = { version = "0.3", default-features = false }
 cap-fs-ext = "4.0.3"
 cap-std = "4.0.3"
+# Solo pruebas: PDF comprimidos construidos a mano (ADR 0022, 0029).
+flate2 = "1.1.11"
 getrandom = "0.3"
 mime_guess = "2"
-nix = { version = "0.30", features = ["fs", "user"] }
+# Texto de PDF para `read_file`, en un subproceso con límites (ADR 0022, 0029).
+pdf-extract = "0.12.1"
+# `resource`, `process` y `signal`: límites del subproceso de extracción PDF (ADR 0029).
+nix = { version = "0.30", features = ["fs", "process", "resource", "signal", "user"] }
+# SDK MCP oficial (ADR 0003, 0028): solo servidor Streamable HTTP y macros de
+# herramientas; versión fija para controlar sus dependencias.
+rmcp = { version = "=3.11.0", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
 rust-embed = "8"
 rustix = { version = "1", features = ["fs"] }
 serde = { version = "1", features = ["derive"] }
@@ -31,7 +37,7 @@ sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio",
 subtle = "2"
 thiserror = "2"
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
-tokio = { version = "1", features = ["fs", "io-util", "macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "rt-multi-thread", "net", "process", "signal", "sync", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-normalization = "0.1"

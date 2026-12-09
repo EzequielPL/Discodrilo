@@ -42,6 +42,15 @@ pub enum PublishPolicy {
     Rename,
 }
 
+/// Qué hacer con las carpetas padre del destino al publicar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Parents {
+    /// Se crean las que falten (subidas tus, ADR 0026 §3).
+    Create,
+    /// Deben existir; si no → `NotFound` (`write_file`, ADR 0028 §4).
+    MustExist,
+}
+
 /// Motivo por el que no se pudo publicar (la subida conserva el staging).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PublishConflict {
@@ -270,6 +279,27 @@ impl ShareRoot {
         target: &SharePath,
         policy: PublishPolicy,
     ) -> FsResult<Published> {
+        self.publish(name, target, policy, Parents::Create)
+    }
+
+    /// Como [`Self::publish_staging`], pero sin crear carpetas: si la carpeta padre
+    /// desapareció desde la comprobación previa → `NotFound` (`write_file`).
+    pub fn publish_staging_into_existing(
+        &self,
+        name: &str,
+        target: &SharePath,
+        policy: PublishPolicy,
+    ) -> FsResult<Published> {
+        self.publish(name, target, policy, Parents::MustExist)
+    }
+
+    fn publish(
+        &self,
+        name: &str,
+        target: &SharePath,
+        policy: PublishPolicy,
+        parents: Parents,
+    ) -> FsResult<Published> {
         let (Some(parent), Some(file_name)) = (target.parent(), target.name()) else {
             return Err(FsError::Forbidden);
         };
@@ -277,7 +307,13 @@ impl ShareRoot {
         if !uploads.symlink_metadata(name)?.is_file() {
             return Err(FsError::Forbidden);
         }
-        let dir = match self.ensure_dirs(&parent) {
+        let dir = match parents {
+            Parents::Create => self.ensure_dirs(&parent),
+            Parents::MustExist => self
+                .resolve(&parent)
+                .and_then(|real| self.open_dir_nofollow(&real)),
+        };
+        let dir = match dir {
             Ok(dir) => dir,
             Err(FsError::ParentOccupied | FsError::NotADirectory) => {
                 return Ok(Published::Conflict(PublishConflict::ParentOccupied))
@@ -474,6 +510,29 @@ mod tests {
             b"nuevo"
         );
         assert!(!staging_exists(&root, "s1"));
+    }
+
+    #[test]
+    fn publish_into_existing_never_creates_parents() {
+        let (tmp, root) = fixture();
+        staged(&root, &tmp, "s1", b"nuevo");
+        let missing = root.publish_staging_into_existing(
+            "s1",
+            &path("docs/no-existe/b.txt"),
+            PublishPolicy::Fail,
+        );
+        assert!(matches!(missing, Err(FsError::NotFound)), "{missing:?}");
+        assert!(!tmp.path().join("docs/no-existe").exists());
+        assert!(staging_exists(&root, "s1"), "el staging se conserva");
+        assert_eq!(
+            root.publish_staging_into_existing("s1", &path("docs/b.txt"), PublishPolicy::Fail)
+                .expect("publica"),
+            Published::Done(path("docs/b.txt"))
+        );
+        assert_eq!(
+            std::fs::read(tmp.path().join("docs/b.txt")).expect("lee"),
+            b"nuevo"
+        );
     }
 
     #[test]

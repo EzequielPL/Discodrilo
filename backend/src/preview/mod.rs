@@ -1,6 +1,6 @@
 //! Previsualización de PDF, texto (≤ 1 MiB) e imágenes con cabeceras seguras;
-//! SVG sin scripts (RF-9, ADR 0027 §1–4). Extracción de texto PDF para MCP
-//! (fase 6, pendiente).
+//! SVG sin scripts (RF-9, ADR 0027 §1–4). La lectura como texto para MCP (también
+//! de PDF) está en `text`.
 //!
 //! El tipo se decide solo por la extensión del nombre, sin distinguir mayúsculas,
 //! contra una lista cerrada; nunca se examina el contenido. Todo el texto se sirve

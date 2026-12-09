@@ -27,8 +27,8 @@ mcp/ (rmcp)        ─┴─> servicio de dominio ─> permissions ─> filesyst
    `docs/api/openapi.yaml` y úsalo igual en MCP. Mensajes en español, sin rutas
    del host ni detalles internos.
 5. **Bloqueante fuera del executor**: E/S síncrona de disco, recorridos de
-   directorio, argon2 y extracción de PDF van en `tokio::task::spawn_blocking`
-   (o equivalente con concurrencia acotada).
+   directorio y argon2 van en `tokio::task::spawn_blocking` (o equivalente con
+   concurrencia acotada); la extracción de PDF, en un subproceso (ADR 0029).
 6. **Streaming**: subidas, descargas y ZIP nunca cargan el archivo en memoria.
    Respeta `Range`, contrapresión y límites.
 7. **SQLite ≠ disco**: no hay transacción común. Persiste un estado intermedio

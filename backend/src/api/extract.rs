@@ -196,18 +196,13 @@ impl FromRequestParts<AppState> for PreSessionCsrf {
             }
         }
         if let Some(origin) = header(ORIGIN.as_str()) {
-            let origin_host = origin
-                .split_once("://")
-                .map(|(_, rest)| rest.trim_end_matches('/'));
             let host = network::public_host(
                 peer,
                 header("x-forwarded-host"),
                 header(HOST.as_str()),
                 &state.config.trusted_proxies,
             );
-            let same =
-                matches!((origin_host, host), (Some(o), Some(h)) if o.eq_ignore_ascii_case(h));
-            if !same {
+            if !network::origin_matches_host(origin, host) {
                 return Err(csrf_rejected());
             }
         }

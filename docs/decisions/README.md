@@ -6,7 +6,7 @@ añadir una, usa la skill `discodrilo-registrar-decision`.
 | ADR | Decisión | Estado |
 |---|---|---|
 | [0001](0001-sqlx-sqlite.md) | `sqlx` con SQLite, WAL y migraciones | aceptada |
-| [0002](0002-imagen-alpine-musl-un-proceso.md) | Alpine + binario musl; un proceso que abandona privilegios | aceptada |
+| [0002](0002-imagen-alpine-musl-un-proceso.md) | Alpine + binario musl; un proceso que abandona privilegios | aceptada; precisada por 0029 |
 | [0003](0003-mcp-rmcp.md) | MCP con `rmcp` y Streamable HTTP en `/mcp` | aceptada |
 | [0004](0004-bibliotecas-frontend.md) | Bibliotecas del frontend | aceptada |
 | [0005](0005-subidas-tus.md) | Subidas tus: trozos de 8 MiB, preflight y revalidación | aceptada |
@@ -26,12 +26,14 @@ añadir una, usa la skill `discodrilo-registrar-decision`.
 | [0019](0019-descarga-zip-en-dos-pasos.md) | Descarga ZIP en dos pasos (`POST` + `GET`) | aceptada |
 | [0020](0020-confinamiento-con-cap-std.md) | Confinamiento de rutas con `cap-std` | aceptada |
 | [0021](0021-zip-en-streaming.md) | ZIP sin compresión en streaming con `zip` | aceptada |
-| [0022](0022-extraccion-de-texto-pdf.md) | Extracción de texto PDF con cuatro defensas | aceptada |
+| [0022](0022-extraccion-de-texto-pdf.md) | Extracción de texto PDF con cuatro defensas | sustituida en parte por 0029 |
 | [0023](0023-parametros-de-identidad.md) | Parámetros de identidad y alcance de la fase 1 | aceptada |
 | [0024](0024-lectura-listado-busqueda-zip.md) | Listado paginado, symlinks, búsqueda, `Range` y ZIP | aceptada |
 | [0025](0025-gestion-y-papelera.md) | Gestión de archivos y papelera | aceptada |
 | [0026](0026-subida-reanudable.md) | Subida reanudable tus: offset, publicación, conflictos y limpieza | aceptada |
 | [0027](0027-visor-e-interfaz.md) | Visor (tipos, cabeceras, pdf.js), menú, tipografía, accesibilidad y E2E | aceptada |
+| [0028](0028-servidor-mcp.md) | Servidor MCP sin estado: Origin, read_file, write_file, resultados y guía | aceptada |
+| [0029](0029-extraccion-pdf-en-subproceso.md) | Extracción de texto PDF en un subproceso del mismo binario, con límites | aceptada |
 
 Repositorio: `EzequielPL/Discodrilo`; imagen: `ghcr.io/ezequielpl/discodrilo`.
 Resultados de la fase 0: [docs/spikes/fase0.md](../spikes/fase0.md).

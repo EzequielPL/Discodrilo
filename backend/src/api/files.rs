@@ -12,6 +12,7 @@ use axum::http::header::{
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use rmcp::schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::extract::{ApiJson, ApiQuery, Authenticated};
@@ -29,16 +30,43 @@ const NOSNIFF: (HeaderName, HeaderValue) = (
     HeaderValue::from_static("nosniff"),
 );
 
-/// Entrada tal como la ve el cliente.
-#[derive(Serialize)]
+/// Valores de `kind` (solo para el `outputSchema` de MCP).
+#[derive(JsonSchema)]
+#[schemars(crate = "rmcp::schemars", rename_all = "lowercase")]
+#[allow(dead_code)]
+enum KindSchema {
+    File,
+    Dir,
+    Other,
+}
+
+/// Valores de `limit_reason` (solo para el `outputSchema` de MCP).
+#[derive(JsonSchema)]
+#[schemars(crate = "rmcp::schemars", rename_all = "lowercase")]
+#[allow(dead_code)]
+enum LimitReasonSchema {
+    Count,
+    Timeout,
+}
+
+/// Entrada tal como la ve el cliente (REST y MCP; el esquema es el `outputSchema`
+/// de las herramientas MCP).
+#[derive(Serialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
 pub struct EntryBody {
     name: String,
+    /// Ruta relativa al share, separada por `/` (`""` es la raíz).
     path: String,
+    /// `file`, `dir` u `other` (enlace deshabilitado o archivo especial).
+    #[schemars(with = "KindSchema")]
     kind: &'static str,
+    /// Bytes (solo archivos).
     size: Option<u64>,
+    /// Fecha de modificación (RFC 3339, UTC).
     modified: Option<String>,
     mime: Option<String>,
     symlink: bool,
+    /// No se puede abrir ni seguir (symlink externo, roto u oculto).
     disabled: bool,
 }
 
@@ -78,7 +106,8 @@ pub struct ListQuery {
     cursor: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
 pub struct ListBody {
     path: String,
     entries: Vec<EntryBody>,
@@ -99,12 +128,18 @@ pub async fn list_entries(
         query.cursor.as_deref(),
     )?;
     let listing = browse::list(&state, auth.principal(), &share_id, &query.path, options).await?;
-    Ok(Json(ListBody {
-        path: listing.path.to_string(),
-        entries: listing.entries.into_iter().map(EntryBody::from).collect(),
-        next_cursor: listing.next_cursor,
-        total: listing.total,
-    }))
+    Ok(Json(listing.into()))
+}
+
+impl From<browse::Listing> for ListBody {
+    fn from(listing: browse::Listing) -> Self {
+        Self {
+            path: listing.path.to_string(),
+            entries: listing.entries.into_iter().map(EntryBody::from).collect(),
+            next_cursor: listing.next_cursor,
+            total: listing.total,
+        }
+    }
 }
 
 pub async fn entry_info(
@@ -123,12 +158,26 @@ pub struct SearchQuery {
     q: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
 pub struct SearchBody {
     query: String,
     results: Vec<EntryBody>,
     truncated: bool,
+    /// `count` (200 resultados) o `timeout` (10 s); `null` si está completa.
+    #[schemars(with = "Option<LimitReasonSchema>")]
     limit_reason: Option<LimitReason>,
+}
+
+impl From<search::SearchOutcome> for SearchBody {
+    fn from(found: search::SearchOutcome) -> Self {
+        Self {
+            query: found.query,
+            results: found.results.into_iter().map(EntryBody::from).collect(),
+            truncated: found.truncated,
+            limit_reason: found.limit_reason,
+        }
+    }
 }
 
 pub async fn search(
@@ -138,12 +187,7 @@ pub async fn search(
     ApiQuery(query): ApiQuery<SearchQuery>,
 ) -> AppResult<Json<SearchBody>> {
     let found = search::search(&state, auth.principal(), &share_id, &query.q).await?;
-    Ok(Json(SearchBody {
-        query: found.query,
-        results: found.results.into_iter().map(EntryBody::from).collect(),
-        truncated: found.truncated,
-        limit_reason: found.limit_reason,
-    }))
+    Ok(Json(found.into()))
 }
 
 fn header_value(value: &str) -> AppResult<HeaderValue> {

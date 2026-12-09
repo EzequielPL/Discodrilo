@@ -26,6 +26,7 @@ pub mod downloads;
 pub mod preview;
 pub mod search;
 pub mod shares;
+pub mod text;
 pub mod trash;
 pub mod uploads;
 pub mod users;
@@ -60,6 +61,10 @@ pub struct AppState {
     pub archives: Arc<downloads::ArchiveStore>,
     /// Subidas con una petición que escribe o publica en curso (ADR 0026 §7).
     pub upload_locks: Arc<uploads::Locks>,
+    /// Extracción de texto PDF en subprocesos, de uno en uno (ADR 0022, 0029).
+    pub pdf: Arc<text::pdf::Extractor>,
+    /// Peticiones `/mcp` atendidas a la vez (ADR 0028 §11).
+    pub mcp_slots: Arc<tokio::sync::Semaphore>,
 }
 
 impl AppState {
@@ -94,6 +99,8 @@ impl AppState {
             )),
             archives: Arc::default(),
             upload_locks: Arc::default(),
+            pdf: Arc::new(text::pdf::Extractor::from_current_exe()),
+            mcp_slots: Arc::new(tokio::sync::Semaphore::new(mcp::MAX_CONCURRENT_REQUESTS)),
         };
         // Completa o deshace las operaciones de papelera interrumpidas (ADR 0025).
         trash::reconcile(&state).await;
@@ -107,6 +114,7 @@ impl AppState {
 pub fn app(state: AppState) -> Router {
     Router::new()
         .nest("/api/v1", api::router(state.clone()))
+        .merge(mcp::router(state.clone()))
         .merge(web::router())
         .with_state(state)
 }

@@ -3,11 +3,11 @@
 
 mod admin;
 mod extract;
-mod files;
+pub(crate) mod files;
 mod identity;
-mod manage;
+pub(crate) mod manage;
 mod me;
-mod shares;
+pub(crate) mod shares;
 mod uploads;
 
 use axum::extract::{DefaultBodyLimit, Request, State};

@@ -1160,7 +1160,15 @@ async fn expired_uploads_of_an_absent_share_are_forgotten() {
     let app = fx
         .app
         .restart_with(|shares| {
-            std::fs::remove_dir_all(shares.join("peliculas")).expect("quita el share");
+            // En Windows una tarea del estado anterior puede tener aún abierto el
+            // share un instante: se reintenta antes de dar la prueba por fallida.
+            let share = shares.join("peliculas");
+            let mut attempt = 0;
+            while let Err(error) = std::fs::remove_dir_all(&share) {
+                attempt += 1;
+                assert!(attempt < 50, "quita el share: {error}");
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
         })
         .await;
     let fx = EditFixture { app, ..fx };

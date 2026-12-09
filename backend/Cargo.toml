@@ -22,6 +22,8 @@ cap-std.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
 mime_guess.workspace = true
+pdf-extract.workspace = true
+rmcp.workspace = true
 rust-embed.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -43,7 +45,10 @@ nix.workspace = true
 rustix.workspace = true
 
 [dev-dependencies]
+flate2.workspace = true
 http-body-util.workspace = true
+# Cliente MCP real para las pruebas (ADR 0028 §8); reqwest sin TLS.
+rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 tempfile.workspace = true
 tower.workspace = true
 

@@ -27,6 +27,20 @@ pub const CONTENT_SECURITY_POLICY_VALUE: &str = "default-src 'self'; script-src 
     font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; \
     frame-ancestors 'none'; form-action 'self'";
 
+/// Rutas que nunca son de la SPA: responden 404 con el error JSON común en vez de
+/// `index.html`. Además de `/api` y `/mcp`, las de descubrimiento y registro OAuth
+/// que prueban los clientes MCP (`/.well-known/oauth-protected-resource`,
+/// `/.well-known/oauth-authorization-server`, `/register`…): Discodrilo no usa
+/// OAuth (ADR 0028 §10) y un 200 con HTML confunde a esos clientes.
+const RESERVED_PREFIXES: [&str; 6] = [
+    "/api",
+    "/mcp",
+    "/.well-known",
+    "/register",
+    "/authorize",
+    "/token",
+];
+
 #[derive(rust_embed::Embed)]
 #[folder = "../frontend/dist/"]
 struct Assets;
@@ -38,7 +52,7 @@ pub fn router() -> Router<AppState> {
 async fn serve(State(state): State<AppState>, method: Method, uri: Uri) -> Response {
     let path = uri.path();
     let reserved = |prefix: &str| path == prefix || path.starts_with(&format!("{prefix}/"));
-    if reserved("/api") || reserved("/mcp") {
+    if RESERVED_PREFIXES.iter().any(|prefix| reserved(prefix)) {
         return AppError::not_found().into_response();
     }
     if method != Method::GET && method != Method::HEAD {

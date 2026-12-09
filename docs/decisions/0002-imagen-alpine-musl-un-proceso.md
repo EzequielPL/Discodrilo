@@ -13,6 +13,9 @@ Base `alpine`, binario estático musl con el frontend embebido (`rust-embed`). E
 propio binario arranca, prepara `/data` y abandona privilegios a `PUID:PGID` antes
 de escuchar HTTP. Sin script de entrada que mantenga otro proceso, sin supervisor.
 
+«Un proceso» es un único proceso de larga duración; la extracción de texto PDF
+lanza hijos efímeros del mismo binario, con límites y de uno en uno (ADR 0029).
+
 ## Consecuencias
 El tamaño de 30 MB se mide en la fase 7, no se da por cumplido. La compatibilidad
 musl de las dependencias (PDF incluida) se comprueba en la fase 0.

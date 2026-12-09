@@ -42,12 +42,51 @@ async fn pages_redirect_to_welcome_until_setup() {
 async fn reserved_prefixes_are_json_not_found() {
     let app = TestApp::new().await;
     app.setup_admin().await;
-    for path in ["/api/x", "/api", "/api/v2/me", "/mcp/otra"] {
+    // Además de /api y /mcp, el descubrimiento y registro OAuth que prueban los
+    // clientes MCP (ADR 0028 §10): nunca la SPA con 200.
+    for path in [
+        "/api/x",
+        "/api",
+        "/api/v2/me",
+        "/mcp/otra",
+        "/.well-known/oauth-protected-resource",
+        "/.well-known/oauth-protected-resource/mcp",
+        "/.well-known/oauth-authorization-server",
+        "/.well-known/openid-configuration",
+        "/register",
+        "/authorize",
+        "/token",
+    ] {
+        for method in ["GET", "POST"] {
+            let resp = app
+                .send(Req::new(method.parse().expect("método"), path))
+                .await;
+            app.assert_error(&resp, StatusCode::NOT_FOUND, "NOT_FOUND");
+            assert!(
+                resp.header("content-type")
+                    .is_some_and(|v| v.starts_with("application/json")),
+                "{method} {path}"
+            );
+        }
+    }
+    // Las rutas de la SPA siguen sirviendo index.html.
+    for path in [
+        "/",
+        "/login",
+        "/s/abc/carpeta",
+        "/papelera",
+        "/cuenta",
+        "/admin/usuarios",
+        "/tokens",
+        "/registro",
+    ] {
         let resp = app.send(Req::get(path)).await;
-        app.assert_error(&resp, StatusCode::NOT_FOUND, "NOT_FOUND");
-        assert!(resp
-            .header("content-type")
-            .is_some_and(|v| v.starts_with("application/json")));
+        assert_eq!(resp.status, StatusCode::OK, "{path}");
+        assert!(
+            resp.header("content-type")
+                .is_some_and(|v| v.starts_with("text/html")),
+            "{path}"
+        );
     }
 }
 

@@ -29,6 +29,8 @@ pub enum ErrorCode {
     TransferInterrupted,
     /// El usuario alcanzó el máximo de subidas sin completar.
     TooManyUploads,
+    /// `/mcp` ya atiende el máximo de peticiones simultáneas (reintentable).
+    ServerBusy,
     Internal,
 }
 
@@ -50,7 +52,7 @@ impl ErrorCode {
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::RangeNotSatisfiable => StatusCode::RANGE_NOT_SATISFIABLE,
             Self::LoginLocked => StatusCode::TOO_MANY_REQUESTS,
-            Self::ShareUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::ShareUnavailable | Self::ServerBusy => StatusCode::SERVICE_UNAVAILABLE,
             Self::InsufficientStorage => StatusCode::INSUFFICIENT_STORAGE,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -63,7 +65,7 @@ impl ErrorCode {
 pub struct AppError {
     pub code: ErrorCode,
     pub message: Cow<'static, str>,
-    /// Segundos para `Retry-After` (solo `LOGIN_LOCKED`).
+    /// Segundos para `Retry-After` (`LOGIN_LOCKED` y `SERVER_BUSY`).
     pub retry_after: Option<u64>,
 }
 

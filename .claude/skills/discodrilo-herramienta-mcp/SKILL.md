@@ -21,6 +21,8 @@ Contrato: `docs/api/mcp.md`. Requisito: RF-11.
 - Errores de herramienta: `isError: true` con el mismo `ErrorCode` que REST.
 - `read_file`: 1 MB tanto de entrada como de texto producido (también PDF); PDF
   sin texto o cifrado → error concreto, sin OCR; binario → `UNSUPPORTED_FILE_TYPE`.
+  La extracción PDF corre siempre en el subproceso `__extract-pdf` con límites
+  (ADR 0029); nunca dentro del proceso del servidor.
 - `write_file`: 10 MB decodificados, `encoding: utf8 | base64`, `overwrite` false
   por defecto, staging y `rename` atómico.
 - `delete` siempre envía a la papelera.

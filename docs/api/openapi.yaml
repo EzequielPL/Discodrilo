@@ -2110,8 +2110,9 @@ components:
       type: http
       scheme: bearer
       description: |
-        Tokens MCP personales (`dsc_` + 32 bytes en base64url, ADR 0023). Los usa
-        `/mcp` a partir de la fase 6; no autentican las rutas REST y no requieren
+        Tokens MCP personales (`dsc_` + 32 bytes en base64url, ADR 0023). Solo los
+        usa `/mcp` (JSON-RPC sobre Streamable HTTP, sin estado; fuera de esta API,
+        contrato en docs/api/mcp.md); no autentican las rutas REST y no requieren
         CSRF.
 
   parameters:
@@ -2638,6 +2639,7 @@ components:
         - LOGIN_LOCKED               # 429
         - INTERNAL                   # 500
         - SHARE_UNAVAILABLE          # 503
+        - SERVER_BUSY                # 503, solo /mcp (ADR 0028 §11)
         - INSUFFICIENT_STORAGE       # 507
     Error:
       type: object

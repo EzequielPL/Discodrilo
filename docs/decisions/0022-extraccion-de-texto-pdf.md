@@ -1,6 +1,6 @@
 # 0022. Extracción de texto PDF con defensas
 
-- Estado: aceptada
+- Estado: sustituida en parte por 0029 (defensas 1 y 2)
 - Fecha: 2026-12-06
 - Requisitos: RF-11, §6 (límites); completa ADR 0009
 
@@ -19,6 +19,10 @@ Se usa `pdf-extract` con cuatro defensas obligatorias:
    `UNSUPPORTED_FILE_TYPE`.
 3. **Concurrencia 1**: un semáforo permite como máximo una extracción PDF a la vez.
 4. **Salida acotada**: el texto se trunca a 1 MB (ADR 0009).
+
+Las defensas 1 y 2 se sustituyen por la extracción en un subproceso aislado con
+límites (ADR 0029): la prevalidación se saltaba y no evitaba desbordamientos de
+pila ni bucles sin fin. Las defensas 3 y 4 siguen vigentes.
 
 ## Consecuencias
 - `panic = "unwind"` aumenta el binario en 356 KB: 4 086 640 bytes frente a

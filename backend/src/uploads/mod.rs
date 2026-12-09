@@ -17,6 +17,8 @@
 //! quedó a medias. Un candado en memoria por subida impide dos `PATCH` (o `finish`)
 //! a la vez.
 
+pub mod write;
+
 use std::collections::HashSet;
 use std::fmt::Display;
 use std::sync::{Arc, Mutex, PoisonError};

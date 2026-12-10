@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # Solo ramas: un tag `v*` ya ejecuta estas comprobaciones desde release.yml.
   push:
+    branches: ["**"]
   pull_request:
   workflow_call:
 
@@ -122,17 +124,80 @@ jobs:
             tests/e2e/test-results/
           retention-days: 14
 
+  # ADR 0030 §4: construye la imagen amd64, comprueba su tamaño y la arranca.
   image:
-    name: Imagen Docker
+    name: Imagen Docker (tamaño y prueba de humo)
     runs-on: ubuntu-latest
     needs: [backend, frontend]
+    env:
+      IMAGE: discodrilo:ci
+      # 30 MB decimales (30 000 000 bytes) del sistema de archivos sin comprimir
+      # (ADR 0030, «Precisiones»).
+      MAX_IMAGE_BYTES: 30000000
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
           context: .
+          platforms: linux/amd64
           push: false
-          tags: discodrilo:ci
+          load: true
+          tags: ${{ env.IMAGE }}
           cache-from: type=gha,scope=ci
           cache-to: type=gha,scope=ci,mode=max
+      - name: Tamaño de la imagen (máximo 30 MB)
+        # `docker image inspect -f '{{.Size}}'` depende del almacén de imágenes:
+        # con el de containerd suma también las capas comprimidas. El tar de
+        # `docker export` es el sistema de archivos sin comprimir en ambos.
+        run: |
+          container=$(docker create "$IMAGE")
+          size=$(docker export "$container" | wc -c)
+          docker rm "$container" > /dev/null
+          echo "Tamaño de la imagen: $size bytes (máximo $MAX_IMAGE_BYTES)"
+          echo "Imagen amd64 (sin comprimir): $size bytes" >> "$GITHUB_STEP_SUMMARY"
+          docker image ls "$IMAGE"
+          if [ "$size" -gt "$MAX_IMAGE_BYTES" ]; then
+            echo "::error::La imagen ocupa $size bytes, más de $MAX_IMAGE_BYTES."
+            exit 1
+          fi
+      - name: Prueba de humo (arranque, SPA y parada ordenada)
+        run: |
+          mkdir -p smoke/shares/docs smoke/data
+          docker run -d --name discodrilo-smoke -p 8080:8080 \
+            -e PUID="$(id -u)" -e PGID="$(id -g)" \
+            -v "$PWD/smoke/shares/docs:/shares/docs" \
+            -v "$PWD/smoke/data:/data" \
+            "$IMAGE"
+          status=""
+          for _ in $(seq 1 30); do
+            if status=$(curl -fsS http://127.0.0.1:8080/api/v1/setup/status); then
+              break
+            fi
+            status=""
+            sleep 1
+          done
+          echo "setup/status: $status"
+          if [ "$status" != '{"setup_required":true}' ]; then
+            echo "::error::/api/v1/setup/status no respondió lo esperado."
+            exit 1
+          fi
+          # Sin usuarios, `/` redirige (303) a la bienvenida de la SPA.
+          headers=$(curl -fsS -L -o page.html -D - http://127.0.0.1:8080/)
+          if ! grep -qi '^content-security-policy:' <<< "$headers" \
+            || ! grep -qi '<!doctype html>' page.html; then
+            echo "::error::La SPA no responde HTML con Content-Security-Policy."
+            exit 1
+          fi
+          started=$(date +%s)
+          docker stop -t 15 discodrilo-smoke
+          elapsed=$(( $(date +%s) - started ))
+          code=$(docker inspect -f '{{.State.ExitCode}}' discodrilo-smoke)
+          echo "docker stop: ${elapsed} s, código de salida $code"
+          if [ "$code" != 0 ] || [ "$elapsed" -ge 5 ]; then
+            echo "::error::La parada no fue ordenada (código $code, ${elapsed} s)."
+            exit 1
+          fi
+      - name: Registro del contenedor
+        if: always()
+        run: docker logs discodrilo-smoke || true

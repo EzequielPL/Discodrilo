@@ -21,7 +21,7 @@ npm run test:escritorio                   # o: npx playwright test --project=mó
 npm run report                            # informe HTML de la última ejecución
 ```
 
-`global-setup.ts` busca `target/debug/discodrilo(.exe)` (o
+`global-setup.ts` (con `support/servidor.ts`) busca `target/debug/discodrilo(.exe)` (o
 `$CARGO_TARGET_DIR/debug/…`, o la ruta de `DISCODRILO_BIN`), crea un directorio
 temporal con `shares/` y `data/`, lo arranca con `DISCODRILO_SHARES_DIR` /
 `DISCODRILO_DATA_DIR` (ADR 0017) en un puerto libre de `127.0.0.1` y lo para al
@@ -62,3 +62,12 @@ share.
 Omitidas en Windows: el caso de symlinks (crear symlinks exige privilegios);
 corre en la CI (Linux, job `e2e` de `.github/workflows/ci.yml`). La bienvenida no
 se analiza con axe porque deja de existir tras el setup.
+
+## Capturas del README
+
+`npm run capturas` (configuración `playwright.capturas.config.ts`, carpeta
+`capturas/`) no es una prueba: arranca el mismo binario con datos de ejemplo
+(`capturas/preparar.ts`: shares «Películas», «Documentos» y «Fotos», imágenes y PDF
+generados) y guarda en `docs/screenshots/` las capturas del README, en tema claro y
+oscuro, escritorio 1280×800 y un Pixel 7 a escala CSS. Mismos requisitos previos
+que las pruebas; el temporal se borra al terminar.

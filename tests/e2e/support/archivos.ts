@@ -41,6 +41,30 @@ export function png(size = 16, rgb: [number, number, number] = [34, 197, 94]): B
   ]);
 }
 
+/** PNG RGB de `width`×`height` con el color que devuelve `pixel` para cada punto. */
+export function pngImage(
+  width: number,
+  height: number,
+  pixel: (x: number, y: number) => [number, number, number],
+): Buffer {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  const raw = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const start = y * (width * 3 + 1);
+    for (let x = 0; x < width; x++) raw.set(pixel(x, y), start + 1 + x * 3);
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", deflateSync(raw)),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
 /** PDF 1.4 de una página con un rectángulo y un texto; tabla xref con offsets reales. */
 export function pdf(text = "Hola, Discodrilo"): Buffer {
   const stream = `0 0.6 0.3 rg 50 50 200 100 re f\nBT /F1 18 Tf 60 170 Td (${text}) Tj ET\n`;

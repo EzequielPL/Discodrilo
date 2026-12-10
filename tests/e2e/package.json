@@ -7,8 +7,9 @@
   "scripts": {
     "test": "playwright test",
     "test:escritorio": "playwright test --project=escritorio",
-    "test:movil": "playwright test --project=movil",
-    "report": "playwright show-report"
+    "test:movil": "playwright test --project=móvil",
+    "report": "playwright show-report",
+    "capturas": "playwright test -c playwright.capturas.config.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

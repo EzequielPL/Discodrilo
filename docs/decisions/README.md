@@ -6,7 +6,7 @@ añadir una, usa la skill `discodrilo-registrar-decision`.
 | ADR | Decisión | Estado |
 |---|---|---|
 | [0001](0001-sqlx-sqlite.md) | `sqlx` con SQLite, WAL y migraciones | aceptada |
-| [0002](0002-imagen-alpine-musl-un-proceso.md) | Alpine + binario musl; un proceso que abandona privilegios | aceptada; precisada por 0029 |
+| [0002](0002-imagen-alpine-musl-un-proceso.md) | Alpine + binario musl; un proceso que abandona privilegios | aceptada; precisada por 0029 y 0030 |
 | [0003](0003-mcp-rmcp.md) | MCP con `rmcp` y Streamable HTTP en `/mcp` | aceptada |
 | [0004](0004-bibliotecas-frontend.md) | Bibliotecas del frontend | aceptada |
 | [0005](0005-subidas-tus.md) | Subidas tus: trozos de 8 MiB, preflight y revalidación | aceptada |
@@ -34,6 +34,7 @@ añadir una, usa la skill `discodrilo-registrar-decision`.
 | [0027](0027-visor-e-interfaz.md) | Visor (tipos, cabeceras, pdf.js), menú, tipografía, accesibilidad y E2E | aceptada |
 | [0028](0028-servidor-mcp.md) | Servidor MCP sin estado: Origin, read_file, write_file, resultados y guía | aceptada |
 | [0029](0029-extraccion-pdf-en-subproceso.md) | Extracción de texto PDF en un subproceso del mismo binario, con límites | aceptada |
+| [0030](0030-distribucion-y-entrega.md) | Distribución: Alpine, parada ordenada, CI con humo y 30 MB, release, README y aceptación | aceptada |
 
 Repositorio: `EzequielPL/Discodrilo`; imagen: `ghcr.io/ezequielpl/discodrilo`.
 Resultados de la fase 0: [docs/spikes/fase0.md](../spikes/fase0.md).

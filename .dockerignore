@@ -1,10 +1,15 @@
+# Solo entran en el contexto las fuentes que copia el Dockerfile; frontend/dist se
+# construye dentro de la imagen.
 target
 **/node_modules
 frontend/dist
+frontend/coverage
 dev-data
+spikes
 docs
 tests
 .git
 .github
 .claude
 *.md
+*.log

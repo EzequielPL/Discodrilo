@@ -27,10 +27,17 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # GHCR exige minúsculas y el repositorio es «EzequielPL/Discodrilo»:
+      # ghcr.io/ezequielpl/discodrilo (ADR 0030 §5).
+      - name: Nombre de la imagen en minúsculas
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ${{ steps.image.outputs.name }}
+          # `latest` solo por la regla de abajo, no por la automática de semver.
+          flavor: latest=false
           # latest solo para versiones finales, no para prereleases (v1.0.0-rc1).
           tags: |
             type=semver,pattern={{version}}

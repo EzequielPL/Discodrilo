@@ -45,3 +45,21 @@ export function crumbs(path: string): Crumb[] {
 export function parentPath(path: string): string {
   return splitPath(path).slice(0, -1).join("/");
 }
+
+/** Foco al llegar a una carpeta: primera fila al entrar, o la fila de la que se viene al volver. */
+export type Arrival = { kind: "first" } | { kind: "entry"; path: string } | null;
+
+/**
+ * Qué enfocar al pasar de `previous` a `next` dentro del mismo share. Si `next`
+ * es un antepasado (Atrás, migas), la fila de su hija camino de `previous`; si
+ * es un descendiente (abrir una carpeta), la primera fila; si no, nada.
+ */
+export function arrivalFocus(previous: string, next: string): Arrival {
+  const from = splitPath(previous);
+  const to = splitPath(next);
+  const isPrefix = (short: string[], long: string[]) =>
+    short.length < long.length && short.every((segment, index) => segment === long[index]);
+  if (isPrefix(to, from)) return { kind: "entry", path: from.slice(0, to.length + 1).join("/") };
+  if (isPrefix(from, to)) return { kind: "first" };
+  return null;
+}

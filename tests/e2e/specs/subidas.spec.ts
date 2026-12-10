@@ -79,7 +79,8 @@ test("las subidas continúan al navegar entre pantallas", async ({ page }, info)
   await expect(panel(page).getByText("grande.bin")).toBeVisible();
 
   await page.goBack();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Documentos");
+  // El título es la carpeta actual (la de la prueba).
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(folder.name);
   release();
   await expect(panel(page).getByText("Completado", { exact: true })).toBeVisible({
     timeout: 30_000,

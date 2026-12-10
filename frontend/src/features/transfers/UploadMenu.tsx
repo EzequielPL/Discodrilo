@@ -1,4 +1,4 @@
-import { FileUp, FolderUp, Upload } from "lucide-react";
+import { FileUp, FolderPlus, FolderUp, Upload } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -19,17 +19,22 @@ interface UploadMenuProps {
   variant?: "toolbar" | "fab";
   /** Desplaza el botón flotante para no tapar el panel de subidas minimizado. */
   raised?: boolean;
+  /** Añade «Nueva carpeta» al final del menú (el explorador con permiso de edición). */
+  onNewFolder?: () => void;
 }
 
 /**
  * Menú «Subir» con «Archivos» y «Carpeta» (§7). Cada opción abre un selector
  * nativo: `multiple` para archivos y `webkitdirectory` para una carpeta completa.
+ * En el explorador incluye además «Nueva carpeta»: todo lo que añade contenido
+ * está en el único botón primario.
  */
 export function UploadMenu({
   onPicked,
   pending = false,
   variant = "toolbar",
   raised = false,
+  onNewFolder,
 }: UploadMenuProps) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
@@ -64,6 +69,12 @@ export function UploadMenu({
   function pick(input: HTMLInputElement | null) {
     close();
     input?.click();
+  }
+
+  function newFolder() {
+    // El foco vuelve antes al botón: el diálogo lo devolverá ahí al cerrarse.
+    close();
+    onNewFolder?.();
   }
 
   function onChange(event: ChangeEvent<HTMLInputElement>) {
@@ -147,6 +158,14 @@ export function UploadMenu({
           <MenuItem icon={<FolderUp aria-hidden="true" className="size-4" />} onSelect={() => pick(folderRef.current)}>
             Carpeta
           </MenuItem>
+          {onNewFolder && (
+            <>
+              <div role="separator" className="my-1 h-px bg-line" />
+              <MenuItem icon={<FolderPlus aria-hidden="true" className="size-4" />} onSelect={newFolder}>
+                Nueva carpeta
+              </MenuItem>
+            </>
+          )}
         </div>
       )}
       <input
@@ -186,7 +205,7 @@ function MenuItem({
       role="menuitem"
       tabIndex={-1}
       onClick={onSelect}
-      className="flex min-h-10 items-center gap-2 rounded-sm px-3 text-left text-sm text-fg hover:bg-selection focus-visible:bg-selection"
+      className="flex min-h-11 items-center gap-2 rounded-sm px-3 text-left text-sm text-fg hover:bg-selection focus-visible:bg-selection"
     >
       {icon}
       {children}

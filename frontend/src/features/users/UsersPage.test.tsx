@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { adminMe, apiError, mockApi, renderApp } from "../../../tests/utils";
 
 const users = {
@@ -17,6 +17,7 @@ describe("Admin › Usuarios", () => {
     expect(rows[1]).toHaveTextContent("Administrador");
     expect(rows[1]).toHaveTextContent("Acceso total");
     expect(rows[2]).toHaveTextContent("Ver: 2 · Editar: 1");
+    await waitFor(() => expect(document.title).toBe("Usuarios — Discodrilo"));
   });
 
   test("borrar muestra el error 409 del último admin", async () => {

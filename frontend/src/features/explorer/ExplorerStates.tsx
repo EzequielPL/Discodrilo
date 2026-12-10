@@ -1,4 +1,5 @@
 import { FolderOpen } from "lucide-react";
+import type { Ref } from "react";
 import { Link } from "react-router";
 import { ServerUnreachable } from "@/components/ui/QueryState";
 import { ApiError, NetworkError } from "@/lib/api";
@@ -25,11 +26,14 @@ export function ListingSkeleton() {
   );
 }
 
-export function EmptyFolder() {
+/** Carpeta sin elementos; su título recibe el foco al entrar en ella. */
+export function EmptyFolder({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-line bg-surface p-8 text-center">
       <FolderOpen aria-hidden="true" className="size-8 text-muted" />
-      <h2 className="text-base font-semibold">Esta carpeta está vacía</h2>
+      <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold">
+        Esta carpeta está vacía
+      </h2>
     </div>
   );
 }

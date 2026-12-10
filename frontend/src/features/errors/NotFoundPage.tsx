@@ -1,6 +1,8 @@
 import { Link } from "react-router";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 
 export function NotFoundPage() {
+  useDocumentTitle("Página no encontrada");
   return (
     <div className="flex flex-col items-start gap-3 py-6">
       <h1 className="text-2xl font-bold">Página no encontrada</h1>

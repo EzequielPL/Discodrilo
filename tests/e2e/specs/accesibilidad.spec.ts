@@ -1,26 +1,10 @@
 // axe en las pantallas principales, en tema claro y oscuro (ADR 0027 §10):
 // sin infracciones `serious` ni `critical`.
 
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { apiAs, explorerUrl, row, shareId } from "../support/api";
+import { expectNoSeriousViolations } from "../support/axe";
 import { authFile } from "../support/entorno";
-
-async function expectNoSeriousViolations(page: Page, screen: string) {
-  // Sin animaciones a medias al analizar.
-  await page.evaluate(() => document.fonts.ready);
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  const serious = results.violations
-    .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
-    .map((violation) => ({
-      id: violation.id,
-      impact: violation.impact,
-      nodes: violation.nodes.map((node) => `${node.target.join(" ")} → ${node.failureSummary}`),
-    }));
-  expect(serious, `axe en ${screen}`).toEqual([]);
-}
 
 for (const colorScheme of ["light", "dark"] as const) {
   test.describe(`accesibilidad (${colorScheme === "light" ? "claro" : "oscuro"})`, () => {

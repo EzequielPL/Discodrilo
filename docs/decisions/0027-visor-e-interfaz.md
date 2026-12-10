@@ -98,3 +98,36 @@ Vídeo, audio, miniaturas, Office, edición de texto y selector de tema.
     - `UNSUPPORTED_FILE_TYPE` pasa de 400 a 415.
     - `nosniff` va en el contenido y en los errores del propio visor; los
       rechazos previos (401, 409, consulta mal formada) son errores comunes JSON.
+
+## Precisiones (2026-12-10)
+Revisión de la interfaz del explorador (no cambia lo anterior; lo completa):
+20. **Ancho**: el explorador usa `max-w-7xl` (fluido hasta 1280 px); el resto de
+    páginas conserva `max-w-4xl`. Lo decide el layout según la ruta.
+21. **Títulos**: `h1` del explorador = carpeta actual (en la raíz, el share), con
+    «N elementos» (el `total` del listado) y las insignias de permiso. Cada
+    pantalla da nombre a la pestaña: «<página> — Discodrilo»; el visor, «<archivo>
+    — Discodrilo» mientras está abierto.
+22. **Barra de acciones**: un único botón primario, «Subir», con Archivos, Carpeta y
+    Nueva carpeta (solo con `editar` y sin `ro`); «Descargar carpeta» es secundario.
+    Descargar, Renombrar (con un solo elemento), Mover y Eliminar solo aparecen con
+    selección: en escritorio como barra contextual («N seleccionados», quitar
+    selección) en la misma línea; en móvil, en la barra inferior de una fila (icono
+    sobre etiqueta, áreas ≥ 44 px).
+23. **Desplazamiento**: en escritorio la caja de la lista se ajusta al contenido y,
+    si no cabe, ocupa el alto restante de la ventana con su propio scroll (sin
+    scroll de página; cabecera de columnas fija). En móvil la lista se desplaza con
+    la página (virtualizador de ventana). La virtualización se mantiene.
+24. **Migas en móvil**: `share › … › padre › actual` en una línea, enlaces de 44 px;
+    «…» despliega los niveles intermedios. En escritorio, completas con `title`.
+25. **Teclado del listado** (patrón de explorador de archivos): flechas, Inicio/Fin y
+    Re Pág/Av Pág mueven el foco y dejan seleccionada solo la fila destino; con
+    Mayús extienden desde el ancla; con Ctrl/Cmd solo mueven el foco. Espacio
+    alterna la fila enfocada; Intro abre; Ctrl+A, todo; Escape limpia; F2 y Supr
+    actúan sobre la selección (o la fila enfocada). La casilla ocupa toda su celda.
+26. **Foco al navegar**: al entrar en una carpeta, a su primera fila (o al aviso de
+    carpeta vacía); al volver (Atrás o migas), a la fila de la carpeta de la que se
+    viene. Tras crear o renombrar, el elemento se enfoca; en escritorio queda
+    seleccionado y en móvil solo se resalta un momento (no entra en modo selección).
+27. **Avisos**: en móvil salen arriba, bajo la cabecera, para no tapar la barra de
+    selección, el botón flotante ni el panel de subidas; en escritorio, abajo a la
+    derecha como antes.

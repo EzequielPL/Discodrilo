@@ -34,7 +34,6 @@ test("visor: imagen, svg sin scripts, pdf, texto, no previsualizable; anterior/s
 
   const folderUrl = explorerUrl(await shareId(), "Visor");
   await page.goto(folderUrl);
-  const title = await page.title();
   const first = row(page, "a-foto.png");
   await expect(first).toBeVisible();
   if (isMobile(info)) await first.click();
@@ -54,7 +53,8 @@ test("visor: imagen, svg sin scripts, pdf, texto, no previsualizable; anterior/s
   await expect(viewer(page).locator("svg image, svg script")).toHaveCount(0);
   await page.waitForTimeout(300);
   expect(await svgMark(page)).toBeUndefined();
-  expect(await page.title()).toBe(title);
+  // El título es el de la app para el archivo abierto: el SVG no lo cambia.
+  expect(await page.title()).toBe("b-dibujo.svg — Discodrilo");
   expect(await page.title()).not.toBe(SVG_PWNED_TITLE);
 
   // PDF: renderizado en <canvas> con píxeles pintados.
@@ -106,7 +106,8 @@ test("visor: imagen, svg sin scripts, pdf, texto, no previsualizable; anterior/s
   await expect(page).toHaveURL(new RegExp(`${folderUrl}$`));
   expect(dialogs).toEqual([]);
   expect(await svgMark(page)).toBeUndefined();
-  expect(await page.title()).toBe(title);
+  // Al cerrar el visor vuelve el título de la carpeta.
+  expect(await page.title()).toBe("Visor — Discodrilo");
 });
 
 test("el SVG abierto directamente tampoco ejecuta scripts (CSP sandbox)", async ({ page }) => {

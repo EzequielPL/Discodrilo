@@ -34,6 +34,15 @@ function dialog() {
   return screen.getByRole("dialog");
 }
 
+/** «Nueva carpeta» está dentro del menú «Subir». */
+function openNewFolder() {
+  const upload = screen.getByRole("button", { name: "Subir" });
+  upload.focus();
+  fireEvent.click(upload);
+  fireEvent.click(within(screen.getByRole("menu", { name: "Subir" })).getByRole("menuitem", { name: "Nueva carpeta" }));
+  return upload;
+}
+
 function posts(calls: ReturnType<typeof mockApi>["calls"], path: string) {
   return calls.filter((call) => call.method === "POST" && call.path === path);
 }
@@ -42,7 +51,7 @@ describe("Explorador › Nueva carpeta", () => {
   test("valida el nombre como el servidor sin llamarlo", async () => {
     const { calls } = setup();
     await dataRows();
-    fireEvent.click(screen.getByRole("button", { name: "Nueva carpeta" }));
+    openNewFolder();
     const input = within(dialog()).getByLabelText("Nombre de la carpeta");
     const create = within(dialog()).getByRole("button", { name: "Crear" });
 
@@ -75,9 +84,7 @@ describe("Explorador › Nueva carpeta", () => {
       ],
     });
     await dataRows();
-    const opener = screen.getByRole("button", { name: "Nueva carpeta" });
-    opener.focus();
-    fireEvent.click(opener);
+    openNewFolder();
     const input = within(dialog()).getByLabelText("Nombre de la carpeta");
     expect(input).toHaveFocus();
 
@@ -104,12 +111,11 @@ describe("Explorador › Nueva carpeta", () => {
     expect(nueva).toHaveAttribute("aria-selected", "true");
   });
 
-  test("Cancelar cierra y devuelve el foco al botón", async () => {
+  test("Cancelar cierra y devuelve el foco al botón Subir", async () => {
     setup({}, { route: "/s/s1/Documentos" });
     await dataRows();
-    const opener = screen.getByRole("button", { name: "Nueva carpeta" });
-    opener.focus();
-    fireEvent.click(opener);
+    const opener = openNewFolder();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     fireEvent.click(within(dialog()).getByRole("button", { name: "Cancelar" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
@@ -459,11 +465,54 @@ describe("Explorador › móvil", () => {
     const notas = await row("notas.txt");
     fireEvent.click(within(notas).getByRole("checkbox"));
     const bar = screen.getByRole("region", { name: "Selección" });
+    expect(bar).toHaveTextContent("1 seleccionado");
+    // Una sola fila: icono sobre etiqueta corta, con áreas de 44 px o más.
+    const buttons = within(bar).getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "",
+      "Descargar",
+      "Renombrar",
+      "Mover",
+      "Eliminar",
+    ]);
+    expect(buttons[0]).toHaveAccessibleName("Quitar selección");
+    for (const button of buttons.slice(1)) expect(button).toHaveClass("min-h-12", "min-w-11");
+    // En móvil no hay acciones de selección en la barra superior.
+    expect(screen.queryByRole("group", { name: "Selección" })).not.toBeInTheDocument();
     expect(within(bar).getByRole("button", { name: "Renombrar" })).toBeEnabled();
     fireEvent.click(within(bar).getByRole("button", { name: "Eliminar" }));
     expect(dialog()).toHaveAccessibleName("Eliminar «notas.txt»");
     fireEvent.click(within(dialog()).getByRole("button", { name: "Cancelar" }));
     fireEvent.click(within(bar).getByRole("button", { name: "Mover" }));
     expect(dialog()).toHaveAccessibleName("Mover «notas.txt»");
+  });
+
+  test("al crear una carpeta no se selecciona: se enfoca y se resalta un momento", async () => {
+    let created = false;
+    setup({
+      "GET /shares/s1/entries": () => page(created ? [...ROOT, dir("Nueva")] : ROOT),
+      "POST /shares/s1/folders": (() => {
+        created = true;
+        return { status: 201, body: dir("Nueva") };
+      }) as () => MockReply,
+    });
+    await dataRows();
+    fireEvent.click(screen.getByRole("button", { name: "Subir" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Nueva carpeta" }));
+    fireEvent.change(within(dialog()).getByLabelText("Nombre de la carpeta"), {
+      target: { value: "Nueva" },
+    });
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Crear" }));
+    expect(await toasts().findByText("Carpeta «Nueva» creada.")).toBeInTheDocument();
+    // En móvil el aviso sale arriba: no tapa la barra de selección ni el botón flotante.
+    expect(screen.getByTestId("toasts-polite").parentElement).toHaveClass("top-20");
+
+    const nueva = await row("Nueva");
+    await waitFor(() => expect(nueva).toHaveFocus());
+    expect(nueva).toHaveAttribute("aria-selected", "false");
+    expect(nueva).toHaveAttribute("data-highlighted", "true");
+    expect(screen.queryByRole("region", { name: "Selección" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Subir" })).toBeInTheDocument();
+    await waitFor(() => expect(nueva).not.toHaveAttribute("data-highlighted"), { timeout: 3000 });
   });
 });

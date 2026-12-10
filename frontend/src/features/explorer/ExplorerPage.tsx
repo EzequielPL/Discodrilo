@@ -4,9 +4,9 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ChevronRight, House, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { errorMessage } from "@/components/ui/QueryState";
@@ -20,8 +20,11 @@ import { useFolderViewer, type MoreEntries } from "@/features/viewer/useFolderVi
 import { viewerHref } from "@/features/viewer/useViewerUrl";
 import { Viewer } from "@/features/viewer/Viewer";
 import { api } from "@/lib/api";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { BATCH_LIMIT_MESSAGE, MAX_BATCH_PATHS } from "@/lib/validation";
 import type { Entry, Share, SortKey, SortOrder } from "@/types/api";
+import { countText } from "./BatchSummary";
+import { Breadcrumbs } from "./Breadcrumbs";
 import { DeleteDialog } from "./DeleteDialog";
 import { EntryGrid } from "./EntryGrid";
 import { EntryMenu, type EntryAction } from "./EntryMenu";
@@ -29,7 +32,7 @@ import { MoveDialog } from "./MoveDialog";
 import { NameDialog } from "./NameDialog";
 import { EmptyFolder, ExplorerError, ListingSkeleton } from "./ExplorerStates";
 import { useCompactLayout, useDebouncedValue } from "./hooks";
-import { crumbs, explorerHref, pathFromPathname, splitPath } from "./paths";
+import { arrivalFocus, explorerHref, pathFromPathname, splitPath, type Arrival } from "./paths";
 import { SearchResults } from "./SearchResults";
 import { SelectionBar, Toolbar, type EditHandlers } from "./Toolbar";
 import { useDownloads } from "./useDownloads";
@@ -91,23 +94,41 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
   }
 
   const folderName = splitPath(path).at(-1) ?? shareName;
+  useDocumentTitle(folderName);
+
+  // Foco al llegar a una carpeta desde otra del mismo share (Intro, clic, Atrás,
+  // migas): se calcula al cambiar la ruta, antes de montar el nuevo listado.
+  const [arrival, setArrival] = useState<{ path: string; focus: Arrival }>({
+    path,
+    focus: null,
+  });
+  if (arrival.path !== path) setArrival({ path, focus: arrivalFocus(arrival.path, path) });
+
+  // Recuento de la carpeta (lo da el listado; se conserva mientras se busca).
+  const [count, setCount] = useState<{ path: string; total: number } | null>(null);
+  const onTotal = useCallback((total: number) => setCount({ path, total }), [path]);
 
   return (
     <div className="flex flex-col gap-4 pb-20 sm:pb-0">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <h1 className="truncate text-2xl font-bold">{shareName}</h1>
-          {share && (
-            <>
-              <Badge tone="accent">Permiso: {share.access === "edit" ? "Editar" : "Ver"}</Badge>
-              {share.read_only && <Badge tone="warning">Solo lectura</Badge>}
-            </>
-          )}
+        <div className="min-w-0">
+          <h1 className="truncate text-2xl font-bold" title={folderName}>
+            {folderName}
+          </h1>
+          <div className="mt-1 flex min-h-6 flex-wrap items-center gap-2 text-sm text-muted">
+            {count?.path === path && <span>{countText(count.total)}</span>}
+            {share && (
+              <>
+                <Badge tone="accent">Permiso: {share.access === "edit" ? "Editar" : "Ver"}</Badge>
+                {share.read_only && <Badge tone="warning">Solo lectura</Badge>}
+              </>
+            )}
+          </div>
         </div>
         <SearchBox shareName={shareName} value={searchText} onChange={setSearchText} />
       </header>
 
-      <Breadcrumbs shareId={shareId} shareName={shareName} path={path} />
+      <Breadcrumbs shareId={shareId} shareName={shareName} path={path} compact={compact} />
 
       {share?.read_only && (
         <Alert tone="info">
@@ -142,6 +163,8 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
           compact={compact}
           downloads={downloads}
           onOpenFolder={openFolder}
+          arrival={arrival.path === path ? arrival.focus : null}
+          onTotal={onTotal}
         />
       )}
     </div>
@@ -192,50 +215,6 @@ function SearchBox({
   );
 }
 
-function Breadcrumbs({
-  shareId,
-  shareName,
-  path,
-}: {
-  shareId: string;
-  shareName: string;
-  path: string;
-}) {
-  const items = [{ name: shareName, path: "" }, ...crumbs(path)];
-  return (
-    <nav aria-label="Ruta">
-      <ol className="flex flex-wrap items-center gap-1 text-sm">
-        <li>
-          <Link
-            to="/"
-            className="inline-flex min-h-8 items-center rounded-sm px-1 text-muted hover:text-accent"
-          >
-            <House aria-hidden="true" className="size-4" />
-            <span className="sr-only">Inicio</span>
-          </Link>
-        </li>
-        {items.map((item, index) => {
-          const last = index === items.length - 1;
-          return (
-            <li key={item.path || "/"} className="flex min-w-0 items-center gap-1">
-              <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />
-              <Link
-                to={explorerHref(shareId, item.path)}
-                aria-current={last ? "page" : undefined}
-                className={`inline-flex min-h-8 max-w-48 items-center truncate rounded-sm px-1 hover:text-accent ${
-                  last ? "font-semibold text-fg" : "text-muted"
-                }`}
-              >
-                <span className="truncate">{item.name}</span>
-              </Link>
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
-  );
-}
-
 interface FolderViewProps {
   shareId: string;
   share: Share | undefined;
@@ -248,7 +227,13 @@ interface FolderViewProps {
   compact: boolean;
   downloads: ReturnType<typeof useDownloads>;
   onOpenFolder: (path: string) => void;
+  /** A dónde va el foco al llegar desde otra carpeta (ver `arrivalFocus`). */
+  arrival: Arrival;
+  onTotal: (total: number) => void;
 }
+
+/** Tiempo que una fila queda resaltada tras crearla o renombrarla en móvil. */
+const HIGHLIGHT_MS = 2000;
 
 /** Listado de una carpeta; se monta de nuevo al cambiar de ruta (selección limpia). */
 type DialogState =
@@ -269,6 +254,8 @@ function FolderView({
   compact,
   downloads,
   onOpenFolder,
+  arrival,
+  onTotal,
 }: FolderViewProps) {
   const listing = useInfiniteQuery({
     queryKey: ["entries", shareId, path, sort, order],
@@ -285,6 +272,11 @@ function FolderView({
     [listing.data],
   );
   const total = listing.data?.pages[0]?.total ?? entries.length;
+  const loaded = listing.data !== undefined;
+
+  useEffect(() => {
+    if (loaded) onTotal(total);
+  }, [loaded, total, onTotal]);
 
   const [selection, setSelection] = useState<Set<string>>(() => new Set());
   const selectedEntries = entries.filter((entry) => selection.has(entry.path) && !entry.disabled);
@@ -322,6 +314,32 @@ function FolderView({
   const [menu, setMenu] = useState<{ entry: Entry; anchor: HTMLElement } | null>(null);
   const [focusPath, setFocusPath] = useState<string | null>(null);
   const clearFocusPath = useCallback(() => setFocusPath(null), []);
+  const [highlightPath, setHighlightPath] = useState<string | null>(null);
+  const emptyHeadingRef = useRef<HTMLHeadingElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!highlightPath) return;
+    const timer = window.setTimeout(() => setHighlightPath(null), HIGHLIGHT_MS);
+    return () => window.clearTimeout(timer);
+  }, [highlightPath]);
+
+  // Al llegar desde otra carpeta: al entrar, el foco va a la primera fila (o al
+  // aviso de carpeta vacía); al volver, a la fila de la carpeta de la que se
+  // viene (si no está en lo cargado, a la primera). Así no se queda en <body>.
+  const arrivalDone = useRef(false);
+  useEffect(() => {
+    if (!arrival || arrivalDone.current || !loaded) return;
+    arrivalDone.current = true;
+    const first = entries[0];
+    if (!first) {
+      emptyHeadingRef.current?.focus();
+      return;
+    }
+    const back =
+      arrival.kind === "entry" ? entries.find((entry) => entry.path === arrival.path) : undefined;
+    setFocusPath((back ?? first).path);
+  }, [arrival, loaded, entries]);
 
   // Al cerrar el visor, el foco vuelve a la fila del último archivo mostrado.
   const lastViewed = useRef<string | null>(null);
@@ -360,11 +378,25 @@ function FolderView({
     refreshListings();
   }
 
-  /** Selecciona y enfoca un elemento creado o renombrado cuando llegue el listado. */
+  /**
+   * Enfoca un elemento creado o renombrado cuando llegue el listado. En
+   * escritorio queda además seleccionado (como al moverse con las flechas); en
+   * móvil solo se resalta un momento, para no entrar en modo selección sin querer.
+   */
   function selectAndFocus(entry: Entry) {
-    setSelection(new Set([entry.path]));
+    if (compact) {
+      setHighlightPath(entry.path);
+    } else {
+      setSelection(new Set([entry.path]));
+    }
     setFocusPath(entry.path);
     refreshListings();
+  }
+
+  /** Limpia la selección y devuelve el foco a la fila activa (el botón desaparece). */
+  function clearSelection() {
+    setSelection(new Set());
+    listRef.current?.querySelector<HTMLElement>('[role="row"][tabindex="0"]')?.focus();
   }
 
   function startMove(targets: Entry[]) {
@@ -432,7 +464,7 @@ function FolderView({
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={listRef} className="flex flex-col gap-3">
       <Toolbar
         selected={selectedEntries.length}
         canEdit={canEdit}
@@ -441,11 +473,13 @@ function FolderView({
         archivePending={downloads.archive.isPending}
         onDownload={() => download(selectedEntries)}
         onDownloadFolder={() => downloads.downloadFolder(path)}
+        onClear={clearSelection}
         edit={edit}
         upload={
           <UploadMenu
             onPicked={(picked) => void uploadFlow.start(picked)}
             pending={uploadFlow.pending}
+            onNewFolder={edit.onNewFolder}
           />
         }
       />
@@ -461,7 +495,7 @@ function FolderView({
         </Alert>
       )}
       {entries.length === 0 ? (
-        <EmptyFolder />
+        <EmptyFolder headingRef={emptyHeadingRef} />
       ) : (
         <EntryGrid
           label={`Contenido de ${folderName}`}
@@ -481,6 +515,7 @@ function FolderView({
           onRowMenu={compact ? (entry, anchor) => setMenu({ entry, anchor }) : undefined}
           focusPath={focusPath}
           onFocusHandled={clearFocusPath}
+          highlightPath={highlightPath}
         />
       )}
       {compact && selectedEntries.length > 0 && (
@@ -489,7 +524,7 @@ function FolderView({
           canEdit={canEdit}
           archivePending={downloads.archive.isPending}
           onDownload={() => download(selectedEntries)}
-          onClear={() => setSelection(new Set())}
+          onClear={clearSelection}
           edit={edit}
           raised={panelShown}
         />
@@ -500,8 +535,12 @@ function FolderView({
           raised={panelShown}
           onPicked={(picked) => void uploadFlow.start(picked)}
           pending={uploadFlow.pending}
+          onNewFolder={edit.onNewFolder}
         />
       )}
+      {/* Móvil: la lista se desplaza con la página; el panel de subidas y la
+          barra o el botón flotante no deben tapar la última fila. */}
+      {compact && panelShown && <div aria-hidden="true" className="h-14" />}
       {canEdit && (
         <DropOverlay folderName={folderName} onDrop={(picked) => void uploadFlow.start(picked)} />
       )}

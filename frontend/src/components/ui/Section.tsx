@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 
 interface SectionProps {
   title: string;
@@ -26,7 +27,9 @@ export function Section({ title, description, actions, children }: SectionProps)
   );
 }
 
+/** Cabecera de página: su título es también el de la pestaña. */
 export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
+  useDocumentTitle(title);
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-bold">{title}</h1>

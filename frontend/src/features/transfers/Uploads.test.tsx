@@ -168,7 +168,7 @@ function panel() {
 }
 
 describe("Subir › visibilidad por permiso", () => {
-  test("menú Subir con Archivos y Carpeta solo con editar en un share escribible", async () => {
+  test("menú Subir con Archivos, Carpeta y Nueva carpeta solo con editar en un share escribible", async () => {
     setup();
     await dataRows();
     const button = screen.getByRole("button", { name: "Subir" });
@@ -176,9 +176,12 @@ describe("Subir › visibilidad por permiso", () => {
     fireEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
     const items = within(screen.getByRole("menu")).getAllByRole("menuitem");
-    expect(items.map((item) => item.textContent)).toEqual(["Archivos", "Carpeta"]);
+    expect(items.map((item) => item.textContent)).toEqual(["Archivos", "Carpeta", "Nueva carpeta"]);
     fireEvent.keyDown(items[0]!, { key: "ArrowDown" });
     expect(items[1]).toHaveFocus();
+    fireEvent.keyDown(items[1]!, { key: "ArrowDown" });
+    expect(items[2]).toHaveFocus();
+    fireEvent.keyDown(items[2]!, { key: "ArrowUp" });
     fireEvent.keyDown(items[1]!, { key: "Escape" });
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(button).toHaveFocus();
@@ -208,12 +211,15 @@ describe("Subir › visibilidad por permiso", () => {
   describe("móvil", () => {
     stubCompactScreen();
 
-    test("botón flotante de subida solo con editar", async () => {
+    test("botón flotante de subida solo con editar, también con Nueva carpeta", async () => {
       setup();
       await dataRows();
       const fab = screen.getByRole("button", { name: "Subir" });
       fireEvent.click(fab);
-      expect(within(screen.getByRole("menu")).getAllByRole("menuitem")).toHaveLength(2);
+      const items = within(screen.getByRole("menu")).getAllByRole("menuitem");
+      expect(items.map((item) => item.textContent)).toEqual(["Archivos", "Carpeta", "Nueva carpeta"]);
+      fireEvent.click(items[2]!);
+      expect(screen.getByRole("dialog", { name: "Nueva carpeta" })).toBeInTheDocument();
     });
 
     test("sin editar no hay botón flotante", async () => {

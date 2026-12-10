@@ -54,6 +54,7 @@ describe("Login", () => {
     renderApp("/login?next=%2Fcuenta");
     fillAndSubmit();
     expect(await screen.findByRole("heading", { name: "Mi cuenta" })).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe("Mi cuenta — Discodrilo"));
     expect(screen.getByTestId("location")).toHaveTextContent("/cuenta");
     expect(calls[0]?.headers["X-CSRF-Token"]).toBe("1");
   });
@@ -67,6 +68,7 @@ describe("Login", () => {
     renderApp("/login?next=%2F%2Fevil.example");
     fillAndSubmit();
     expect(await screen.findByRole("heading", { name: "Inicio" })).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe("Inicio — Discodrilo"));
     expect(screen.getByTestId("location")).toHaveTextContent(/^\/$/);
   });
 

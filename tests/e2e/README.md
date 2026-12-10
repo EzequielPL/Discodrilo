@@ -56,8 +56,11 @@ share.
 | `subidas.spec.ts` | Subida con conflicto (diálogo → Renombrar); la subida sigue al navegar a Papelera y volver (PATCH de tus retenido); «Transferencias» abre el panel |
 | `papelera.spec.ts` | Borrar a la papelera y restaurar |
 | `visor.spec.ts` | Imagen, SVG sin ejecutar su `<script>` ni sus manejadores `onload`/`onerror` (`window.__svg` sigue sin definir; en `<img>` y abierto directamente con CSP `sandbox`), PDF pintado en `<canvas>`, texto en Geist Mono, no previsualizable, anterior/siguiente, ← y Atrás cierra |
-| `movil.spec.ts` | Lista compacta, menú por elemento, pulsación larga, botón flotante y menú en franja sin desbordar (solo `móvil`) |
+| `movil.spec.ts` | Lista compacta, menú por elemento, pulsación larga, botón flotante (Archivos, Carpeta, Nueva carpeta) y menú en franja sin desbordar (solo `móvil`) |
+| `interfaz.spec.ts` | Explorador (ADR 0027 §20–27): a 1440 px título, «N elementos», barra en una línea y sin scroll de página; caja ajustada con pocas filas; teclado (flechas, Mayús, Ctrl, Espacio, Inicio) y foco al entrar/volver (Intro, Atrás, migas); títulos de pestaña. Móvil: un solo scroll, migas compactas con «…», casilla táctil, barra de selección en una fila, aviso sin solaparla y sin selección al crear; axe en esos estados |
 | `accesibilidad.spec.ts` | axe (WCAG 2.x A/AA) sin infracciones `serious`/`critical` en login, Inicio, explorador, búsqueda, visor, panel de subidas, diálogo de borrado, Papelera, Mi cuenta, Usuarios, Usuario y 404, en tema claro y oscuro |
+
+El análisis de axe compartido está en `support/axe.ts`.
 
 Omitidas en Windows: el caso de symlinks (crear symlinks exige privilegios);
 corre en la CI (Linux, job `e2e` de `.github/workflows/ci.yml`). La bienvenida no

@@ -28,14 +28,27 @@ for (const role of ["admin", "editora"] as const satisfies Role[]) {
         await page.keyboard.press("Escape");
         await expect(menu).toBeHidden();
       } else {
+        // «Subir» (único primario) agrupa Archivos, Carpeta y Nueva carpeta.
         const toolbar = page.getByRole("toolbar", { name: "Acciones" });
-        await expect(toolbar.getByRole("button", { name: "Subir" })).toBeEnabled();
-        for (const name of EDIT_ACTIONS) {
-          await expect(toolbar.getByRole("button", { name, exact: true })).toBeVisible();
+        const upload = toolbar.getByRole("button", { name: "Subir" });
+        await expect(upload).toBeEnabled();
+        await upload.click();
+        await expect(page.getByRole("menu", { name: "Subir" }).getByRole("menuitem")).toHaveText([
+          "Archivos",
+          "Carpeta",
+          "Nueva carpeta",
+        ]);
+        await page.keyboard.press("Escape");
+        // Las acciones de selección solo aparecen con algo seleccionado.
+        for (const name of ["Descargar", ...EDIT_ACTIONS]) {
+          await expect(toolbar.getByRole("button", { name, exact: true })).toHaveCount(0);
         }
         await row(page, "notas.txt").click();
-        await expect(toolbar.getByRole("button", { name: "Renombrar" })).toBeEnabled();
-        await expect(toolbar.getByRole("button", { name: "Eliminar" })).toBeEnabled();
+        const selection = toolbar.getByRole("group", { name: "Selección" });
+        await expect(selection.getByText("1 seleccionado")).toBeVisible();
+        for (const name of ["Descargar", "Renombrar", "Mover", "Eliminar"]) {
+          await expect(selection.getByRole("button", { name, exact: true })).toBeEnabled();
+        }
       }
     });
   });

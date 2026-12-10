@@ -133,14 +133,28 @@ describe("Explorador › listado", () => {
     expect(notas).toHaveTextContent("2 KB");
     expect(roto).toHaveTextContent("Enlace no disponible");
 
+    // En la raíz, el título es el nombre del share, con el recuento debajo.
     expect(screen.getByRole("heading", { level: 1, name: "peliculas" })).toBeInTheDocument();
+    expect(screen.getByText("5 elementos")).toBeInTheDocument();
     expect(screen.getByText("Permiso: Editar")).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe("peliculas — Discodrilo"));
     expect(entryCalls(calls)[0]?.params).toEqual({ path: "", sort: "name", order: "asc" });
+  });
+
+  test("caja de la lista: se ajusta al contenido hasta el alto que queda en la ventana", async () => {
+    setup();
+    const grid = await screen.findByRole("grid");
+    const box = grid.parentElement!;
+    expect(box).toHaveClass("overflow-auto");
+    // jsdom: la caja empieza en 0, así que solo resta el margen inferior (24 px).
+    expect(box.style.maxHeight).toBe(`${window.innerHeight - 24}px`);
+    expect(box.style.height).toBe("");
   });
 
   test("carpeta vacía", async () => {
     setup({ "GET /shares/s1/entries": page([]) });
     expect(await screen.findByText("Esta carpeta está vacía")).toBeInTheDocument();
+    expect(await screen.findByText("0 elementos")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Descargar carpeta" })).toBeDisabled();
   });
 
@@ -151,6 +165,10 @@ describe("Explorador › listado", () => {
     );
     await dataRows();
     expect(entryCalls(calls)[0]?.params.path).toBe("Documentos/2024 #1");
+    // El título es la carpeta actual, también en la pestaña; un solo elemento, en singular.
+    expect(screen.getByRole("heading", { level: 1, name: "2024 #1" })).toBeInTheDocument();
+    expect(await screen.findByText("1 elemento")).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe("2024 #1 — Discodrilo"));
 
     const nav = screen.getByRole("navigation", { name: "Ruta" });
     const links = within(nav).getAllByRole("link");
@@ -161,6 +179,7 @@ describe("Explorador › listado", () => {
       "2024 #1",
     ]);
     expect(links[3]).toHaveAttribute("aria-current", "page");
+    expect(links[2]).toHaveAttribute("title", "Documentos");
 
     fireEvent.click(within(nav).getByRole("link", { name: "Documentos" }));
     await waitFor(() => expect(location()).toBe("/s/s1/Documentos"));
@@ -176,9 +195,11 @@ describe("Explorador › listado", () => {
     fireEvent.doubleClick(await row("informe.pdf"));
     await waitFor(() => expect(location()).toBe("/s/s1/?ver=informe.pdf"));
     expect(screen.getByRole("dialog", { name: "informe.pdf" })).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe("informe.pdf — Discodrilo"));
     expect(downloads).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Cerrar visor" }));
     await waitFor(() => expect(location()).toBe("/s/s1/"));
+    await waitFor(() => expect(document.title).toBe("peliculas — Discodrilo"));
 
     fireEvent.doubleClick(await row("Documentos"));
     await waitFor(() => expect(location()).toBe("/s/s1/Documentos"));
@@ -257,26 +278,96 @@ describe("Explorador › selección y descargas", () => {
     expect(screen.getByText("3 seleccionados")).toBeInTheDocument();
   });
 
-  test("teclado: flechas, Espacio selecciona e Intro abre la carpeta", async () => {
+  test("teclado: flechas seleccionan la fila destino, Mayús extiende, Ctrl solo mueve el foco", async () => {
     setup();
-    const first = await row("Documentos");
-    first.focus();
-    fireEvent.keyDown(first, { key: " " });
-    expect(first).toHaveAttribute("aria-selected", "true");
+    const [documentos, fotos, informe, notas, roto] = await dataRows();
+    const selected = async () =>
+      (await dataRows()).map((item) => item.getAttribute("aria-selected"));
+    documentos!.focus();
 
-    fireEvent.keyDown(first, { key: "ArrowDown" });
-    const fotos = await row("Fotos");
+    fireEvent.keyDown(documentos!, { key: "ArrowDown" });
     await waitFor(() => expect(fotos).toHaveFocus());
     expect(fotos).toHaveAttribute("tabindex", "0");
-    expect(first).toHaveAttribute("tabindex", "-1");
+    expect(documentos).toHaveAttribute("tabindex", "-1");
+    expect(await selected()).toEqual(["false", "true", "false", "false", null]);
 
+    fireEvent.keyDown(fotos!, { key: "ArrowDown", shiftKey: true });
+    await waitFor(() => expect(informe).toHaveFocus());
+    expect(await selected()).toEqual(["false", "true", "true", "false", null]);
+    expect(screen.getByText("2 seleccionados")).toBeInTheDocument();
+
+    fireEvent.keyDown(informe!, { key: "ArrowDown", ctrlKey: true });
+    await waitFor(() => expect(notas).toHaveFocus());
+    expect(await selected()).toEqual(["false", "true", "true", "false", null]);
+
+    // Espacio alterna la fila enfocada sin tocar el resto.
+    fireEvent.keyDown(notas!, { key: " " });
+    expect(await selected()).toEqual(["false", "true", "true", "true", null]);
+    fireEvent.keyDown(notas!, { key: " " });
+    expect(await selected()).toEqual(["false", "true", "true", "false", null]);
+
+    // Inicio y Fin siguen el mismo modelo; los enlaces rotos no se seleccionan.
+    fireEvent.keyDown(notas!, { key: "Home" });
+    await waitFor(() => expect(documentos).toHaveFocus());
+    expect(await selected()).toEqual(["true", "false", "false", "false", null]);
+    fireEvent.keyDown(documentos!, { key: "End", shiftKey: true });
+    await waitFor(() => expect(roto).toHaveFocus());
+    expect(await selected()).toEqual(["true", "true", "true", "true", null]);
+    fireEvent.keyDown(roto!, { key: "ArrowUp" });
+    await waitFor(() => expect(notas).toHaveFocus());
+    expect(await selected()).toEqual(["false", "false", "false", "true", null]);
+    fireEvent.keyDown(notas!, { key: "Escape" });
+    expect(await selected()).toEqual(["false", "false", "false", "false", null]);
+  });
+
+  test("teclado: Intro abre la carpeta y el foco va a su primera fila; al volver, a la carpeta", async () => {
+    setup({
+      "GET /shares/s1/entries": (_init, url) =>
+        url.searchParams.get("path") === "Fotos"
+          ? page([file("Fotos/a.jpg"), file("Fotos/b.jpg")])
+          : page(ROOT),
+    });
+    const fotos = await row("Fotos");
+    act(() => fotos.focus());
     fireEvent.keyDown(fotos, { key: "Enter" });
     await waitFor(() => expect(location()).toBe("/s/s1/Fotos"));
+    await waitFor(async () => expect(await row("a.jpg")).toHaveFocus());
+    // Llegar a una carpeta no selecciona nada.
+    expect(await row("a.jpg")).toHaveAttribute("aria-selected", "false");
+
+    const nav = screen.getByRole("navigation", { name: "Ruta" });
+    fireEvent.click(within(nav).getByRole("link", { name: "peliculas" }));
+    await waitFor(() => expect(location()).toBe("/s/s1/"));
+    await waitFor(async () => expect(await row("Fotos")).toHaveFocus());
+  });
+
+  test("al entrar en una carpeta vacía el foco va a su aviso", async () => {
+    setup({
+      "GET /shares/s1/entries": (_init, url) =>
+        url.searchParams.get("path") === "Fotos" ? page([]) : page(ROOT),
+    });
+    fireEvent.doubleClick(await row("Fotos"));
+    const heading = await screen.findByRole("heading", { name: "Esta carpeta está vacía" });
+    await waitFor(() => expect(heading).toHaveFocus());
+  });
+
+  test("Supr actúa sobre la fila a la que se llegó con las flechas", async () => {
+    setup();
+    const documentos = await row("Documentos");
+    documentos.focus();
+    fireEvent.keyDown(documentos, { key: "ArrowDown" });
+    const fotos = await row("Fotos");
+    await waitFor(() => expect(fotos).toHaveFocus());
+    fireEvent.keyDown(fotos, { key: "Delete" });
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Eliminar «Fotos»");
   });
 
   test("Descargar un solo archivo usa la descarga directa", async () => {
     const downloads = captureDownloads();
     const { calls } = setup();
+    // «Descargar» solo existe con selección.
+    await dataRows();
+    expect(screen.queryByRole("button", { name: "Descargar" })).not.toBeInTheDocument();
     fireEvent.click(await row("informe.pdf"));
     fireEvent.click(screen.getByRole("button", { name: "Descargar" }));
     expect(downloads).toEqual(["/api/v1/shares/s1/download?path=informe.pdf"]);
@@ -334,23 +425,38 @@ describe("Explorador › selección y descargas", () => {
 });
 
 describe("Explorador › permisos", () => {
-  test("con permiso editar: Subir disponible; las acciones dependen de la selección", async () => {
+  test("con permiso editar: Subir es el único primario; las acciones de selección solo aparecen con selección", async () => {
     setup();
     await dataRows();
-    const upload = screen.getByRole("button", { name: "Subir" });
+    const toolbar = screen.getByRole("toolbar", { name: "Acciones" });
+    const upload = within(toolbar).getByRole("button", { name: "Subir" });
     expect(upload).toBeEnabled();
     expect(upload).toHaveAttribute("aria-haspopup", "menu");
-    expect(screen.getByRole("button", { name: "Nueva carpeta" })).toBeEnabled();
-    for (const name of ["Renombrar", "Mover", "Eliminar"]) {
-      expect(screen.getByRole("button", { name })).toBeDisabled();
+    expect(upload).toHaveClass("bg-accent");
+    expect(within(toolbar).getByRole("button", { name: "Descargar carpeta" })).not.toHaveClass("bg-accent");
+    // «Nueva carpeta» está dentro del menú «Subir».
+    expect(screen.queryByRole("button", { name: "Nueva carpeta" })).not.toBeInTheDocument();
+    for (const name of ["Descargar", "Renombrar", "Mover", "Eliminar"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
+    expect(screen.queryByRole("group", { name: "Selección" })).not.toBeInTheDocument();
+
     fireEvent.click(await row("Documentos"));
-    for (const name of ["Renombrar", "Mover", "Eliminar"]) {
-      expect(screen.getByRole("button", { name })).toBeEnabled();
+    const group = within(toolbar).getByRole("group", { name: "Selección" });
+    expect(group).toHaveTextContent("1 seleccionado");
+    for (const name of ["Descargar", "Renombrar", "Mover", "Eliminar"]) {
+      expect(within(group).getByRole("button", { name })).toBeEnabled();
     }
     fireEvent.click(await row("Fotos"), { ctrlKey: true });
-    expect(screen.getByRole("button", { name: "Renombrar" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Mover" })).toBeEnabled();
+    // Renombrar exige un solo elemento: con dos desaparece.
+    expect(within(group).queryByRole("button", { name: "Renombrar" })).not.toBeInTheDocument();
+    expect(within(group).getByRole("button", { name: "Mover" })).toBeEnabled();
+    expect(within(group).getByRole("button", { name: "Descargar" })).not.toHaveClass("bg-accent");
+
+    // Quitar selección: la barra contextual desaparece y el foco vuelve a la lista.
+    fireEvent.click(within(group).getByRole("button", { name: "Quitar selección" }));
+    expect(screen.queryByRole("group", { name: "Selección" })).not.toBeInTheDocument();
+    expect(await row("Fotos")).toHaveFocus();
     // El menú lateral marca otras carpetas de solo lectura: se mira solo el contenido.
     expect(within(screen.getByRole("main")).queryByText(/solo lectura/)).not.toBeInTheDocument();
   });
@@ -522,6 +628,44 @@ describe("Explorador › móvil", () => {
     expect(screen.queryByRole("columnheader")).not.toBeInTheDocument();
     expect(informe).toHaveTextContent(`1,5 MB · ${formatDate(MODIFIED)}`);
     expect(screen.getByLabelText("Ordenar por")).toHaveValue("name");
+    // Un solo scroll: la lista no tiene caja con desplazamiento propio.
+    const box = screen.getByRole("grid").parentElement!;
+    expect(box).not.toHaveClass("overflow-auto");
+    expect(box.style.maxHeight).toBe("");
+  });
+
+  test("toda la celda de la casilla selecciona (no abre) y conserva el nombre accesible", async () => {
+    setup();
+    const fotos = await row("Fotos");
+    const checkbox = within(fotos).getByRole("checkbox", { name: "Seleccionar Fotos" });
+    const label = checkbox.closest("label")!;
+    expect(label.parentElement).toHaveAttribute("role", "gridcell");
+    fireEvent.click(label);
+    expect(fotos).toHaveAttribute("aria-selected", "true");
+    expect(location()).toBe("/s/s1/");
+    fireEvent.click(label);
+    expect(fotos).toHaveAttribute("aria-selected", "false");
+    expect(location()).toBe("/s/s1/");
+  });
+
+  test("migas compactas: share › … › padre › actual, con los niveles intermedios en «…»", async () => {
+    setup({ "GET /shares/s1/entries": page([file("a/b/c/d/x.pdf")]) }, "/s/s1/a/b/c/d");
+    await dataRows();
+    const nav = screen.getByRole("navigation", { name: "Ruta" });
+    const links = within(nav).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual(["peliculas", "c", "d"]);
+    for (const link of links) expect(link).toHaveClass("min-h-11");
+    const more = within(nav).getByRole("button", { name: "Carpetas intermedias (2)" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    const list = within(nav).getByRole("list", { name: "Carpetas intermedias" });
+    expect(within(list).getAllByRole("link").map((link) => link.textContent)).toEqual(["a", "b"]);
+    fireEvent.keyDown(within(list).getByRole("link", { name: "a" }), { key: "Escape" });
+    expect(more).toHaveFocus();
+    fireEvent.click(more);
+    fireEvent.click(within(nav).getByRole("link", { name: "b" }));
+    await waitFor(() => expect(location()).toBe("/s/s1/a/b"));
   });
 
   test("pulsación larga selecciona y muestra la barra de selección; un toque abre", async () => {

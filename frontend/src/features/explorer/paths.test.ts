@@ -1,6 +1,6 @@
 import type { Entry } from "@/types/api";
 import { kindLabel, sizeText } from "./describe";
-import { crumbs, explorerHref, parentPath, pathFromPathname } from "./paths";
+import { arrivalFocus, crumbs, explorerHref, parentPath, pathFromPathname } from "./paths";
 
 describe("rutas del explorador", () => {
   test("codifica cada segmento y lo decodifica al leer", () => {
@@ -51,5 +51,18 @@ describe("tipo y tamaño", () => {
   test("las carpetas no muestran tamaño", () => {
     expect(sizeText({ ...base, kind: "dir", size: null })).toBe("—");
     expect(sizeText({ ...base, size: 1024 })).toBe("1 KB");
+  });
+});
+
+describe("foco al llegar a una carpeta", () => {
+  test("al entrar, la primera fila; al volver, la carpeta de la que se viene", () => {
+    expect(arrivalFocus("", "Fotos")).toEqual({ kind: "first" });
+    expect(arrivalFocus("a", "a/b/c")).toEqual({ kind: "first" });
+    expect(arrivalFocus("Fotos", "")).toEqual({ kind: "entry", path: "Fotos" });
+    expect(arrivalFocus("a/b/c", "a")).toEqual({ kind: "entry", path: "a/b" });
+    // Hermanas, la misma carpeta o prefijos de nombre: nada.
+    expect(arrivalFocus("a/b", "a/c")).toBeNull();
+    expect(arrivalFocus("a", "a")).toBeNull();
+    expect(arrivalFocus("Fotos 2", "Fotos")).toBeNull();
   });
 });

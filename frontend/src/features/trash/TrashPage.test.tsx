@@ -75,6 +75,7 @@ test("la navegación muestra Papelera entre Inicio y Usuarios", async () => {
     "aria-current",
     "page",
   );
+  await waitFor(() => expect(document.title).toBe("Papelera — Discodrilo"));
 });
 
 test("selector con los shares editables y entradas con ruta, autor y días", async () => {

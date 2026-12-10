@@ -37,14 +37,14 @@ test("móvil: lista compacta, menú por elemento, pulsación larga y botón flot
   // El foco vuelve al botón «⋯» de la fila.
   await expect(page.getByRole("button", { name: "Acciones de uno.txt" })).toBeFocused();
 
-  // Botón flotante de subida (solo con `editar`): Archivos o Carpeta.
+  // Botón flotante de subida (solo con `editar`): Archivos, Carpeta o Nueva carpeta.
   const fab = page.getByRole("button", { name: "Subir" });
   await expect(fab).toBeVisible();
   // El contenedor del botón es el que flota (position: fixed).
   await expect(fab.locator("..")).toHaveCSS("position", "fixed");
   await fab.click();
   const uploadMenu = page.getByRole("menu", { name: "Subir" });
-  await expect(uploadMenu.getByRole("menuitem")).toHaveText(["Archivos", "Carpeta"]);
+  await expect(uploadMenu.getByRole("menuitem")).toHaveText(["Archivos", "Carpeta", "Nueva carpeta"]);
   await page.keyboard.press("Escape");
   await expect(uploadMenu).toBeHidden();
 

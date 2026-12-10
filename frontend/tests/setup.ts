@@ -11,6 +11,10 @@ if (typeof HTMLDialogElement !== "undefined" && !HTMLDialogElement.prototype.sho
   };
 }
 
+// jsdom no implementa window.scrollTo (lo usa la lista de móvil, que se desplaza
+// con la página): sin esto, cada prueba compacta ensucia la salida con un error.
+window.scrollTo = () => {};
+
 afterEach(() => {
   setCsrfToken(null);
   vi.unstubAllGlobals();

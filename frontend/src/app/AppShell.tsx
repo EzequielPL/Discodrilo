@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { Outlet, useNavigate } from "react-router";
+import { Outlet, useMatch, useNavigate } from "react-router";
 import { Brand } from "@/components/ui/Brand";
 import { Button } from "@/components/ui/Button";
 import { ToastProvider } from "@/components/ui/Toast";
@@ -13,6 +13,9 @@ export function AppShell() {
   const me = useCurrentUser();
   const navigate = useNavigate();
   const uploads = useUploads();
+  // El explorador (tabla de cuatro columnas) aprovecha el ancho; el resto de
+  // páginas (formularios, tarjetas) conserva una medida de lectura cómoda.
+  const wide = useMatch("/s/:shareId/*") !== null;
 
   const logout = useMutation({
     mutationFn: api.logout,
@@ -53,7 +56,7 @@ export function AppShell() {
         <div className="flex flex-1 flex-col md:flex-row">
           <Sidebar />
           <main id="contenido" tabIndex={-1} className="min-w-0 flex-1 p-4 sm:p-6">
-            <div className="mx-auto max-w-4xl">
+            <div className={`mx-auto ${wide ? "max-w-7xl" : "max-w-4xl"}`}>
               <Outlet />
             </div>
           </main>

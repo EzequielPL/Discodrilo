@@ -68,3 +68,12 @@ y `@fontsource-variable/geist-mono`, OFL): `--font-sans` para la interfaz y
 
 Selector manual claro/oscuro: fuera de alcance (ADR 0027); el tema sigue al
 sistema, como exige §6.
+
+## Disposición (ADR 0027, precisiones de 2026-12-10)
+
+- Ancho del contenido: `max-w-7xl` en el explorador y `max-w-4xl` en el resto.
+- Un solo botón primario por barra («Subir» en el explorador); las acciones sobre
+  la selección solo aparecen cuando hay selección.
+- Avisos (toasts): arriba en móvil (`top-20`), abajo a la derecha desde `sm`.
+- Áreas táctiles de 44 px en móvil (migas, barra de selección, menús, casillas,
+  que ocupan toda su celda). Sin colores nuevos: se usan los tokens de arriba.

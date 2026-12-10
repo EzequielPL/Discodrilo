@@ -33,7 +33,9 @@ const ToastContext = createContext<ToastApi | null>(null);
 /**
  * Avisos (toasts) de éxito y error (REQUIREMENTS §7). Dos regiones vivas que
  * existen desde el principio para que los lectores de pantalla anuncien lo que
- * se añade: éxitos con `aria-live="polite"` y errores con `"assertive"`. Sin
+ * se añade: éxitos con `aria-live="polite"` y errores con `"assertive"`. En
+ * móvil salen arriba, bajo la cabecera, para no tapar lo que vive abajo (barra
+ * de selección, botón flotante de subida, panel de subidas). Sin
  * role="status"/"alert" en el contenedor vacío, para no confundirlo con los
  * mensajes de la página (y, sin rol, tampoco admite `aria-label`). Se apilan,
  * se cierran solos y también con su botón.
@@ -82,7 +84,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className="pointer-events-none fixed inset-x-4 bottom-24 z-50 flex flex-col items-stretch gap-2 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-96">
+      <div className="pointer-events-none fixed inset-x-4 top-20 z-50 flex flex-col items-stretch gap-2 sm:inset-x-auto sm:top-auto sm:bottom-4 sm:right-4 sm:w-96">
         <ToastRegion
           live="polite"
           items={items.filter((item) => item.tone === "success")}
@@ -142,7 +144,7 @@ function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: () => void }) 
         type="button"
         onClick={onDismiss}
         aria-label="Cerrar aviso"
-        className="-mr-1 inline-flex size-8 shrink-0 items-center justify-center rounded-sm text-muted hover:text-fg"
+        className="-my-1.5 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-muted hover:text-fg sm:my-0 sm:-mr-1 sm:size-8"
       >
         <X aria-hidden="true" className="size-4" />
       </button>

@@ -4,18 +4,25 @@ import {
   getCoreRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
+import {
+  defaultRangeExtractor,
+  useVirtualizer,
+  useWindowVirtualizer,
+  type Range,
+} from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ArrowUpDown, Ellipsis } from "lucide-react";
 import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
+  type SyntheticEvent,
 } from "react";
 import type { Entry, SortKey, SortOrder } from "@/types/api";
 import { dateText, kindLabel, sizeText } from "./describe";
@@ -28,6 +35,9 @@ const LONG_PRESS_MS = 500;
 const LONG_PRESS_TOLERANCE = 10;
 /** Filas que faltan por ver cuando se pide la página siguiente. */
 const PREFETCH_ROWS = 20;
+/** Escritorio: margen bajo la caja (el `p-6` de main) y alto mínimo si no cabe. */
+const BOTTOM_GAP = 24;
+const MIN_BOX_HEIGHT = 288;
 
 const COLUMNS_CLASS =
   "grid grid-cols-[3rem_minmax(12rem,1fr)_10rem_7rem_11rem] items-center min-w-[44rem]";
@@ -83,13 +93,39 @@ interface EntryGridProps {
   /** Ruta que debe recibir el foco cuando aparezca en el listado (p. ej. una carpeta nueva). */
   focusPath?: string | null;
   onFocusHandled?: () => void;
+  /** Fila resaltada un momento sin seleccionarla (móvil, tras crear o renombrar). */
+  highlightPath?: string | null;
+}
+
+type MoveMode = "select" | "extend" | "focus";
+
+/** Flechas, Inicio/Fin y Re Pág/Av Pág: Mayús extiende; Ctrl/Cmd solo mueve el foco. */
+function moveMode(event: KeyboardEvent): MoveMode {
+  if (event.shiftKey) return "extend";
+  if (event.ctrlKey || event.metaKey) return "focus";
+  return "select";
+}
+
+/** La celda de la casilla no abre ni selecciona la fila: solo marca la casilla. */
+function stop(event: SyntheticEvent) {
+  event.stopPropagation();
 }
 
 /**
- * Listado virtualizado de una carpeta con semántica de rejilla (role="grid"):
- * flechas, Inicio/Fin, Espacio (seleccionar), Intro (abrir), Ctrl+A y Escape.
- * Selección con casilla, clic, Mayús+clic (rango), Ctrl/Cmd+clic y, en móvil,
- * pulsación larga; la casilla es la alternativa accesible a esta última.
+ * Listado virtualizado de una carpeta con semántica de rejilla (role="grid") y
+ * el teclado de un explorador de archivos: las flechas (y Inicio/Fin, Re Pág/
+ * Av Pág) mueven el foco y dejan seleccionada solo esa fila; con Mayús extienden
+ * la selección desde el ancla; con Ctrl/Cmd mueven solo el foco. Espacio alterna
+ * la fila enfocada, Intro abre, Ctrl+A selecciona todo y Escape limpia. Así
+ * Supr, F2 y la barra actúan sobre lo que se ve seleccionado.
+ * Ratón y tacto: casilla (toda su celda), clic, Mayús+clic (rango),
+ * Ctrl/Cmd+clic y, en móvil, pulsación larga; la casilla es la alternativa
+ * accesible a esta última.
+ *
+ * Desplazamiento: en escritorio, una caja que se ajusta al contenido y, si no
+ * cabe, ocupa el alto que queda en la ventana con su propio scroll (cabecera de
+ * columnas fija, sin scroll de página); en móvil la lista se desplaza con la
+ * página (un solo scroll).
  */
 export function EntryGrid({
   label,
@@ -109,16 +145,18 @@ export function EntryGrid({
   onRowMenu,
   focusPath = null,
   onFocusHandled,
+  highlightPath = null,
 }: EntryGridProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const headerHeight = compact ? 0 : ROW_HEIGHT;
+  const bodyRef = useRef<HTMLDivElement>(null);
   const rowHeight = compact ? COMPACT_ROW_HEIGHT : ROW_HEIGHT;
   const disabledHintId = useId();
 
   const [focusIndex, setFocusIndex] = useState(0);
   const activeIndex = Math.min(focusIndex, Math.max(entries.length - 1, 0));
   const anchorRef = useRef<number | null>(null);
-  const focusPending = useRef(false);
+  // Fila que debe recibir el foco cuando sea la activa (tras el render que la activa).
+  const focusPending = useRef<number | null>(null);
 
   // La fila con el foco se renderiza siempre, aunque quede fuera de la vista,
   // para que el tabulador pueda volver a la rejilla.
@@ -134,14 +172,53 @@ export function EntryGrid({
     [activeIndex],
   );
 
-  const virtualizer = useVirtualizer({
+  // Móvil: distancia del cuerpo de la lista al principio del documento (para el
+  // virtualizador de ventana). Escritorio: alto máximo de la caja.
+  const [listOffset, setListOffset] = useState(0);
+  const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
+  const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
+
+  useEffect(() => {
+    const onResize = () => setViewportHeight(window.innerHeight);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  // Se mide tras cada render (sin dependencias a propósito): un aviso o una barra
+  // que aparece encima desplaza la lista y llega siempre con un render del padre.
+  // React descarta el estado si la medida no cambia, así que no hay bucle.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    if (compact) {
+      const body = bodyRef.current;
+      if (body) setListOffset(Math.round(body.getBoundingClientRect().top + window.scrollY));
+      return;
+    }
+    const box = scrollRef.current;
+    if (!box) return;
+    const top = box.getBoundingClientRect().top + window.scrollY;
+    setMaxHeight(Math.max(MIN_BOX_HEIGHT, Math.floor(viewportHeight - top - BOTTOM_GAP)));
+  });
+
+  const boxVirtualizer = useVirtualizer({
+    enabled: !compact,
     count: entries.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowHeight,
     overscan: 8,
-    scrollMargin: headerHeight,
+    // La cabecera de columnas fija ocupa la primera fila de la caja.
+    scrollMargin: ROW_HEIGHT,
     rangeExtractor,
   });
+  const windowVirtualizer = useWindowVirtualizer({
+    enabled: compact,
+    count: entries.length,
+    estimateSize: () => rowHeight,
+    overscan: 8,
+    scrollMargin: listOffset,
+    rangeExtractor,
+  });
+  const virtualizer = compact ? windowVirtualizer : boxVirtualizer;
   const items = virtualizer.getVirtualItems();
   const lastVisible = items.length ? (items[items.length - 1]?.index ?? -1) : -1;
 
@@ -162,18 +239,21 @@ export function EntryGrid({
     const index = entries.findIndex((entry) => entry.path === focusPath);
     if (index < 0) return;
     onFocusHandled?.();
+    anchorRef.current = index;
     virtualizer.scrollToIndex(index);
     if (index === activeIndex) {
       scrollRef.current?.querySelector<HTMLElement>(`[data-index="${index}"]`)?.focus();
     } else {
-      focusPending.current = true;
+      focusPending.current = index;
       setFocusIndex(index);
     }
   }, [focusPath, entries, activeIndex, virtualizer, onFocusHandled]);
 
+  // Solo se enfoca la fila pedida: la activa también cambia sola si la lista crece
+  // o encoge, y en ese mismo render aún no es la pedida.
   useEffect(() => {
-    if (!focusPending.current) return;
-    focusPending.current = false;
+    if (focusPending.current !== activeIndex) return;
+    focusPending.current = null;
     scrollRef.current?.querySelector<HTMLElement>(`[data-index="${activeIndex}"]`)?.focus();
   }, [activeIndex]);
 
@@ -212,11 +292,12 @@ export function EntryGrid({
     onSelectionChange(next);
   }
 
+  /** Deja seleccionada solo esa fila (ninguna si es un enlace no disponible). */
   function selectOnly(index: number) {
     const entry = entries[index];
-    if (!entry || entry.disabled) return;
+    if (!entry) return;
     anchorRef.current = index;
-    onSelectionChange(new Set([entry.path]));
+    onSelectionChange(entry.disabled ? new Set() : new Set([entry.path]));
   }
 
   function selectRange(index: number, additive: boolean) {
@@ -229,15 +310,21 @@ export function EntryGrid({
     onSelectionChange(next);
   }
 
-  function moveFocus(index: number, extend: boolean) {
+  function moveFocus(index: number, mode: MoveMode) {
     if (entries.length === 0) return;
     const target = Math.max(0, Math.min(entries.length - 1, index));
-    if (extend) selectRange(target, false);
-    focusPending.current = true;
+    if (mode === "extend") {
+      // Sin ancla, el rango empieza en la fila que tenía el foco.
+      if (anchorRef.current === null) anchorRef.current = activeIndex;
+      selectRange(target, false);
+    } else if (mode === "select") {
+      selectOnly(target);
+    }
+    focusPending.current = target;
     setFocusIndex(target);
     virtualizer.scrollToIndex(target);
     if (target === activeIndex) {
-      focusPending.current = false;
+      focusPending.current = null;
       scrollRef.current?.querySelector<HTMLElement>(`[data-index="${target}"]`)?.focus();
     }
   }
@@ -245,25 +332,29 @@ export function EntryGrid({
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // Solo las filas: los botones de cabecera y las casillas conservan su teclado.
     if (!(event.target instanceof HTMLElement) || !event.target.hasAttribute("data-index")) return;
-    const visibleRows = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 0) / rowHeight));
+    const visible = compact
+      ? window.innerHeight
+      : (scrollRef.current?.clientHeight ?? 0) - ROW_HEIGHT;
+    const visibleRows = Math.max(1, Math.floor(visible / rowHeight));
+    const mode = moveMode(event);
     switch (event.key) {
       case "ArrowDown":
-        moveFocus(activeIndex + 1, event.shiftKey);
+        moveFocus(activeIndex + 1, mode);
         break;
       case "ArrowUp":
-        moveFocus(activeIndex - 1, event.shiftKey);
+        moveFocus(activeIndex - 1, mode);
         break;
       case "PageDown":
-        moveFocus(activeIndex + visibleRows, event.shiftKey);
+        moveFocus(activeIndex + visibleRows, mode);
         break;
       case "PageUp":
-        moveFocus(activeIndex - visibleRows, event.shiftKey);
+        moveFocus(activeIndex - visibleRows, mode);
         break;
       case "Home":
-        moveFocus(0, event.shiftKey);
+        moveFocus(0, mode);
         break;
       case "End":
-        moveFocus(entries.length - 1, event.shiftKey);
+        moveFocus(entries.length - 1, mode);
         break;
       case " ":
         toggle(activeIndex);
@@ -359,7 +450,8 @@ export function EntryGrid({
   return (
     <div
       ref={scrollRef}
-      className="relative h-[calc(100dvh-22rem)] min-h-72 overflow-auto rounded-lg border border-line bg-surface"
+      className={`relative rounded-lg border border-line bg-surface ${compact ? "" : "overflow-auto"}`}
+      style={compact ? undefined : { maxHeight }}
     >
       <span id={disabledHintId} hidden>
         Enlace no disponible
@@ -380,16 +472,22 @@ export function EntryGrid({
               aria-rowindex={1}
               className={`${COLUMNS_CLASS} h-row border-b border-line text-sm font-medium`}
             >
-              <div role="columnheader" className="flex justify-center">
-                <input
-                  ref={selectAllRef}
-                  type="checkbox"
-                  className="size-4 accent-accent"
-                  aria-label="Seleccionar todo lo cargado"
-                  checked={allSelected}
-                  disabled={selectable.length === 0}
-                  onChange={(event) => selectAll(event.target.checked)}
-                />
+              <div role="columnheader" className="flex self-stretch">
+                <label
+                  className={`flex flex-1 items-center justify-center ${
+                    selectable.length === 0 ? "cursor-not-allowed" : "cursor-pointer"
+                  }`}
+                >
+                  <input
+                    ref={selectAllRef}
+                    type="checkbox"
+                    className="size-4 accent-accent"
+                    aria-label="Seleccionar todo lo cargado"
+                    checked={allSelected}
+                    disabled={selectable.length === 0}
+                    onChange={(event) => selectAll(event.target.checked)}
+                  />
+                </label>
               </div>
               {headers.map((header) => {
                 const key = header.column.id as SortKey;
@@ -420,6 +518,7 @@ export function EntryGrid({
           </div>
         )}
         <div
+          ref={bodyRef}
           role="rowgroup"
           className="relative"
           style={{ height: virtualizer.getTotalSize() }}
@@ -430,11 +529,13 @@ export function EntryGrid({
             if (!row || !entry) return null;
             const selected = selection.has(entry.path);
             const focused = item.index === activeIndex;
+            const highlighted = !selected && entry.path === highlightPath;
             return (
               <div
                 key={row.id}
                 role="row"
                 data-index={item.index}
+                data-highlighted={highlighted || undefined}
                 aria-rowindex={item.index + (compact ? 1 : 2)}
                 aria-selected={entry.disabled ? undefined : selected}
                 aria-disabled={entry.disabled || undefined}
@@ -456,9 +557,9 @@ export function EntryGrid({
                 onContextMenu={(event) => {
                   if (compact) event.preventDefault();
                 }}
-                className={`absolute left-0 top-0 w-full select-none border-b border-line text-sm outline-offset-[-2px] ${
+                className={`absolute left-0 top-0 w-full select-none border-b border-line text-sm outline-offset-[-2px] transition-colors duration-150 ${
                   compact ? "flex items-center" : COLUMNS_CLASS
-                } ${selected ? "bg-selection" : "hover:bg-selection/60"} ${
+                } ${selected || highlighted ? "bg-selection" : "hover:bg-selection/60"} ${
                   entry.disabled ? "cursor-not-allowed opacity-50" : "cursor-default"
                 }`}
                 style={{
@@ -466,24 +567,34 @@ export function EntryGrid({
                   transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
                 }}
               >
-                <div role="gridcell" className="flex w-12 shrink-0 justify-center">
-                  <input
-                    type="checkbox"
-                    tabIndex={-1}
-                    className="size-4 accent-accent"
-                    aria-label={`Seleccionar ${entry.name}`}
-                    checked={selected}
-                    disabled={entry.disabled}
-                    onClick={(event) => event.stopPropagation()}
-                    onChange={(event) => {
-                      setFocusIndex(item.index);
-                      if ((event.nativeEvent as globalThis.MouseEvent).shiftKey) {
-                        selectRange(item.index, true);
-                      } else {
-                        toggle(item.index);
-                      }
-                    }}
-                  />
+                <div role="gridcell" className="flex w-12 shrink-0 self-stretch">
+                  {/* Toda la celda marca la casilla (área táctil de 48 px). */}
+                  <label
+                    onClick={stop}
+                    onDoubleClick={stop}
+                    onPointerDown={stop}
+                    className={`flex flex-1 items-center justify-center ${
+                      entry.disabled ? "cursor-not-allowed" : "cursor-pointer"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      tabIndex={-1}
+                      className="size-4 accent-accent"
+                      aria-label={`Seleccionar ${entry.name}`}
+                      checked={selected}
+                      disabled={entry.disabled}
+                      onClick={stop}
+                      onChange={(event) => {
+                        setFocusIndex(item.index);
+                        if ((event.nativeEvent as globalThis.MouseEvent).shiftKey) {
+                          selectRange(item.index, true);
+                        } else {
+                          toggle(item.index);
+                        }
+                      }}
+                    />
+                  </label>
                 </div>
                 {compact ? (
                   <div role="gridcell" className="flex min-w-0 flex-1 items-center gap-3 pr-3">
@@ -514,7 +625,7 @@ export function EntryGrid({
                       aria-haspopup="menu"
                       aria-label={`Acciones de ${entry.name}`}
                       disabled={entry.disabled}
-                      onPointerDown={(event) => event.stopPropagation()}
+                      onPointerDown={stop}
                       onClick={(event) => {
                         event.stopPropagation();
                         setFocusIndex(item.index);

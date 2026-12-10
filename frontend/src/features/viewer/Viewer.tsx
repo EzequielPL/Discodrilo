@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { previewUrl } from "@/lib/api";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import type { Entry } from "@/types/api";
 import { Fallback, ViewerLoading } from "./Fallback";
 import { ImageView } from "./ImageView";
@@ -57,6 +58,8 @@ export function Viewer({
   const closeRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const closing = useRef(false);
+  // Por encima del título de la carpeta mientras el visor está abierto.
+  useDocumentTitle(name, 1);
   const [opener] = useState(() =>
     document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );

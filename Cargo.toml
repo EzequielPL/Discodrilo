@@ -62,3 +62,9 @@ opt-level = 3
 
 [profile.dev.package.blake2]
 opt-level = 3
+
+# Dependencias optimizadas en las pruebas: la extracción PDF sin optimizar es
+# lenta y, en runners lentos de la CI, agotaba el tiempo o la CPU del subproceso
+# (ADR 0029).
+[profile.dev.package."*"]
+opt-level = 2

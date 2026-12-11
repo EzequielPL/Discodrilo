@@ -1,4 +1,13 @@
-import { MAX_CANVAS_PIXELS, MAX_SCALE, MIN_SCALE, canvasSize, clampScale } from "./pdfScale";
+import {
+  FIT_PADDING,
+  MAX_CANVAS_PIXELS,
+  MAX_FIT_WIDTH,
+  MAX_SCALE,
+  MIN_SCALE,
+  canvasSize,
+  clampScale,
+  fitWidth,
+} from "./pdfScale";
 
 describe("Visor › escala del PDF", () => {
   test("el zoom se acota a 0,25–4", () => {
@@ -35,5 +44,33 @@ describe("Visor › escala del PDF", () => {
     // Con un límite pequeño, la resolución puede quedar por debajo de 1.
     const small = canvasSize(1000, 1000, 2, 250_000);
     expect(small).toMatchObject({ width: 500, height: 500, cssWidth: 1000, ratio: 0.5 });
+  });
+
+  test("ajustar al ancho: el disponible menos el margen, sin pasar de 900 px", () => {
+    expect(MAX_FIT_WIDTH).toBe(900);
+    expect(FIT_PADDING).toBe(32);
+    // Escritorio ancho (1440 px): se limita; un A4 (595 pt) queda en ≈ 151 %, no 237 %.
+    expect(fitWidth(1440)).toBe(900);
+    expect(clampScale(fitWidth(1440) / 595)).toBeCloseTo(1.51, 2);
+    // Justo en el límite y por debajo: el ancho disponible.
+    expect(fitWidth(932)).toBe(900);
+    expect(fitWidth(800)).toBe(768);
+    // Móvil (390 px): se sigue ajustando al ancho.
+    expect(fitWidth(390)).toBe(358);
+    // Sin medir aún o con valores raros: un mínimo razonable.
+    expect(fitWidth(0)).toBe(100);
+    expect(fitWidth(Number.NaN)).toBe(100);
+  });
+
+  test("ajustar al ancho respeta el zoom 25–400 % y el límite del canvas", () => {
+    // Página muy estrecha (100 pt): 900 px serían 900 % → se queda en 400 %.
+    expect(clampScale(fitWidth(1440) / 100)).toBe(MAX_SCALE);
+    // Página enorme (A0 apaisado, 3370 pt) en móvil: no baja de 25 %.
+    expect(clampScale(fitWidth(390) / 3370)).toBe(MIN_SCALE);
+    // A4 ajustado a 900 px con densidad 3: dentro de 2^24 píxeles.
+    const scale = clampScale(fitWidth(1440) / 595);
+    const size = canvasSize(595 * scale, 842 * scale, 3);
+    expect(size.width * size.height).toBeLessThanOrEqual(MAX_CANVAS_PIXELS);
+    expect(size.cssWidth).toBe(900);
   });
 });

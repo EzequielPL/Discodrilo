@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { API, explorerUrl, isMobile, row, shareId } from "../support/api";
-import { SVG_PWNED_GLOBAL, SVG_PWNED_TITLE, TEXT_CONTENT } from "../support/archivos";
+import { API, explorerUrl, isMobile, row, shareId, testFolder } from "../support/api";
+import { SVG_PWNED_GLOBAL, SVG_PWNED_TITLE, TEXT_CONTENT, pdfPages } from "../support/archivos";
+import { expectNoSeriousViolations } from "../support/axe";
 import { authFile } from "../support/entorno";
 
 // `ver` basta para previsualizar.
@@ -60,7 +61,12 @@ test("visor: imagen, svg sin scripts, pdf, texto, no previsualizable; anterior/s
   // PDF: renderizado en <canvas> con píxeles pintados.
   await viewer(page).getByRole("button", { name: "Archivo siguiente" }).click();
   await expect(page).toHaveURL(/\?ver=c-manual\.pdf$/);
-  await expect(viewer(page).getByText("Página 1 de 1", { exact: true })).toBeVisible();
+  // Una sola página: barra con el zoom, sin navegación de páginas ni campo.
+  const toolbar = viewer(page).getByRole("toolbar", { name: "Controles del PDF" });
+  await expect(toolbar.getByRole("button", { name: "Ajustar al ancho" })).toBeVisible();
+  await expect(viewer(page).getByRole("img", { name: "Página 1 de 1" })).toBeAttached();
+  await expect(toolbar.getByRole("textbox", { name: "Página" })).toHaveCount(0);
+  await expect(toolbar.getByRole("button", { name: /^Página/ })).toHaveCount(0);
   const canvas = viewer(page).locator("canvas");
   await expect
     .poll(
@@ -123,4 +129,135 @@ test("el SVG abierto directamente tampoco ejecuta scripts (CSP sandbox)", async 
   expect(await page.title()).not.toBe(SVG_PWNED_TITLE);
   expect(await svgMark(page)).toBeUndefined();
   expect(dialogs).toEqual([]);
+});
+
+// ADR 0027, precisiones 32–36: ajuste al ancho limitado, ir a página, barra del
+// PDF en una fila en móvil, sin navegación con una sola página (arriba) y cabecera.
+test.describe("visor: PDF de varias páginas y cabecera", () => {
+  const MANUAL = "manual-largo.pdf";
+  const LONG =
+    "Informe trimestral de resultados consolidados del ejercicio fiscal 2026 versión definitiva revisada.txt";
+
+  async function openFile(page: Page, folder: string, name: string) {
+    await page.goto(`${explorerUrl(await shareId(), folder)}?ver=${encodeURIComponent(name)}`);
+    await expect(viewer(page).getByRole("heading", { name })).toBeVisible();
+  }
+
+  async function axeBothThemes(page: Page, screen: string) {
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await expectNoSeriousViolations(page, `${screen} (${colorScheme})`);
+    }
+  }
+
+  test("ajuste al ancho limitado, ir a página y barra en una fila", async ({ page }, info) => {
+    const { name: folder } = testFolder(info, "visor-pdf", { [MANUAL]: pdfPages(12) });
+    const mobile = isMobile(info);
+    await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+    await openFile(page, folder, MANUAL);
+    const toolbar = viewer(page).getByRole("toolbar", { name: "Controles del PDF" });
+    const canvasWidth = async () =>
+      (await viewer(page).getByRole("img", { name: /^Página \d+ de 12$/ }).boundingBox())?.width ?? 0;
+
+    if (mobile) {
+      // En móvil sigue ajustando al ancho disponible (390 − 32 de margen = 358 px, A4 al 60 %).
+      await expect(toolbar.getByText("60 %", { exact: true })).toBeVisible();
+      await expect.poll(canvasWidth).toBeGreaterThan(340);
+      expect(await canvasWidth()).toBeLessThanOrEqual(358);
+      // Toda la barra en una sola fila, con áreas táctiles de 44 px y sin desbordar.
+      const layout = await toolbar.evaluate((bar) => {
+        const items = Array.from(bar.querySelectorAll("button, input, span:not(.sr-only)"))
+          .map((element) => element.getBoundingClientRect())
+          .filter((rect) => rect.width > 2);
+        const centers = items.map((rect) => rect.top + rect.height / 2);
+        return {
+          spread: Math.max(...centers) - Math.min(...centers),
+          height: bar.getBoundingClientRect().height,
+          right: Math.max(...items.map((rect) => rect.right)),
+          width: document.documentElement.clientWidth,
+        };
+      });
+      expect(layout.spread).toBeLessThan(2);
+      expect(layout.height).toBeLessThan(60);
+      expect(layout.right).toBeLessThanOrEqual(layout.width);
+      for (const control of await toolbar.locator("button, input").all()) {
+        const box = (await control.boundingBox())!;
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.width).toBeGreaterThanOrEqual(44);
+      }
+    } else {
+      // A 1440 px la página no pasa de 900 px (A4 al 151 %, antes 237 %).
+      await expect(toolbar.getByText("151 %", { exact: true })).toBeVisible();
+      await expect.poll(canvasWidth).toBeGreaterThan(890);
+      expect(await canvasWidth()).toBeLessThanOrEqual(900);
+    }
+
+    // Ir a página: Intro salta y el foco sigue en el campo.
+    const field = toolbar.getByRole("textbox", { name: "Página" });
+    await expect(field).toHaveValue("1");
+    await expect(field).toHaveAttribute("inputmode", "numeric");
+    await field.fill("7");
+    await field.press("Enter");
+    await expect(viewer(page).getByRole("img", { name: "Página 7 de 12" })).toBeAttached();
+    await expect(field).toBeFocused();
+    // ← → dentro del campo no cambian de archivo.
+    await field.press("ArrowLeft");
+    await field.press("ArrowRight");
+    await expect(page).toHaveURL(/\?ver=manual-largo\.pdf$/);
+    // Fuera de 1..N (o no numérico) vuelve a la actual sin error.
+    await field.fill("40");
+    await field.press("Enter");
+    await expect(field).toHaveValue("7");
+    await field.fill("abc");
+    await field.blur();
+    await expect(field).toHaveValue("7");
+    await expect(viewer(page).getByRole("alert")).toHaveCount(0);
+    // Al salir del campo con un valor válido, también salta.
+    await field.fill("3");
+    await field.blur();
+    await expect(viewer(page).getByRole("img", { name: "Página 3 de 12" })).toBeAttached();
+    // Las flechas de página siguen funcionando.
+    await toolbar.getByRole("button", { name: "Página siguiente" }).click();
+    await expect(field).toHaveValue("4");
+
+    await axeBothThemes(page, "visor (PDF de varias páginas)");
+
+    // Escape sigue cerrando el visor, también con el foco en el campo.
+    await field.focus();
+    await field.press("Escape");
+    await expect(viewer(page)).toBeHidden();
+  });
+
+  test("nombre largo en dos líneas en móvil, ajustar líneas y «No encontrado» sin Descargar", async ({
+    page,
+  }, info) => {
+    const { name: folder } = testFolder(info, "visor-cabecera", { [LONG]: "texto\n" });
+    const mobile = isMobile(info);
+    if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+    await openFile(page, folder, LONG);
+
+    // El nombre completo en `title`; hasta dos líneas en móvil, una en escritorio.
+    const heading = viewer(page).getByRole("heading", { name: LONG });
+    await expect(heading).toHaveAttribute("title", LONG);
+    const lines = await heading.evaluate(
+      (element) => element.clientHeight / parseFloat(getComputedStyle(element).lineHeight),
+    );
+    expect(Math.round(lines)).toBe(mobile ? 2 : 1);
+
+    // «Ajustar líneas» es un interruptor con estado accesible.
+    const wrap = viewer(page).getByRole("switch", { name: "Ajustar líneas" });
+    await expect(wrap).toHaveAttribute("aria-checked", "true");
+    await wrap.click();
+    await expect(wrap).toHaveAttribute("aria-checked", "false");
+    if (mobile) expect((await wrap.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await axeBothThemes(page, "visor (texto, nombre largo)");
+
+    // Sin archivo no se ofrece la descarga (deshabilitada parecía activa).
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto(`${explorerUrl(await shareId(), folder)}?ver=no-existe.pdf`);
+    await expect(viewer(page).getByText("No encontrado")).toBeVisible();
+    await expect(viewer(page).getByRole("button", { name: "Descargar" })).toHaveCount(0);
+    await expect(viewer(page).getByRole("button", { name: "Cerrar visor" })).toBeVisible();
+    await axeBothThemes(page, "visor (no encontrado)");
+  });
 });

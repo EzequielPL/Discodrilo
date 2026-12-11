@@ -130,7 +130,12 @@ export function Viewer({
     >
       <header className="flex shrink-0 items-center gap-1 border-b border-line bg-surface px-2 py-2 sm:gap-2 sm:px-4">
         <div className="min-w-0 flex-1">
-          <h2 id={titleId} className="truncate text-base font-semibold" title={name}>
+          {/* Hasta dos líneas en móvil (una desde `sm`); `title` muestra el nombre entero. */}
+          <h2
+            id={titleId}
+            className="line-clamp-2 text-base leading-tight font-semibold wrap-anywhere sm:line-clamp-1 sm:leading-normal"
+            title={name}
+          >
             {name}
           </h2>
           <p aria-live="polite" className="h-4 text-xs text-muted tabular-nums">
@@ -155,19 +160,24 @@ export function Viewer({
         <HeaderButton label="Archivo siguiente" onClick={onNext}>
           <ChevronRight aria-hidden="true" className="size-5" />
         </HeaderButton>
-        <button
-          type="button"
-          onClick={download}
-          disabled={!download}
-          aria-label="Descargar"
-          title="Descargar"
-          className="inline-flex size-11 items-center justify-center gap-2 rounded-sm border border-transparent bg-accent text-sm font-medium text-on-accent hover:bg-accent-strong disabled:opacity-40 sm:size-auto sm:min-h-10 sm:px-4"
-        >
-          <Download aria-hidden="true" className="size-4" />
-          <span aria-hidden="true" className="hidden sm:inline">
-            Descargar
-          </span>
-        </button>
+        {/* Sin archivo no hay nada que descargar: el botón desaparece en «No
+            encontrado» (deshabilitado parecía activo); mientras se busca se
+            reserva su sitio deshabilitado para que la cabecera no salte. */}
+        {status !== "missing" && (
+          <button
+            type="button"
+            onClick={download}
+            disabled={!download}
+            aria-label="Descargar"
+            title="Descargar"
+            className="inline-flex size-11 items-center justify-center gap-2 rounded-sm border border-transparent bg-accent text-sm font-medium text-on-accent hover:bg-accent-strong disabled:opacity-40 sm:size-auto sm:min-h-10 sm:px-4"
+          >
+            <Download aria-hidden="true" className="size-4" />
+            <span aria-hidden="true" className="hidden sm:inline">
+              Descargar
+            </span>
+          </button>
+        )}
         <HeaderButton ref={closeRef} label="Cerrar visor" onClick={close}>
           <X aria-hidden="true" className="size-5" />
         </HeaderButton>

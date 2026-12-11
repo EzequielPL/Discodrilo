@@ -88,6 +88,42 @@ export function pdf(text = "Hola, Discodrilo"): Buffer {
   return Buffer.from(out, "latin1");
 }
 
+/**
+ * PDF 1.4 de `count` páginas A4 (595×842 pt), cada una con una franja y su número
+ * («Pagina n»); para navegar entre páginas y medir el ajuste al ancho.
+ */
+export function pdfPages(count: number): Buffer {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "", // Pages: se rellena al final, con los ids de cada página
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  const kids: number[] = [];
+  for (let n = 1; n <= count; n++) {
+    const stream =
+      "0 0.47 0.29 rg 50 760 495 40 re f\n" +
+      `BT /F1 20 Tf 60 772 Td (Pagina ${n}) Tj ET\n` +
+      `BT /F1 12 Tf 60 720 Td (Texto de la pagina ${n}.) Tj ET\n`;
+    kids.push(objects.length + 1);
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${objects.length + 2} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`,
+      `<< /Length ${Buffer.byteLength(stream, "latin1")} >>\nstream\n${stream}endstream`,
+    );
+  }
+  objects[1] = `<< /Type /Pages /Kids [${kids.map((id) => `${id} 0 R`).join(" ")}] /Count ${count} >>`;
+  let out = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  objects.forEach((body, index) => {
+    offsets.push(Buffer.byteLength(out, "latin1"));
+    out += `${index + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xref = Buffer.byteLength(out, "latin1");
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets) out += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, "latin1");
+}
+
 /** Título que el script del SVG intentaría poner si llegara a ejecutarse. */
 export const SVG_PWNED_TITLE = "svg-ejecutado";
 

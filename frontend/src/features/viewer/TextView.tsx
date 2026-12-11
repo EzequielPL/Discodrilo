@@ -51,14 +51,23 @@ export function TextView({ shareId, path, onDownload }: TextViewProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex justify-end border-b border-line px-3 py-1">
+        {/* Interruptor: el estado se ve por la posición del botón (y el color),
+            no solo por el color del texto (ADR 0027, precisión 36). */}
         <button
           type="button"
-          aria-pressed={wrap}
+          role="switch"
+          aria-checked={wrap}
           onClick={() => setWrap((current) => !current)}
-          className="inline-flex min-h-9 items-center gap-2 rounded-sm px-2 text-sm text-muted hover:bg-selection hover:text-fg aria-pressed:text-fg"
+          className="group inline-flex min-h-11 items-center gap-2 rounded-sm px-2 text-sm text-fg hover:bg-selection sm:min-h-9"
         >
-          <WrapText aria-hidden="true" className="size-4" />
+          <WrapText aria-hidden="true" className="size-4 text-muted" />
           Ajustar líneas
+          <span
+            aria-hidden="true"
+            className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-control bg-surface transition-colors group-aria-checked:border-accent group-aria-checked:bg-accent motion-reduce:transition-none"
+          >
+            <span className="absolute left-0.5 size-3.5 rounded-full bg-control transition-transform group-aria-checked:translate-x-4 group-aria-checked:bg-on-accent motion-reduce:transition-none" />
+          </span>
         </button>
       </div>
       <pre

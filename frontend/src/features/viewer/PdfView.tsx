@@ -1,9 +1,9 @@
-import { ChevronLeft, ChevronRight, MoveHorizontal, ZoomIn, ZoomOut } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronUp, MoveHorizontal, ZoomIn, ZoomOut } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Fallback, ViewerLoading } from "./Fallback";
 import { isCancellation, pdfErrorMessage } from "./pdfErrors";
 import type { PdfDocument } from "./pdfjs";
-import { MAX_SCALE, MIN_SCALE, clampScale } from "./pdfScale";
+import { MAX_SCALE, MIN_SCALE, clampScale, fitWidth } from "./pdfScale";
 
 interface PdfViewProps {
   url: string;
@@ -13,12 +13,12 @@ interface PdfViewProps {
 type Zoom = "fit" | number;
 
 const ZOOM_STEP = 1.25;
-/** Margen horizontal al ajustar al ancho (px CSS). */
-const FIT_PADDING = 32;
 
 /**
  * PDF con pdf.js cargado bajo demanda (ADR 0027 §5): una página cada vez en
- * `<canvas>`, con navegación de páginas y zoom. Quien lo usa le pone `key` por
+ * `<canvas>`, con navegación de páginas (flechas arriba/abajo y campo «Página
+ * n de N», ocultos si solo hay una) y zoom; «ajustar al ancho» no pasa de
+ * 900 px (ADR 0027, precisiones 32–35). Quien lo usa le pone `key` por
  * archivo; al desmontarse se cancelan la carga y el render en curso.
  */
 export function PdfView({ url, onDownload }: PdfViewProps) {
@@ -70,8 +70,7 @@ export function PdfView({ url, onDownload }: PdfViewProps) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!doc || !canvas) return;
-    const request =
-      zoom === "fit" ? { fitWidth: Math.max(width - FIT_PADDING, 100) } : { scale: zoom };
+    const request = zoom === "fit" ? { fitWidth: fitWidth(width) } : { scale: zoom };
     const task = doc.renderPage(page, canvas, request);
     let active = true;
     setRendering(true);
@@ -106,30 +105,52 @@ export function PdfView({ url, onDownload }: PdfViewProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {/* Una sola fila desde 390 px (móvil); en pantallas aún más estrechas se
+          parte antes que desbordar. Las flechas de página son ↑ ↓ para no
+          confundirlas con las de archivo (← →) de la cabecera. */}
       <div
         role="toolbar"
         aria-label="Controles del PDF"
-        className="flex flex-wrap items-center justify-center gap-1 border-b border-line px-2 py-1 text-sm"
+        className="flex flex-wrap items-center justify-center gap-0.5 border-b border-line px-1 py-1 text-sm sm:gap-1 sm:px-2"
       >
-        <ToolButton label="Página anterior" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-          <ChevronLeft aria-hidden="true" className="size-4" />
-        </ToolButton>
-        <span aria-live="polite" className="min-w-28 text-center tabular-nums">
-          Página {page} de {pages}
-        </span>
+        {pages > 1 && (
+          <>
+            <ToolButton
+              label="Página anterior"
+              disabled={page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
+              <ChevronUp aria-hidden="true" className="size-4" />
+            </ToolButton>
+            <PageField page={page} pages={pages} onChange={setPage} />
+            <ToolButton
+              label="Página siguiente"
+              disabled={page >= pages}
+              onClick={() => setPage(page + 1)}
+            >
+              <ChevronDown aria-hidden="true" className="size-4" />
+            </ToolButton>
+            <span aria-live="polite" className="sr-only">
+              Página {page} de {pages}
+            </span>
+            <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-line sm:mx-2" />
+          </>
+        )}
         <ToolButton
-          label="Página siguiente"
-          disabled={page >= pages}
-          onClick={() => setPage(page + 1)}
+          label="Reducir"
+          disabled={current <= MIN_SCALE}
+          onClick={() => zoomBy(1 / ZOOM_STEP)}
         >
-          <ChevronRight aria-hidden="true" className="size-4" />
-        </ToolButton>
-        <span aria-hidden="true" className="mx-2 h-5 w-px bg-line" />
-        <ToolButton label="Reducir" disabled={current <= MIN_SCALE} onClick={() => zoomBy(1 / ZOOM_STEP)}>
           <ZoomOut aria-hidden="true" className="size-4" />
         </ToolButton>
-        <span className="min-w-14 text-center tabular-nums">{Math.round(current * 100)} %</span>
-        <ToolButton label="Ampliar" disabled={current >= MAX_SCALE} onClick={() => zoomBy(ZOOM_STEP)}>
+        <span className="min-w-10 text-center text-xs tabular-nums sm:min-w-14 sm:text-sm">
+          {Math.round(current * 100)} %
+        </span>
+        <ToolButton
+          label="Ampliar"
+          disabled={current >= MAX_SCALE}
+          onClick={() => zoomBy(ZOOM_STEP)}
+        >
           <ZoomIn aria-hidden="true" className="size-4" />
         </ToolButton>
         <ToolButton
@@ -161,6 +182,64 @@ export function PdfView({ url, onDownload }: PdfViewProps) {
   );
 }
 
+/**
+ * «Página [n] de N»: se escribe el número y se salta con Intro o al salir del
+ * campo. Un valor fuera de 1..N (o que no es un número) vuelve en silencio a la
+ * página actual. ← → dentro del campo mueven el cursor: el visor no cambia de
+ * archivo con el foco en un `input` (Escape sigue cerrando el visor).
+ */
+export function PageField({
+  page,
+  pages,
+  onChange,
+}: {
+  page: number;
+  pages: number;
+  onChange: (page: number) => void;
+}) {
+  const id = useId();
+  // Lo escrito y aún no confirmado; `null` muestra la página actual.
+  const [draft, setDraft] = useState<string | null>(null);
+
+  function commit() {
+    if (draft === null) return;
+    const text = draft.trim();
+    const value = /^\d+$/.test(text) ? Number(text) : Number.NaN;
+    if (value >= 1 && value <= pages && value !== page) onChange(value);
+    setDraft(null);
+  }
+
+  return (
+    <div className="flex items-center gap-1 sm:gap-1.5">
+      <label htmlFor={id} className="sr-only sm:not-sr-only">
+        Página
+      </label>
+      <input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        enterKeyHint="go"
+        autoComplete="off"
+        aria-describedby={`${id}-total`}
+        value={draft ?? String(page)}
+        onChange={(event) => setDraft(event.target.value)}
+        onFocus={(event) => event.target.select()}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          commit();
+          event.currentTarget.select();
+        }}
+        className="h-11 w-11 rounded-sm border border-control bg-surface px-1 text-center text-base text-fg tabular-nums sm:h-8 sm:w-12 sm:text-sm"
+      />
+      <span id={`${id}-total`} className="tabular-nums whitespace-nowrap">
+        de {pages}
+      </span>
+    </div>
+  );
+}
+
 function ToolButton({
   label,
   disabled,
@@ -182,7 +261,7 @@ function ToolButton({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex size-10 items-center justify-center rounded-sm text-fg hover:bg-selection disabled:opacity-40 aria-pressed:bg-selection aria-pressed:text-accent"
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-fg hover:bg-selection disabled:opacity-40 aria-pressed:bg-selection aria-pressed:text-accent sm:size-10"
     >
       {children}
     </button>

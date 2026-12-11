@@ -161,3 +161,35 @@ Login, bienvenida y estados vacíos y de error (no cambia lo anterior; lo comple
     CircleAlert, CircleCheck) y etiqueta solo para lectores de pantalla («Aviso:»,
     «Error:»…), como los toasts. El tono informativo pasa de `bg-surface` con borde
     `line` (no se distinguía) a `bg-selection` con borde `accent` al 60 %.
+
+## Precisiones (2026-12-11, visor)
+Revisión de la interfaz del visor (no cambia lo anterior; lo completa):
+32. **Ajustar al ancho limitado**: el ancho de la página ajustada es el disponible
+    menos 32 px de margen, sin pasar de **900 px CSS** (`MAX_FIT_WIDTH`). A 1440 px
+    un A4 queda al ≈ 151 % (antes ≈ 237 %: solo se veía el tercio superior); en
+    móvil sigue ajustando al ancho (390 px → 358 px, ≈ 60 %). La escala resultante
+    se acota igual a 25–400 % y el canvas a 2^24 píxeles (§15). El modo inicial
+    sigue siendo «Ajustar al ancho» (ya limitado): no se añade «ajustar a la
+    página», que en PDF verticales dejaría la letra demasiado pequeña.
+33. **Ir a página**: campo «Página [n] de N» (`<label>` visible desde `sm`, solo
+    para lectores de pantalla en móvil; `inputmode="numeric"`; «de N» como
+    descripción). Salta con Intro (el foco sigue en el campo) o al salir de él; un
+    valor fuera de 1..N o no numérico vuelve en silencio a la página actual, sin
+    error. ← → dentro del campo mueven el cursor y no cambian de archivo (§18: el
+    visor ignora esas teclas en un `input`); Escape sigue cerrando el visor. El
+    anuncio «Página n de N» queda en una región `aria-live` oculta.
+34. **Flechas distintas y barra compacta**: las de página son ↑ ↓ (`ChevronUp`/
+    `ChevronDown`, «Página anterior/siguiente»); las de archivo, en la cabecera,
+    siguen siendo ← → (`ChevronLeft`/`ChevronRight`, como las teclas). La barra del
+    PDF cabe en una fila a 390 px (separadores y huecos menores, zoom en `text-xs`);
+    por debajo se parte antes que desbordar. Botones y campo de 44 px en móvil (40 y
+    32 px de alto desde `sm`).
+35. **PDF de una página**: sin flechas, campo ni anuncio de página; solo el zoom.
+36. **Cabecera y texto**: el nombre ocupa hasta dos líneas en móvil (una desde
+    `sm`), corta en cualquier punto si no hay espacios y lleva `title`. En «No
+    encontrado» el botón Descargar no se muestra (deshabilitado seguía verde y
+    parecía activo); mientras se busca el archivo sí, deshabilitado, para que la
+    cabecera no salte. «Ajustar líneas» es un interruptor (`role="switch"`,
+    `aria-checked`) con pista y botón: el estado se ve por la posición, no solo por
+    el color (pista `control` 3,24/3,15 : 1 apagado; `on-accent` sobre `accent`
+    encendido).

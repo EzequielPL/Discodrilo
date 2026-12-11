@@ -93,3 +93,7 @@ sistema, como exige §6.
   lleva icono propio, así que el estado no depende del color.
 - **Papelera**: el borrado definitivo es un botón de icono `muted` (5.88 / 5.81 sobre
   `surface`) que pasa a `danger` sobre `danger-soft` al pasar el ratón.
+- **Visor** (ADR 0027 §32–36): «Ajustar líneas» es un interruptor; apagado, pista con
+  borde y botón `control` sobre `surface` (3.24 / 3.15); encendido, pista `accent` y
+  botón `on-accent` (5.58 / 9.07). El campo «Página» usa el borde `control` de los
+  formularios. Botones de la barra del PDF de 44 px en móvil y 40 px desde `sm`.

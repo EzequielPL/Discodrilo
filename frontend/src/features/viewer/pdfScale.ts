@@ -1,5 +1,5 @@
-// Cálculos de escala del visor de PDF (ADR 0027 §12), sin pdf.js: PdfView los
-// usa sin cargar el chunk de pdf.js y se prueban sin canvas.
+// Cálculos de escala del visor de PDF (ADR 0027 §15 y precisión 32), sin
+// pdf.js: PdfView los usa sin cargar el chunk de pdf.js y se prueban sin canvas.
 
 /** Zoom mínimo y máximo (escala CSS: 1 = 100 %). */
 export const MIN_SCALE = 0.25;
@@ -11,6 +11,31 @@ export const MAX_SCALE = 4;
  * agota memoria o el navegador deja el canvas en blanco.
  */
 export const MAX_CANVAS_PIXELS = 2 ** 24;
+
+/**
+ * Ancho máximo de la página al «ajustar al ancho» (px CSS). En escritorio el
+ * ancho completo de la ventana daba ≈ 240 % en un A4 (solo se veía el tercio
+ * superior con letra enorme); 900 px dejan un A4 a ≈ 150 %. En pantallas más
+ * estrechas se ajusta al ancho disponible (ADR 0027, precisión 32).
+ */
+export const MAX_FIT_WIDTH = 900;
+
+/** Margen horizontal al ajustar al ancho (px CSS): el `p-4` del contenedor. */
+export const FIT_PADDING = 32;
+
+/** Ancho mínimo al que se ajusta, aunque el contenedor aún no se haya medido. */
+const MIN_FIT_WIDTH = 100;
+
+/**
+ * Ancho (px CSS) al que se pinta la página en «ajustar al ancho» dentro de un
+ * contenedor de `available` px: el disponible menos el margen, sin pasar de
+ * {@link MAX_FIT_WIDTH}. La escala resultante se acota después a 25–400 % y el
+ * canvas a {@link MAX_CANVAS_PIXELS}, como cualquier otra.
+ */
+export function fitWidth(available: number): number {
+  const inner = Number.isFinite(available) ? available - FIT_PADDING : 0;
+  return Math.min(MAX_FIT_WIDTH, Math.max(MIN_FIT_WIDTH, inner));
+}
 
 /** Acota una escala CSS al intervalo del zoom. */
 export function clampScale(scale: number): number {

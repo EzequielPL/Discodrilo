@@ -8,7 +8,8 @@ import { BASE_URL, SHARES, USERS, authFile, type Role } from "../support/entorno
 setup("bienvenida: validación y creación del primer administrador", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/bienvenida$/);
-  await expect(page.getByRole("heading", { name: "Bienvenida" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Te damos la bienvenida", level: 1 })).toBeVisible();
+  await expect(page).toHaveTitle("Bienvenida — Discodrilo");
 
   // Errores de validación antes de enviar.
   await page.getByRole("button", { name: "Crear administrador" }).click();

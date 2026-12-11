@@ -77,3 +77,19 @@ sistema, como exige §6.
 - Avisos (toasts): arriba en móvil (`top-20`), abajo a la derecha desde `sm`.
 - Áreas táctiles de 44 px en móvil (migas, barra de selección, menús, casillas,
   que ocupan toda su celda). Sin colores nuevos: se usan los tokens de arriba.
+
+## Precisiones (2026-12-11)
+
+- **Login y bienvenida** (ADR 0027 §28): pantalla dividida desde `lg`; el panel
+  derecho usa `selection` y la ilustración SVG en línea solo tokens (`surface`,
+  `sidebar`, `line`, `control`, `accent`, `on-accent`, `selection`), así que se
+  adapta sola a claro y oscuro. Radios del sistema (sin botones de píldora).
+- **Estados vacíos y de error** (`EmptyState`/`ErrorState`, ADR 0027 §29–30): icono
+  `accent` sobre `selection` (no texto: 4.97 claro / 7.55 oscuro ≥ 3:1) o `danger`
+  sobre `danger-soft` (5.53–6.58); título `fg` y texto `muted` sobre `surface`
+  (ver tabla). Círculo de 48 px en móvil y 64 px desde `sm`.
+- **Aviso informativo** (`Alert tone="info"`): `fg` sobre `selection` (13.10 / 11.10),
+  icono `accent` sobre `selection` y borde `accent` al 60 % (decorativo). Cada tono
+  lleva icono propio, así que el estado no depende del color.
+- **Papelera**: el borrado definitivo es un botón de icono `muted` (5.88 / 5.81 sobre
+  `surface`) que pasa a `danger` sobre `danger-soft` al pasar el ratón.

@@ -1,14 +1,45 @@
 import { expect, test } from "@playwright/test";
-import { explorerUrl, shareId } from "../support/api";
+import { explorerUrl, isMobile, shareId } from "../support/api";
 import { USERS } from "../support/entorno";
 
 test.use({ storageState: { cookies: [], origins: [] } });
+
+test("login: marca, formulario y panel decorativo solo en escritorio", async ({ page }, info) => {
+  await page.goto("/login");
+  await expect(page).toHaveTitle("Iniciar sesión — Discodrilo");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole("banner").getByText("discodrilo")).toBeVisible();
+  await expect(page.getByText("Entra con tu usuario y contraseña.")).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(main.getByLabel("Usuario")).toBeVisible();
+  await expect(main.getByRole("button", { name: "Entrar" })).toBeVisible();
+  const panel = page.getByTestId("panel-ilustracion");
+  if (isMobile(info)) {
+    await expect(panel).toBeHidden();
+  } else {
+    await expect(panel).toBeVisible();
+    await expect(panel).toHaveAttribute("aria-hidden", "true");
+    // Ilustración propia en SVG en línea: sin imágenes externas.
+    await expect(panel.locator("svg")).toBeVisible();
+    await expect(panel.locator("img, image")).toHaveCount(0);
+  }
+  // Nada se sale de la pantalla (390–412 px en móvil).
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  // El botón ocupa el ancho del formulario y tiene área táctil de 44 px.
+  const button = await main.getByRole("button", { name: "Entrar" }).boundingBox();
+  const field = await main.getByLabel("Usuario").boundingBox();
+  expect(Math.round(button!.width)).toBe(Math.round(field!.width));
+  expect(button!.height).toBeGreaterThanOrEqual(44);
+});
 
 test("login: error de credenciales y retorno a la ruta original", async ({ page }) => {
   const target = explorerUrl(await shareId(), "Proyectos");
   await page.goto(target);
   await expect(page).toHaveURL(/\/login\?next=/);
-  await expect(page.getByRole("heading", { name: "Iniciar sesión" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bienvenido a Discodrilo", level: 1 })).toBeVisible();
 
   await page.getByLabel("Usuario").fill(USERS.lector.username);
   await page.getByLabel("Contraseña").fill("contraseña-incorrecta");

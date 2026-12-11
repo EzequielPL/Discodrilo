@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { SearchX } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { QueryError } from "@/components/ui/QueryState";
 import { api } from "@/lib/api";
 import type { Entry } from "@/types/api";
@@ -15,10 +17,15 @@ interface SearchResultsProps {
   onOpenFile: (path: string) => void;
 }
 
-function statusText(searching: boolean, count: number | null, query: string): string {
+function statusText(
+  searching: boolean,
+  count: number | null,
+  query: string,
+  shareName: string,
+): string {
   if (searching) return "Buscando…";
   if (count === null) return "";
-  if (count === 0) return `Sin resultados para «${query}».`;
+  if (count === 0) return `No hay resultados para «${query}» en ${shareName}.`;
   return count === 1 ? "1 resultado." : `${count} resultados.`;
 }
 
@@ -42,6 +49,7 @@ export function SearchResults({
   });
 
   const results = search.data?.results ?? null;
+  const count = search.isFetching ? null : (results?.length ?? null);
 
   function open(entry: Entry) {
     if (entry.disabled) return;
@@ -51,9 +59,21 @@ export function SearchResults({
 
   return (
     <section aria-label={`Resultados de búsqueda en ${shareName}`} className="flex flex-col gap-3">
-      <p role="status" aria-live="polite" className="text-sm text-muted">
-        {statusText(search.isFetching, search.isFetching ? null : (results?.length ?? null), query)}
+      {/* Sin resultados, el aviso lo anuncia y el estado vacío lo muestra. */}
+      <p
+        role="status"
+        aria-live="polite"
+        className={count === 0 ? "sr-only" : "text-sm text-muted"}
+      >
+        {statusText(search.isFetching, count, query, shareName)}
       </p>
+      {count === 0 && !search.isError && (
+        <EmptyState
+          icon={SearchX}
+          title={`No hay resultados para «${query}» en ${shareName}`}
+          description="La búsqueda es por nombre, en todas las subcarpetas, sin distinguir mayúsculas ni acentos."
+        />
+      )}
       {search.isError && (
         <QueryError error={search.error} onRetry={() => void search.refetch()} />
       )}

@@ -131,3 +131,33 @@ Revisión de la interfaz del explorador (no cambia lo anterior; lo completa):
 27. **Avisos**: en móvil salen arriba, bajo la cabecera, para no tapar la barra de
     selección, el botón flotante ni el panel de subidas; en escritorio, abajo a la
     derecha como antes.
+
+## Precisiones (2026-12-11)
+Login, bienvenida y estados vacíos y de error (no cambia lo anterior; lo completa):
+28. **Login y bienvenida**: desde `lg` (1024 px), pantalla dividida: a la izquierda
+    la marca arriba y el formulario centrado sin tarjeta (`max-w-sm`, título grande
+    como único `h1`, texto corto, campos y botón a ancho completo de 44 px de alto);
+    a la derecha (≈ 38 %), un panel `bg-selection` con una ilustración SVG en línea
+    propia (ventana del explorador, carpetas y la mascota), pintada solo con tokens
+    (`fill-*`/`stroke-*`), decorativa (`aria-hidden`) y sin recursos externos (CSP
+    del punto 12). Por debajo de `lg`, solo marca y formulario. Títulos: login
+    «Bienvenido a Discodrilo» (pestaña «Iniciar sesión»); bienvenida «Te damos la
+    bienvenida» (pestaña «Bienvenida»). Mismos campos, validación, errores, bloqueo,
+    redirección y CSRF que antes.
+29. **Estados vacíos y de error**: componente común `EmptyState` (icono Lucide en un
+    círculo `bg-selection`, título, texto y acciones, centrado y más compacto en
+    móvil) y su variante `ErrorState` (`role="alert"`, borde continuo, círculo
+    `bg-danger-soft`; el 404 usa el círculo neutro). Se usa en carpeta vacía (con `editar` y sin `ro`: «Arrastra
+    archivos aquí o usa «Subir»», en móvil solo «Subir»; si no, texto neutro),
+    búsqueda sin resultados (el aviso `status` se mantiene para lectores de
+    pantalla), Inicio sin carpetas o sin montajes, papelera vacía o sin papeleras,
+    404 de la aplicación y errores del explorador y de la papelera.
+30. **Errores del explorador**: 404 → «Esta carpeta no existe» con «Ir a «share»»
+    (principal) e «Ir a Inicio»; si falta la raíz, «Esta carpeta compartida no
+    existe» y solo Inicio. Servidor inalcanzable, 503 y 5xx → «Reintentar»
+    (principal) e «Ir a Inicio»; 403 → «Sin acceso» e Inicio. El mensaje del
+    servidor se muestra salvo en el 404, donde repetía el título.
+31. **Avisos en línea** (`Alert`): icono por tono (Info, TriangleAlert,
+    CircleAlert, CircleCheck) y etiqueta solo para lectores de pantalla («Aviso:»,
+    «Error:»…), como los toasts. El tono informativo pasa de `bg-surface` con borde
+    `line` (no se distinguía) a `bg-selection` con borde `accent` al 60 %.

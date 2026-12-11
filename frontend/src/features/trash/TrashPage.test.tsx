@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { TrashEntry } from "@/types/api";
 import { toasts } from "../../../tests/explorer";
 import { adminMe, apiError, mockApi, renderApp, userMe, type MockReply } from "../../../tests/utils";
-import { daysLeftText } from "./TrashPage";
+import { daysLeftText, emptiedText, folderText, restoredText } from "./TrashPage";
 
 const SHARES = {
   shares: [
@@ -57,9 +57,36 @@ async function item(name: string) {
 }
 
 test("texto de días restantes", () => {
-  expect(daysLeftText(0)).toBe("Se borra hoy");
-  expect(daysLeftText(1)).toBe("Se borra en 1 día");
-  expect(daysLeftText(30)).toBe("Se borra en 30 días");
+  expect(daysLeftText(0)).toBe("Se elimina hoy");
+  expect(daysLeftText(1)).toBe("Se elimina en 1 día");
+  expect(daysLeftText(30)).toBe("Se elimina en 30 días");
+});
+
+test("ubicación: carpeta que lo contiene, sin repetir el nombre", () => {
+  expect(folderText("peliculas", "notas.txt")).toBe("peliculas");
+  expect(folderText("peliculas", "Documentos/plan os/informe.pdf")).toBe(
+    "peliculas/Documentos/plan os",
+  );
+});
+
+test("aviso al restaurar, con el nombre final si se renombró", () => {
+  expect(restoredText("notas.txt", "peliculas", { path: "notas.txt", renamed: false })).toBe(
+    "Se restauró «notas.txt» en «peliculas».",
+  );
+  expect(
+    restoredText("Fotos", "peliculas", { path: "Viajes/Fotos (restaurado)", renamed: true }),
+  ).toBe(
+    "Se restauró «Fotos» como «Fotos (restaurado)» en «peliculas/Viajes» (ya existía un elemento con ese nombre).",
+  );
+});
+
+test("plurales al vaciar la papelera", () => {
+  expect(emptiedText({ purged: 1, failed: 0 })).toBe("Papelera vaciada. Se eliminó 1 elemento.");
+  expect(emptiedText({ purged: 3, failed: 0 })).toBe("Papelera vaciada. Se eliminaron 3 elementos.");
+  expect(emptiedText({ purged: 2, failed: 1 })).toBe(
+    "Se eliminaron 2 elementos; 1 elemento no se pudo eliminar.",
+  );
+  expect(emptiedText({ purged: 0, failed: 2 })).toBe("2 elementos no se pudieron eliminar.");
 });
 
 test("la navegación muestra Papelera entre Inicio y Usuarios", async () => {
@@ -86,17 +113,22 @@ test("selector con los shares editables y entradas con ruta, autor y días", asy
     "musica",
   ]);
 
+  // Aviso visible de la purga a los 30 días (RF-8).
+  expect(screen.getByText(/Puedes restaurar lo que elimines durante 30 días/)).toBeVisible();
+
   const informe = await item("informe.pdf");
-  expect(informe).toHaveTextContent("/Documentos/informe.pdf");
-  expect(informe).toHaveTextContent("Borrado por luis");
-  expect(informe).toHaveTextContent("Se borra en 12 días");
-  expect(await item("Fotos")).toHaveTextContent("Se borra hoy");
-  expect(await item("Fotos")).toHaveTextContent("Borrado por ana");
-  expect(await item("notas.txt")).toHaveTextContent("Se borra en 1 día");
+  expect(informe).toHaveTextContent("Ubicación original: peliculas/Documentos");
+  expect(informe).not.toHaveTextContent("Documentos/informe.pdf");
+  expect(informe).toHaveTextContent("Eliminado por luis");
+  expect(informe).toHaveTextContent("Se elimina en 12 días");
+  expect(await item("Fotos")).toHaveTextContent("Se elimina hoy");
+  expect(await item("Fotos")).toHaveTextContent("Eliminado por ana");
+  expect(await item("notas.txt")).toHaveTextContent("Ubicación original: peliculas");
+  expect(await item("notas.txt")).toHaveTextContent("Se elimina en 1 día");
   expect(calls.find((c) => c.path === "/shares/s1/trash")?.params).toMatchObject({ limit: "100" });
 
   // Usuario sin rol admin: ni borrar definitivamente ni vaciar.
-  expect(screen.queryByRole("button", { name: /Borrar definitivamente/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Eliminar definitivamente/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Vaciar papelera" })).not.toBeInTheDocument();
 
   fireEvent.change(select, { target: { value: "s4" } });
@@ -114,7 +146,7 @@ test("restaurar muestra la ruta final y avisa si se renombró", async () => {
   );
   expect(
     await toasts().findByText(
-      "«informe.pdf» restaurado como «/Documentos/informe (restaurado).pdf» (ya existía un elemento con ese nombre).",
+      "Se restauró «informe.pdf» como «informe (restaurado).pdf» en «peliculas/Documentos» (ya existía un elemento con ese nombre).",
     ),
   ).toBeInTheDocument();
   const restore = calls.find((c) => c.path === "/shares/s1/trash/t1/restore");
@@ -122,7 +154,7 @@ test("restaurar muestra la ruta final y avisa si se renombró", async () => {
   expect(restore?.headers["X-CSRF-Token"]).toBe("csrf-luis");
 
   fireEvent.click(within(await item("notas.txt")).getByRole("button", { name: "Restaurar notas.txt" }));
-  expect(await toasts().findByText("«notas.txt» restaurado en «/notas.txt».")).toBeInTheDocument();
+  expect(await toasts().findByText("Se restauró «notas.txt» en «peliculas».")).toBeInTheDocument();
 });
 
 test("un error al restaurar se avisa como error", async () => {
@@ -145,12 +177,18 @@ test("admin: borrar definitivamente una entrada y vaciar la papelera", async () 
     },
     adminMe,
   );
-  fireEvent.click(
-    within(await item("Fotos")).getByRole("button", { name: "Borrar definitivamente Fotos" }),
+  const fotos = await item("Fotos");
+  // Restaurar es la acción visible; el borrado definitivo, un botón de icono.
+  expect(within(fotos).getByRole("button", { name: "Restaurar Fotos" })).toHaveTextContent(
+    "Restaurar",
   );
-  const confirm = screen.getByRole("dialog", { name: "Borrar «Fotos» definitivamente" });
+  const purge = within(fotos).getByRole("button", { name: "Eliminar definitivamente «Fotos»" });
+  expect(purge).toHaveAttribute("title", "Eliminar definitivamente «Fotos»");
+  expect(purge).toHaveTextContent("");
+  fireEvent.click(purge);
+  const confirm = screen.getByRole("dialog", { name: "Eliminar «Fotos» definitivamente" });
   expect(confirm).toHaveTextContent("No se puede deshacer.");
-  fireEvent.click(within(confirm).getByRole("button", { name: "Borrar definitivamente" }));
+  fireEvent.click(within(confirm).getByRole("button", { name: "Eliminar definitivamente" }));
   expect(await toasts().findByText("«Fotos» se eliminó definitivamente.")).toBeInTheDocument();
   expect(calls.some((c) => c.method === "DELETE" && c.path === "/shares/s1/trash/t2")).toBe(true);
 
@@ -159,7 +197,7 @@ test("admin: borrar definitivamente una entrada y vaciar la papelera", async () 
   fireEvent.click(within(empty).getByRole("button", { name: "Vaciar papelera" }));
   expect(
     await toasts("assertive").findByText(
-      "Se eliminaron 2 elementos; 1 no se pudieron eliminar.",
+      "Se eliminaron 2 elementos; 1 elemento no se pudo eliminar.",
     ),
   ).toBeInTheDocument();
   const emptyCall = calls.find((c) => c.method === "DELETE" && c.path === "/shares/s1/trash");
@@ -185,7 +223,10 @@ test("carga más con next_cursor", async () => {
 
 test("papelera vacía", async () => {
   setup({ "GET /shares/s1/trash": trashPage([]) }, adminMe);
-  expect(await screen.findByText("La papelera está vacía")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "La papelera está vacía" })).toBeInTheDocument();
+  expect(
+    screen.getByText("Lo que elimines en «peliculas» aparecerá aquí durante 30 días."),
+  ).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Vaciar papelera" })).not.toBeInTheDocument();
 });
 
@@ -195,7 +236,11 @@ test("sin shares editables no hay papelera que mostrar", async () => {
     "GET /shares": { body: { shares: [SHARES.shares[1], SHARES.shares[2]] } },
   });
   renderApp("/papelera");
-  expect(await screen.findByText("No hay papeleras disponibles")).toBeInTheDocument();
+  expect(
+    await screen.findByRole("heading", { name: "No hay papeleras disponibles" }),
+  ).toBeInTheDocument();
+  // Sin papelera no se muestra el aviso de los 30 días.
+  expect(screen.queryByText(/Puedes restaurar lo que elimines/)).not.toBeInTheDocument();
 });
 
 test.each([
@@ -205,7 +250,8 @@ test.each([
 ])("error %i %s al listar", async (status, code, title) => {
   setup({ "GET /shares/s1/trash": apiError(status, code, `Mensaje ${code}`) });
   expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
-  expect(screen.getByText(`Mensaje ${code}`)).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent(`Mensaje ${code}`);
+  expect(screen.getByRole("button", { name: "Reintentar" })).toBeInTheDocument();
 });
 
 test("el share de la URL se respeta", async () => {

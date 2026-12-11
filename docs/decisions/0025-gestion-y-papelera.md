@@ -46,3 +46,21 @@
 - Cada operación anota su estado en `trash_entries` antes de tocar el disco
   (`deleting`, `restoring`, `purging`); el arranque reconcilia.
 - Pruebas de fallos inyectados en cada estado intermedio.
+
+## Precisiones (2026-12-11)
+Interfaz de la papelera (no cambia el comportamiento):
+14. Aviso informativo arriba: lo eliminado se puede restaurar durante 30 días en su
+    ubicación original y después se elimina automáticamente (RF-8).
+15. Cada elemento: nombre, «Ubicación original: <share>/<carpeta>» (en la raíz, solo
+    el share; sin repetir el nombre; solo se parten las palabras que no caben),
+    autor, fecha y días restantes. «Restaurar» es la acción visible; el borrado
+    definitivo (solo admin) es un botón de icono con nombre accesible y `title`
+    «Eliminar definitivamente «nombre»», con el mismo diálogo de confirmación. En
+    móvil ambas van en una fila bajo el texto, con áreas de 44 px. «Vaciar
+    papelera» es la única acción `danger` visible.
+16. Avisos: «Se restauró «nombre» en «<share>/<carpeta>»»; si el servidor renombró,
+    también el nombre final («… como «foto (restaurado).jpg» …»). Plurales con
+    «elemento/elementos» («Se eliminó 1 elemento», «2 elementos no se pudieron
+    eliminar»).
+17. Vocabulario único con el explorador: «Eliminar», «Eliminar definitivamente» y
+    «Vaciar papelera» («Eliminado por», «Se elimina en N días»); no «Borrar».

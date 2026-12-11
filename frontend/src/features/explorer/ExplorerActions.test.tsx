@@ -421,6 +421,14 @@ describe("Explorador › permisos y límites", () => {
 describe("Explorador › móvil", () => {
   stubCompactScreen();
 
+  test("carpeta vacía: sin arrastrar y soltar, remite a «Subir»", async () => {
+    setup({ "GET /shares/s1/entries": page([]) });
+    expect(await screen.findByText("Esta carpeta está vacía")).toBeInTheDocument();
+    expect(
+      screen.getByText("Usa «Subir» para añadir archivos o crear una carpeta."),
+    ).toBeInTheDocument();
+  });
+
   test("menú ⋯ por elemento con las acciones; Escape devuelve el foco", async () => {
     setup();
     const informe = await row("informe.pdf");

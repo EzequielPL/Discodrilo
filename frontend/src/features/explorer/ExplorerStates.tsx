@@ -1,8 +1,11 @@
-import { FolderOpen } from "lucide-react";
+import { FolderOpen, FolderX, Lock, TriangleAlert, Unplug } from "lucide-react";
 import type { Ref } from "react";
 import { Link } from "react-router";
+import { Button, buttonClass } from "@/components/ui/Button";
+import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
 import { ServerUnreachable } from "@/components/ui/QueryState";
 import { ApiError, NetworkError } from "@/lib/api";
+import { explorerHref } from "./paths";
 
 /** Esqueleto del listado mientras llega la primera página. */
 export function ListingSkeleton() {
@@ -26,73 +29,112 @@ export function ListingSkeleton() {
   );
 }
 
+interface EmptyFolderProps {
+  headingRef?: Ref<HTMLHeadingElement>;
+  /** Con `editar` y montaje escribible se indica cómo añadir archivos. */
+  canEdit: boolean;
+  /** Móvil: no hay arrastrar y soltar, solo el botón «Subir». */
+  compact: boolean;
+}
+
 /** Carpeta sin elementos; su título recibe el foco al entrar en ella. */
-export function EmptyFolder({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
-  return (
-    <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-line bg-surface p-8 text-center">
-      <FolderOpen aria-hidden="true" className="size-8 text-muted" />
-      <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold">
-        Esta carpeta está vacía
-      </h2>
-    </div>
-  );
-}
-
-function errorTitle(error: ApiError): string {
-  switch (error.status) {
-    case 403:
-      return "Sin acceso";
-    case 404:
-      return "No existe";
-    case 503:
-      return "La carpeta compartida no está montada";
-    default:
-      return "No se pudo cargar la carpeta";
+export function EmptyFolder({ headingRef, canEdit, compact }: EmptyFolderProps) {
+  let description = "Aquí todavía no hay archivos ni carpetas.";
+  if (canEdit) {
+    description = compact
+      ? "Usa «Subir» para añadir archivos o crear una carpeta."
+      : "Arrastra archivos aquí o usa «Subir».";
   }
+  return (
+    <EmptyState
+      icon={FolderOpen}
+      title="Esta carpeta está vacía"
+      description={description}
+      headingRef={headingRef}
+    />
+  );
 }
 
-/** Error al listar: 403, 404, 503, red… siempre con salida a Inicio. */
-export function ExplorerError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  const backHome = (
-    <Link
-      to="/"
-      className="inline-flex min-h-10 items-center rounded-sm border border-line bg-surface px-4 text-sm font-medium hover:bg-selection"
-    >
-      Volver a Inicio
-    </Link>
-  );
+interface ExplorerErrorProps {
+  error: unknown;
+  onRetry: () => void;
+  shareId: string;
+  shareName: string;
+  /** Carpeta que se intentaba listar ("" = raíz del share). */
+  path: string;
+}
 
+const homeLink = (variant: "primary" | "secondary") => (
+  <Link to="/" className={buttonClass(variant)}>
+    Ir a Inicio
+  </Link>
+);
+
+/**
+ * Error al listar (§7: 404, servidor inalcanzable; también 403, 503 y 5xx),
+ * con la misma maquetación que los estados vacíos y siempre una salida: la
+ * raíz del share si la carpeta no existe, Inicio y, si tiene sentido, reintentar.
+ */
+export function ExplorerError({ error, onRetry, shareId, shareName, path }: ExplorerErrorProps) {
   if (error instanceof NetworkError) {
+    return <ServerUnreachable onRetry={onRetry} secondary={homeLink("secondary")} />;
+  }
+
+  if (error instanceof ApiError && error.status === 404) {
+    // Si falta la propia raíz no hay share al que volver.
+    if (path === "") {
+      return (
+        <ErrorState
+          tone="neutral"
+          icon={FolderX}
+          title="Esta carpeta compartida no existe"
+          description="Puede que se haya desmontado o que el enlace no sea correcto."
+          actions={homeLink("primary")}
+        />
+      );
+    }
     return (
-      <div className="flex flex-col items-start gap-2">
-        <ServerUnreachable onRetry={onRetry} />
-        {backHome}
-      </div>
+      <ErrorState
+        tone="neutral"
+        icon={FolderX}
+        title="Esta carpeta no existe"
+        description="Puede que se haya movido, renombrado o eliminado."
+        actions={
+          <>
+            <Link to={explorerHref(shareId)} className={buttonClass("primary")}>
+              Ir a «{shareName}»
+            </Link>
+            {homeLink("secondary")}
+          </>
+        }
+      />
     );
   }
 
-  const title = error instanceof ApiError ? errorTitle(error) : "No se pudo cargar la carpeta";
-  const message = error instanceof Error ? error.message : "Error inesperado.";
+  if (error instanceof ApiError && error.status === 403) {
+    return (
+      <ErrorState
+        icon={Lock}
+        title="Sin acceso"
+        description={error.message}
+        actions={homeLink("primary")}
+      />
+    );
+  }
+
+  const unmounted = error instanceof ApiError && error.status === 503;
   const retryable = !(error instanceof ApiError) || error.status >= 500;
   return (
-    <div
-      role="alert"
-      className="flex flex-col items-start gap-3 rounded-lg border border-line bg-surface p-6"
-    >
-      <h2 className="text-lg font-semibold">{title}</h2>
-      <p className="text-sm text-muted">{message}</p>
-      <div className="flex flex-wrap gap-2">
-        {backHome}
-        {retryable && (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="inline-flex min-h-10 items-center rounded-sm border border-line bg-surface px-4 text-sm font-medium hover:bg-selection"
-          >
-            Reintentar
-          </button>
-        )}
-      </div>
-    </div>
+    <ErrorState
+      icon={unmounted ? Unplug : TriangleAlert}
+      title={unmounted ? "La carpeta compartida no está montada" : "No se pudo cargar la carpeta"}
+      description={error instanceof Error ? error.message : "Error inesperado."}
+      actions={
+        <>
+          {retryable && <Button onClick={onRetry}>Reintentar</Button>}
+          {homeLink(retryable ? "secondary" : "primary")}
+        </>
+      }
+    />
   );
 }

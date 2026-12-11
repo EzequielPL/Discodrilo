@@ -460,7 +460,13 @@ function FolderView({
 
   if (listing.isPending) return <ListingSkeleton />;
   if (listing.isError && !listing.data) {
-    return <ExplorerError error={listing.error} onRetry={() => void listing.refetch()} />;
+    return <ExplorerError
+        error={listing.error}
+        onRetry={() => void listing.refetch()}
+        shareId={shareId}
+        shareName={shareName}
+        path={path}
+      />;
   }
 
   return (
@@ -495,7 +501,7 @@ function FolderView({
         </Alert>
       )}
       {entries.length === 0 ? (
-        <EmptyFolder headingRef={emptyHeadingRef} />
+        <EmptyFolder headingRef={emptyHeadingRef} canEdit={canEdit} compact={compact} />
       ) : (
         <EntryGrid
           label={`Contenido de ${folderName}`}

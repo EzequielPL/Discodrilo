@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
+import { FolderLock, HardDrive } from "lucide-react";
 import { Link } from "react-router";
 import { Badge } from "@/components/ui/Badge";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Loading, QueryError } from "@/components/ui/QueryState";
 import { PageHeader } from "@/components/ui/Section";
 import { useCurrentUser } from "@/features/auth/session";
@@ -57,25 +59,24 @@ function ShareCard({ share }: { share: Share }) {
   );
 }
 
+// Vacíos de §7: sin carpetas asignadas (usuario) y sin montajes (admin).
 function EmptyShares({ admin }: { admin: boolean }) {
-  return (
-    <div className="rounded-lg border border-dashed border-line bg-surface p-6">
-      {admin ? (
-        <>
-          <h2 className="text-base font-semibold">No hay carpetas montadas</h2>
-          <p className="mt-1 text-sm text-muted">
-            Monta cada carpeta como subcarpeta de <code>/shares</code> en el contenedor y reinicia
-            Discodrilo para que aparezca aquí.
-          </p>
-        </>
-      ) : (
-        <>
-          <h2 className="text-base font-semibold">No tienes carpetas asignadas</h2>
-          <p className="mt-1 text-sm text-muted">
-            Pide a un administrador que te dé acceso a alguna carpeta.
-          </p>
-        </>
-      )}
-    </div>
+  return admin ? (
+    <EmptyState
+      icon={HardDrive}
+      title="No hay carpetas montadas"
+      description={
+        <p>
+          Monta cada carpeta como subcarpeta de <code>/shares</code> en el contenedor y reinicia
+          Discodrilo para que aparezca aquí.
+        </p>
+      }
+    />
+  ) : (
+    <EmptyState
+      icon={FolderLock}
+      title="No tienes carpetas asignadas"
+      description="Pide a un administrador que te dé acceso a alguna carpeta."
+    />
   );
 }

@@ -78,7 +78,9 @@ test.describe("explorador como lector (`ver`)", () => {
     await expect(results.getByText("/Visor/d-notas.txt")).toBeVisible();
     await expect(results.getByText("/notas.txt", { exact: true })).toBeVisible();
     await page.getByRole("searchbox", { name: /Buscar en/ }).fill("no-existe-nada");
-    await expect(page.getByText("Sin resultados para «no-existe-nada».")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: `No hay resultados para «no-existe-nada» en ${SHARES.documentos}` }),
+    ).toBeVisible();
 
     // Sin otras carpetas: el menú lateral solo ofrece Documentos y no hay Usuarios.
     const nav = page.getByRole("navigation", { name: "Principal" });

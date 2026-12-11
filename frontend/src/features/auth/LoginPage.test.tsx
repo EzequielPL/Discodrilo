@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { adminMe, apiError, mockApi, renderApp } from "../../../tests/utils";
 
 function fillAndSubmit(username = "ana", password = "contraseña") {
@@ -8,6 +8,21 @@ function fillAndSubmit(username = "ana", password = "contraseña") {
 }
 
 describe("Login", () => {
+  test("pantalla: un único h1, marca, texto, landmarks y panel decorativo oculto", async () => {
+    mockApi({});
+    const { container } = renderApp("/login");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Bienvenido a Discodrilo");
+    expect(screen.getByText("Entra con tu usuario y contraseña.")).toBeInTheDocument();
+    expect(screen.getByRole("banner")).toHaveTextContent("discodrilo");
+    expect(within(screen.getByRole("main")).getByRole("button", { name: "Entrar" })).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe("Iniciar sesión — Discodrilo"));
+    // La ilustración es SVG en línea (sin recursos externos) y no se anuncia.
+    const art = container.querySelector("svg[viewBox='0 0 420 380']");
+    expect(art?.closest("[aria-hidden='true']")).not.toBeNull();
+    expect(art?.querySelector("image, text")).toBeNull();
+  });
+
   test("muestra el mensaje de error del servidor", async () => {
     mockApi({
       "POST /auth/login": apiError(401, "UNAUTHENTICATED", "Usuario o contraseña incorrectos."),

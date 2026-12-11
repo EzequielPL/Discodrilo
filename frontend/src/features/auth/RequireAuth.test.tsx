@@ -5,7 +5,7 @@ describe("RequireAuth", () => {
   test("sin sesión (401) redirige a /login con ?next de la ruta pedida", async () => {
     mockApi({ "GET /me": apiError(401, "UNAUTHENTICATED", "Inicia sesión.") });
     renderApp("/admin/usuarios?x=1");
-    expect(await screen.findByRole("heading", { name: "Iniciar sesión" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Bienvenido a Discodrilo" })).toBeInTheDocument();
     expect(screen.getByTestId("location")).toHaveTextContent(
       `/login?next=${encodeURIComponent("/admin/usuarios?x=1")}`,
     );
@@ -29,7 +29,7 @@ describe("RequireAuth", () => {
       "GET /setup/status": { body: { setup_required: true } },
     });
     renderApp("/");
-    expect(await screen.findByRole("heading", { name: "Bienvenida" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Te damos la bienvenida" })).toBeInTheDocument();
     expect(screen.getByTestId("location")).toHaveTextContent("/bienvenida");
   });
 
@@ -65,7 +65,7 @@ describe("RequireAuth", () => {
     });
     renderApp("/");
     fireEvent.click(await screen.findByRole("button", { name: "Cerrar sesión" }));
-    expect(await screen.findByRole("heading", { name: "Iniciar sesión" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Bienvenido a Discodrilo" })).toBeInTheDocument();
     const logout = calls.find((c) => c.path === "/auth/logout");
     expect(logout?.headers["X-CSRF-Token"]).toBe("csrf-ana");
   });

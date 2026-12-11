@@ -9,6 +9,14 @@ const VARIANTS: Record<Variant, string> = {
   ghost: "bg-transparent text-fg border-transparent hover:bg-selection",
 };
 
+const BASE =
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-sm border px-4 text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60";
+
+/** Clases de botón para otros elementos (p. ej. un `Link` con aspecto de botón). */
+export function buttonClass(variant: Variant = "primary", className = ""): string {
+  return `${BASE} ${VARIANTS[variant]} ${className}`;
+}
+
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   /** Muestra el texto de progreso y deshabilita el botón. */
@@ -35,7 +43,7 @@ export function Button({
       data-autofocus={autoFocus || undefined}
       disabled={disabled || pending}
       aria-busy={pending || undefined}
-      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-sm border px-4 text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${VARIANTS[variant]} ${className}`}
+      className={buttonClass(variant, className)}
       {...rest}
     >
       {pending ? pendingLabel : children}

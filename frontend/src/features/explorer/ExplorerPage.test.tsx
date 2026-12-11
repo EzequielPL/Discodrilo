@@ -156,6 +156,15 @@ describe("Explorador › listado", () => {
     expect(await screen.findByText("Esta carpeta está vacía")).toBeInTheDocument();
     expect(await screen.findByText("0 elementos")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Descargar carpeta" })).toBeDisabled();
+    // Con `editar`, el vacío dice cómo añadir archivos.
+    expect(screen.getByText("Arrastra archivos aquí o usa «Subir».")).toBeInTheDocument();
+  });
+
+  test("carpeta vacía sin poder editar: texto neutro", async () => {
+    setup({ "GET /shares/s2/entries": page([]) }, "/s/s2/");
+    expect(await screen.findByText("Esta carpeta está vacía")).toBeInTheDocument();
+    expect(screen.getByText("Aquí todavía no hay archivos ni carpetas.")).toBeInTheDocument();
+    expect(screen.queryByText(/Arrastra archivos/)).not.toBeInTheDocument();
   });
 
   test("migas de pan navegables y ruta con caracteres codificados", async () => {
@@ -483,20 +492,58 @@ describe("Explorador › permisos", () => {
 describe("Explorador › errores", () => {
   test.each([
     [403, "FORBIDDEN", "Sin acceso"],
-    [404, "NOT_FOUND", "No existe"],
     [503, "SHARE_UNAVAILABLE", "La carpeta compartida no está montada"],
   ])("%i muestra «%s» y vuelta a Inicio", async (status, code, title) => {
     setup({ "GET /shares/s1/entries": apiError(status, code, `Mensaje ${code}`) });
     expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
-    expect(screen.getByText(`Mensaje ${code}`)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("link", { name: "Volver a Inicio" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(`Mensaje ${code}`);
+    fireEvent.click(screen.getByRole("link", { name: "Ir a Inicio" }));
     await waitFor(() => expect(location()).toBe("/"));
+  });
+
+  test("503 y errores del servidor ofrecen Reintentar como acción principal", async () => {
+    let calls = 0;
+    setup({
+      "GET /shares/s1/entries": () => {
+        calls += 1;
+        return calls === 1 ? apiError(500, "INTERNAL", "Fallo interno.") : page(ROOT);
+      },
+    });
+    expect(await screen.findByRole("heading", { name: "No se pudo cargar la carpeta" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(await row("Fotos")).toBeInTheDocument();
+  });
+
+  test("404: la carpeta no existe, con salida a la raíz del share y a Inicio", async () => {
+    setup(
+      { "GET /shares/s1/entries": (_init, url) =>
+          url.searchParams.get("path") === "Borrada" ? apiError(404, "NOT_FOUND", "No existe.") : page(ROOT) },
+      "/s/s1/Borrada",
+    );
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByRole("heading", { name: "Esta carpeta no existe" })).toBeInTheDocument();
+    expect(alert).toHaveTextContent("Puede que se haya movido, renombrado o eliminado.");
+    // Sin el mensaje del servidor repetido.
+    expect(alert).not.toHaveTextContent("No existe.");
+    expect(within(alert).getByRole("link", { name: "Ir a Inicio" })).toHaveAttribute("href", "/");
+    fireEvent.click(within(alert).getByRole("link", { name: "Ir a «peliculas»" }));
+    await waitFor(() => expect(location()).toBe("/s/s1/"));
+    expect(await row("Fotos")).toBeInTheDocument();
+  });
+
+  test("404 en la raíz: solo la salida a Inicio", async () => {
+    setup({ "GET /shares/s1/entries": apiError(404, "NOT_FOUND", "No existe.") });
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByRole("heading", { name: "Esta carpeta compartida no existe" })).toBeInTheDocument();
+    expect(within(alert).getAllByRole("link").map((link) => link.textContent)).toEqual(["Ir a Inicio"]);
   });
 
   test("servidor inalcanzable", async () => {
     setup({ "GET /shares/s1/entries": { status: 502 } });
-    expect(await screen.findByText("Servidor inalcanzable")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Volver a Inicio" })).toBeInTheDocument();
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByRole("heading", { name: "Servidor inalcanzable" })).toBeInTheDocument();
+    expect(within(alert).getByRole("button", { name: "Reintentar" })).toBeInTheDocument();
+    expect(within(alert).getByRole("link", { name: "Ir a Inicio" })).toBeInTheDocument();
   });
 });
 
@@ -554,7 +601,14 @@ describe("Explorador › búsqueda", () => {
     setup({ "GET /shares/s1/search": searchReply([]) });
     await dataRows();
     search("zzz");
-    expect(await screen.findByText("Sin resultados para «zzz».")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "No hay resultados para «zzz» en peliculas" }),
+    ).toBeInTheDocument();
+    // El aviso para lectores de pantalla (role=status) sigue anunciándolo.
+    expect(screen.getByText("No hay resultados para «zzz» en peliculas.")).toHaveAttribute(
+      "role",
+      "status",
+    );
     fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
     expect(screen.getByRole("searchbox")).toHaveValue("");
     expect(await screen.findByRole("grid")).toBeInTheDocument();

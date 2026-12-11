@@ -13,6 +13,9 @@ describe("Bienvenida", () => {
     const { calls } = mockApi({ "GET /setup/status": { body: { setup_required: true } } });
     renderApp("/bienvenida");
     await screen.findByRole("button", { name: "Crear administrador" });
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Te damos la bienvenida");
+    expect(screen.getByText(/crea la cuenta de administrador/)).toBeInTheDocument();
+    expect(document.title).toBe("Bienvenida — Discodrilo");
 
     fill("ana garcía", "corta", "otra");
     expect(screen.getByLabelText("Usuario")).toHaveAccessibleDescription(
@@ -57,6 +60,6 @@ describe("Bienvenida", () => {
       "GET /me": apiError(401, "UNAUTHENTICATED", "Inicia sesión."),
     });
     renderApp("/bienvenida");
-    expect(await screen.findByRole("heading", { name: "Iniciar sesión" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Bienvenido a Discodrilo" })).toBeInTheDocument();
   });
 });

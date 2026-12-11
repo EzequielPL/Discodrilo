@@ -51,10 +51,11 @@ share.
 | Archivo | Flujo |
 |---|---|
 | `preparacion.setup.ts` | Setup: errores de validación, crear admin, la bienvenida desaparece |
-| `auth.spec.ts` | Login con error y retorno a la ruta original; cerrar sesión |
-| `explorador.spec.ts` | Acciones visibles para admin, `editar` y `ver`; `ver` no puede modificar (tampoco por API); búsqueda con rutas y sin resultados; menú lateral; Geist servida como `font/woff2`; symlink deshabilitado (solo Linux) |
+| `auth.spec.ts` | Login: marca, un solo `h1`, panel ilustrado solo en escritorio (oculto a la tecnología de apoyo, sin imágenes externas), sin desbordar en móvil y botón de 44 px; error y retorno a la ruta original; cerrar sesión |
+| `explorador.spec.ts` | Acciones visibles para admin, `editar` y `ver`; `ver` no puede modificar (tampoco por API); búsqueda con rutas y sin resultados (estado vacío); menú lateral; Geist servida como `font/woff2`; symlink deshabilitado (solo Linux) |
 | `subidas.spec.ts` | Subida con conflicto (diálogo → Renombrar); la subida sigue al navegar a Papelera y volver (PATCH de tus retenido); «Transferencias» abre el panel |
-| `papelera.spec.ts` | Borrar a la papelera y restaurar |
+| `papelera.spec.ts` | Borrar a la papelera y restaurar: aviso de 30 días, «Ubicación original», aviso «Se restauró … en …»; admin: borrado definitivo con el botón de icono (nombre accesible, `title`, 44 px en móvil, en la misma fila que «Restaurar») y confirmación |
+| `estados.spec.ts` | Estados vacíos y errores: carpeta vacía con `editar` (arrastrar o «Subir»; en móvil solo «Subir») y con `ver` (texto neutro); carpeta inexistente (404) con «Ir a «Documentos»» e «Ir a Inicio»; axe en claro y oscuro en carpeta vacía, búsqueda sin resultados y 404 |
 | `visor.spec.ts` | Imagen, SVG sin ejecutar su `<script>` ni sus manejadores `onload`/`onerror` (`window.__svg` sigue sin definir; en `<img>` y abierto directamente con CSP `sandbox`), PDF pintado en `<canvas>`, texto en Geist Mono, no previsualizable, anterior/siguiente, ← y Atrás cierra |
 | `movil.spec.ts` | Lista compacta, menú por elemento, pulsación larga, botón flotante (Archivos, Carpeta, Nueva carpeta) y menú en franja sin desbordar (solo `móvil`) |
 | `interfaz.spec.ts` | Explorador (ADR 0027 §20–27): a 1440 px título, «N elementos», barra en una línea y sin scroll de página; caja ajustada con pocas filas; teclado (flechas, Mayús, Ctrl, Espacio, Inicio) y foco al entrar/volver (Intro, Atrás, migas); títulos de pestaña. Móvil: un solo scroll, migas compactas con «…», casilla táctil, barra de selección en una fila, aviso sin solaparla y sin selección al crear; axe en esos estados |

@@ -29,12 +29,16 @@ describe("Inicio", () => {
   test("vacío para un usuario sin carpetas asignadas", async () => {
     mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: { shares: [] } } });
     renderApp("/");
-    expect(await screen.findByText("No tienes carpetas asignadas")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "No tienes carpetas asignadas" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Pide a un administrador que te dé acceso a alguna carpeta.")).toBeVisible();
   });
 
   test("vacío para el admin sin montajes", async () => {
     mockApi({ "GET /me": { body: adminMe }, "GET /shares": { body: { shares: [] } } });
     renderApp("/");
-    expect(await screen.findByText("No hay carpetas montadas")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "No hay carpetas montadas" })).toBeInTheDocument();
+    expect(screen.getByText("/shares")).toBeVisible();
   });
 });

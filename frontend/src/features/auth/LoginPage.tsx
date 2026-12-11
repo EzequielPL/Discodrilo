@@ -64,7 +64,11 @@ export function LoginPage() {
   const showServerError = login.isError && (!lockError || locked);
 
   return (
-    <AuthLayout title="Iniciar sesión">
+    <AuthLayout
+      title="Bienvenido a Discodrilo"
+      pageTitle="Iniciar sesión"
+      description="Entra con tu usuario y contraseña."
+    >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         {expired && !login.isError && (
           <Alert tone="warning">Tu sesión ha caducado. Vuelve a iniciar sesión.</Alert>
@@ -76,6 +80,7 @@ export function LoginPage() {
           autoCapitalize="none"
           spellCheck={false}
           required
+          className="min-h-11"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           error={missing && username.trim() === "" ? "Escribe tu nombre de usuario." : null}
@@ -86,6 +91,7 @@ export function LoginPage() {
           type="password"
           autoComplete="current-password"
           required
+          className="min-h-11"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           error={missing && password === "" ? "Escribe tu contraseña." : null}
@@ -101,7 +107,7 @@ export function LoginPage() {
           pending={login.isPending}
           pendingLabel="Entrando…"
           disabled={locked}
-          className="w-full"
+          className="mt-2 min-h-11 w-full"
         >
           Entrar
         </Button>

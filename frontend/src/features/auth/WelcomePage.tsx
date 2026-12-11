@@ -18,19 +18,22 @@ import { useStartSession } from "./session";
 
 type Field = "username" | "password" | "confirm";
 
+// RF-1: pantalla del primer arranque (crear el primer administrador).
+const WELCOME_TITLE = "Te damos la bienvenida";
+
 export function WelcomePage() {
   const status = useQuery({ queryKey: ["setup-status"], queryFn: api.setupStatus });
 
   if (status.isPending) {
     return (
-      <AuthLayout title="Bienvenida">
+      <AuthLayout title={WELCOME_TITLE} pageTitle="Bienvenida">
         <Loading />
       </AuthLayout>
     );
   }
   if (status.isError) {
     return (
-      <AuthLayout title="Bienvenida">
+      <AuthLayout title={WELCOME_TITLE} pageTitle="Bienvenida">
         <QueryError error={status.error} onRetry={() => void status.refetch()} />
       </AuthLayout>
     );
@@ -71,8 +74,9 @@ function WelcomeForm() {
 
   return (
     <AuthLayout
-      title="Bienvenida"
-      description="Crea la cuenta de administrador para empezar a usar Discodrilo."
+      title={WELCOME_TITLE}
+      pageTitle="Bienvenida"
+      description="Para empezar, crea la cuenta de administrador. Después podrás añadir más usuarios y darles acceso a las carpetas."
     >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <TextField
@@ -84,6 +88,7 @@ function WelcomeForm() {
           maxLength={64}
           value={values.username}
           onChange={update("username")}
+          className="min-h-11"
           hint="Letras sin acentos, números, punto, guion bajo o guion."
           error={errors.username}
         />
@@ -94,6 +99,7 @@ function WelcomeForm() {
           autoComplete="new-password"
           value={values.password}
           onChange={update("password")}
+          className="min-h-11"
           hint="Al menos 8 caracteres."
           error={errors.password}
         />
@@ -104,6 +110,7 @@ function WelcomeForm() {
           autoComplete="new-password"
           value={values.confirm}
           onChange={update("confirm")}
+          className="min-h-11"
           error={errors.confirm}
         />
         {setup.isError && <Alert tone="error">{errorMessage(setup.error)}</Alert>}
@@ -111,7 +118,7 @@ function WelcomeForm() {
           type="submit"
           pending={setup.isPending}
           pendingLabel="Creando…"
-          className="w-full"
+          className="mt-2 min-h-11 w-full"
         >
           Crear administrador
         </Button>

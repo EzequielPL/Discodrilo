@@ -15,7 +15,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
       test("login", async ({ page }) => {
         await page.goto("/login");
-        await expect(page.getByRole("heading", { name: "Iniciar sesión" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Bienvenido a Discodrilo", level: 1 })).toBeVisible();
         await expectNoSeriousViolations(page, "login");
         await page.getByRole("button", { name: "Entrar" }).click();
         await expect(page.getByText("Escribe tu nombre de usuario.")).toBeVisible();

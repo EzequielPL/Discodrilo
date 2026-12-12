@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { FolderLock, HardDrive } from "lucide-react";
 import { Link } from "react-router";
-import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Loading, QueryError } from "@/components/ui/QueryState";
 import { PageHeader } from "@/components/ui/Section";
@@ -10,6 +9,7 @@ import { explorerHref } from "@/features/explorer/paths";
 import { api } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import type { Share } from "@/types/api";
+import { PermissionBadge } from "./PermissionBadge";
 
 export function HomePage() {
   const me = useCurrentUser();
@@ -49,8 +49,7 @@ function ShareCard({ share }: { share: Share }) {
         </Link>
       </h2>
       <div className="flex flex-wrap gap-2">
-        <Badge tone="accent">Permiso: {share.access === "edit" ? "Editar" : "Ver"}</Badge>
-        {share.read_only && <Badge tone="warning">Solo lectura</Badge>}
+        <PermissionBadge share={share} />
       </div>
       {share.free_bytes !== null && (
         <p className="text-sm text-muted">{formatBytes(share.free_bytes)} libres</p>

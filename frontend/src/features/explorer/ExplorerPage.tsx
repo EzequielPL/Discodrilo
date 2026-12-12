@@ -8,10 +8,10 @@ import { Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { Alert } from "@/components/ui/Alert";
-import { Badge } from "@/components/ui/Badge";
 import { errorMessage } from "@/components/ui/QueryState";
 import { useToast } from "@/components/ui/Toast";
 import { useCurrentUser } from "@/features/auth/session";
+import { PermissionBadge } from "@/features/shares/PermissionBadge";
 import { DropOverlay } from "@/features/transfers/DropOverlay";
 import { UploadMenu } from "@/features/transfers/UploadMenu";
 import { useUploads } from "@/features/transfers/UploadsProvider";
@@ -117,12 +117,7 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
           </h1>
           <div className="mt-1 flex min-h-6 flex-wrap items-center gap-2 text-sm text-muted">
             {count?.path === path && <span>{countText(count.total)}</span>}
-            {share && (
-              <>
-                <Badge tone="accent">Permiso: {share.access === "edit" ? "Editar" : "Ver"}</Badge>
-                {share.read_only && <Badge tone="warning">Solo lectura</Badge>}
-              </>
-            )}
+            {share && <PermissionBadge share={share} />}
           </div>
         </div>
         <SearchBox shareName={shareName} value={searchText} onChange={setSearchText} />
@@ -189,7 +184,7 @@ function SearchBox({
       <input
         type="search"
         aria-label={`Buscar en ${shareName}`}
-        placeholder="Buscar por nombre…"
+        placeholder={`Buscar en ${shareName}…`}
         maxLength={255}
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -199,14 +194,14 @@ function SearchBox({
             onChange("");
           }
         }}
-        className="min-h-10 w-full rounded-sm border border-control bg-surface pl-9 pr-9 text-base text-fg sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+        className="min-h-11 w-full rounded-sm border border-control bg-surface pl-9 pr-11 text-base text-fg sm:min-h-10 sm:pr-9 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
       />
       {value && (
         <button
           type="button"
           onClick={() => onChange("")}
           aria-label="Borrar búsqueda"
-          className="absolute right-1 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-sm text-muted hover:text-fg"
+          className="absolute right-0 top-1/2 inline-flex size-11 -translate-y-1/2 sm:right-1 sm:size-8 items-center justify-center rounded-sm text-muted hover:text-fg"
         >
           <X aria-hidden="true" className="size-4" />
         </button>
@@ -644,7 +639,7 @@ function CompactSort({
         id="orden-movil"
         value={sort}
         onChange={(event) => onSort(event.target.value as SortKey)}
-        className="min-h-10 rounded-sm border border-control bg-surface px-2 text-fg"
+        className="min-h-11 rounded-sm border border-control bg-surface px-2 text-fg"
       >
         {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
           <option key={key} value={key}>
@@ -655,7 +650,7 @@ function CompactSort({
       <button
         type="button"
         onClick={() => onSort(sort)}
-        className="min-h-10 rounded-sm border border-line bg-surface px-3 text-fg"
+        className="min-h-11 rounded-sm border border-line bg-surface px-3 text-fg"
       >
         {order === "asc" ? "Ascendente" : "Descendente"}
       </button>

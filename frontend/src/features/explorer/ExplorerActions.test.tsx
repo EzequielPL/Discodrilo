@@ -11,6 +11,7 @@ import {
   stubCompactScreen,
   toasts,
 } from "../../../tests/explorer";
+import { deletePreview } from "./DeleteDialog";
 import { adminMe, apiError, mockApi, renderApp, userMe, type MockReply } from "../../../tests/utils";
 
 sizeVirtualizer();
@@ -131,7 +132,7 @@ describe("Explorador › Renombrar", () => {
     fireEvent.click(informe);
     fireEvent.keyDown(informe, { key: "F2" });
 
-    expect(dialog()).toHaveAccessibleName("Renombrar «informe.pdf»");
+    expect(dialog()).toHaveAccessibleName("Renombrar");
     const input = within(dialog()).getByLabelText<HTMLInputElement>("Nuevo nombre");
     expect(input).toHaveValue("informe.pdf");
     expect(input).toHaveFocus();
@@ -288,6 +289,36 @@ describe("Explorador › Mover a…", () => {
 });
 
 describe("Explorador › Eliminar", () => {
+  test("lista de nombres: hasta 5 y «y N elementos más»", () => {
+    const names = (n: number) => Array.from({ length: n }, (_, i) => `f${i + 1}`);
+    expect(deletePreview(names(2))).toEqual({ shown: ["f1", "f2"], more: null });
+    expect(deletePreview(names(5))).toEqual({ shown: names(5), more: null });
+    // Con uno de más se muestra entero: no compensa «y 1 elemento más».
+    expect(deletePreview(names(6))).toEqual({ shown: names(6), more: null });
+    expect(deletePreview(names(7))).toEqual({ shown: names(5), more: "y 2 elementos más" });
+    expect(deletePreview(names(40)).more).toBe("y 35 elementos más");
+    expect(deletePreview(names(3), 1)).toEqual({ shown: ["f1"], more: "y 2 elementos más" });
+  });
+
+  test("con muchos elementos el diálogo lista los 5 primeros", async () => {
+    const many = Array.from({ length: 9 }, (_, i) => file(`doc-${i + 1}.txt`));
+    setup({ "GET /shares/s1/entries": page(many) });
+    const first = await row("doc-1.txt");
+    fireEvent.click(first);
+    fireEvent.keyDown(first, { key: "a", ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
+    expect(dialog()).toHaveAccessibleName("Eliminar 9 elementos");
+    const names = within(dialog()).getByRole("list", { name: "Elementos que se eliminarán" });
+    expect(within(names).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "doc-1.txt",
+      "doc-2.txt",
+      "doc-3.txt",
+      "doc-4.txt",
+      "doc-5.txt",
+      "y 4 elementos más",
+    ]);
+  });
+
   test("confirmación a la papelera; un usuario no ve la opción definitiva", async () => {
     const { calls } = setup({
       "POST /shares/s1/trash": {
@@ -304,6 +335,11 @@ describe("Explorador › Eliminar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
 
     expect(dialog()).toHaveTextContent("Se moverán 2 elementos a la papelera.");
+    const names = within(dialog()).getByRole("list", { name: "Elementos que se eliminarán" });
+    expect(within(names).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Documentos",
+      "informe.pdf",
+    ]);
     expect(dialog()).toHaveTextContent("30 días");
     expect(within(dialog()).queryByRole("checkbox")).not.toBeInTheDocument();
     expect(within(dialog()).queryByText(/definitivamente/)).not.toBeInTheDocument();
@@ -455,7 +491,7 @@ describe("Explorador › móvil", () => {
 
     fireEvent.click(more);
     fireEvent.click(screen.getByRole("menuitem", { name: "Renombrar" }));
-    expect(dialog()).toHaveAccessibleName("Renombrar «informe.pdf»");
+    expect(dialog()).toHaveAccessibleName("Renombrar");
     fireEvent.click(within(dialog()).getByRole("button", { name: "Cancelar" }));
     expect(more).toHaveFocus();
   });

@@ -21,33 +21,20 @@ import { PageHeader } from "@/components/ui/Section";
 import { useToast } from "@/components/ui/Toast";
 import { useCurrentUser } from "@/features/auth/session";
 import { countText } from "@/features/explorer/BatchSummary";
-import { splitPath } from "@/features/explorer/paths";
+import { folderText, splitPath } from "@/features/explorer/paths";
 import { api, ApiError, NetworkError } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { EmptyTrashResult, RestoreResult, Share, TrashEntry } from "@/types/api";
+import { trashShares } from "./access";
 
 const PAGE_SIZE = 100;
 
 export const trashKey = (shareId: string) => ["trash", shareId] as const;
 
-/** Shares cuya papelera puede usar el usuario: permiso editar y montaje escribible. */
-function writable(shares: Share[]): Share[] {
-  return shares.filter((share) => share.access === "edit" && !share.read_only);
-}
-
 /** «Se elimina hoy», «Se elimina en 1 día», «Se elimina en 12 días». */
 export function daysLeftText(days: number): string {
   if (days <= 0) return "Se elimina hoy";
   return `Se elimina en ${days} ${days === 1 ? "día" : "días"}`;
-}
-
-/**
- * Carpeta que contiene `path` (relativa al share) como «share/carpeta»; en la
- * raíz, solo el nombre del share. No repite el nombre del elemento.
- */
-export function folderText(shareName: string, path: string): string {
-  const parent = splitPath(path).slice(0, -1);
-  return parent.length ? `${shareName}/${parent.join("/")}` : shareName;
 }
 
 /** Aviso tras restaurar, con el nombre final si el servidor tuvo que renombrar. */
@@ -80,7 +67,7 @@ export function TrashPage() {
   const shares = useQuery({ queryKey: ["shares"], queryFn: api.shares });
   const [params, setParams] = useSearchParams();
 
-  const options = shares.data ? writable(shares.data.shares) : [];
+  const options = shares.data ? trashShares(shares.data.shares) : [];
   const requested = params.get("share");
   const current = options.find((share) => share.id === requested) ?? options[0];
 
@@ -208,7 +195,7 @@ function TrashList({ share }: { share: Share }) {
           <Button
             variant="danger"
             onClick={() => setEmptying(true)}
-            className="min-h-11 w-full sm:min-h-10 sm:w-auto"
+            className="w-full sm:w-auto"
           >
             <Trash2 aria-hidden="true" className="size-4" />
             Vaciar papelera
@@ -349,7 +336,7 @@ function TrashItem({
           pending={restoring}
           pendingLabel="Restaurando…"
           aria-label={`Restaurar ${entry.name}`}
-          className="min-h-11 flex-1 sm:min-h-10 sm:flex-none"
+          className="flex-1 sm:flex-none"
         >
           <RotateCcw aria-hidden="true" className="size-4" />
           Restaurar

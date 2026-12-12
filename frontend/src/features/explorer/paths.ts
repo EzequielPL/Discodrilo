@@ -41,6 +41,16 @@ export function crumbs(path: string): Crumb[] {
   return segments.map((name, index) => ({ name, path: segments.slice(0, index + 1).join("/") }));
 }
 
+/**
+ * Carpeta que contiene `path` (relativa al share) como «share/carpeta»; en la
+ * raíz, solo el nombre del share. No repite el nombre del elemento. La usan la
+ * papelera («Ubicación original») y los resultados de búsqueda.
+ */
+export function folderText(shareName: string, path: string): string {
+  const parent = splitPath(path).slice(0, -1);
+  return parent.length ? `${shareName}/${parent.join("/")}` : shareName;
+}
+
 /** Carpeta que contiene `path` ("" si está en la raíz). */
 export function parentPath(path: string): string {
   return splitPath(path).slice(0, -1).join("/");

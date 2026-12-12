@@ -118,7 +118,7 @@ function WelcomeForm() {
           type="submit"
           pending={setup.isPending}
           pendingLabel="Creando…"
-          className="mt-2 min-h-11 w-full"
+          className="mt-2 h-11 w-full"
         >
           Crear administrador
         </Button>

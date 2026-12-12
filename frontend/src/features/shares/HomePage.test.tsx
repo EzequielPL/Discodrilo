@@ -10,17 +10,23 @@ describe("Inicio", () => {
           shares: [
             { id: "s1", name: "peliculas", access: "edit", read_only: false, free_bytes: 1610612736 },
             { id: "s2", name: "archivos", access: "view", read_only: true, free_bytes: null },
+            { id: "s3", name: "copias", access: "edit", read_only: true, free_bytes: null },
           ],
         },
       },
     });
     renderApp("/");
     const list = await screen.findByRole("list", { name: "Carpetas compartidas" });
-    const [first, second] = within(list).getAllByRole("listitem");
+    const [first, second, third] = within(list).getAllByRole("listitem");
     expect(first).toHaveTextContent("Permiso: Editar");
+    expect(first).not.toHaveTextContent("solo lectura");
     expect(first).toHaveTextContent("1,5 GB libres");
-    expect(second).toHaveTextContent("Permiso: Ver");
-    expect(second).toHaveTextContent("Solo lectura");
+    expect(second).toHaveTextContent("Permiso: Ver (montaje de solo lectura)");
+    // Editar sobre un montaje `ro`: se explica en la misma insignia, en tono de aviso.
+    const badge = within(third!).getByText("Permiso: Editar (montaje de solo lectura)");
+    expect(badge).toHaveClass("text-warning");
+    expect(within(first!).getByText("Permiso: Editar")).toHaveClass("text-accent");
+    expect(within(second!).getByText(/Permiso: Ver/)).toHaveClass("text-muted");
     expect(second).not.toHaveTextContent("libres");
     expect(within(first!).getByRole("link", { name: "peliculas" })).toHaveAttribute("href", "/s/s1/");
     expect(within(second!).getByRole("link", { name: "archivos" })).toHaveAttribute("href", "/s/s2/");

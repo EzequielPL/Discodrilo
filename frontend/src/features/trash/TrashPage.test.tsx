@@ -2,7 +2,8 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { TrashEntry } from "@/types/api";
 import { toasts } from "../../../tests/explorer";
 import { adminMe, apiError, mockApi, renderApp, userMe, type MockReply } from "../../../tests/utils";
-import { daysLeftText, emptiedText, folderText, restoredText } from "./TrashPage";
+import { folderText } from "@/features/explorer/paths";
+import { daysLeftText, emptiedText, restoredText } from "./TrashPage";
 
 const SHARES = {
   shares: [
@@ -92,7 +93,14 @@ test("plurales al vaciar la papelera", () => {
 test("la navegación muestra Papelera entre Inicio y Usuarios", async () => {
   setup({}, adminMe);
   const nav = await screen.findByRole("navigation", { name: "Principal" });
-  expect(within(nav).getAllByRole("link").map((link) => link.textContent)).toEqual([
+  // Aparece cuando llegan las carpetas y hay alguna con papelera.
+  await within(nav).findByRole("link", { name: "Papelera" });
+  const folders = within(nav).getByRole("list", { name: "Carpetas" });
+  const links = within(nav)
+    .getAllByRole("link")
+    .filter((link) => !folders.contains(link))
+    .map((link) => link.textContent);
+  expect(links).toEqual([
     "Inicio",
     "Papelera",
     "Usuarios",

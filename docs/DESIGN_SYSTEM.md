@@ -97,3 +97,19 @@ sistema, como exige §6.
   borde y botón `control` sobre `surface` (3.24 / 3.15); encendido, pista `accent` y
   botón `on-accent` (5.58 / 9.07). El campo «Página» usa el borde `control` de los
   formularios. Botones de la barra del PDF de 44 px en móvil y 40 px desde `sm`.
+
+## Precisiones (2026-12-11, detalles)
+
+- **Tamaños táctiles** (ADR 0027 §37): `Button` mide 44 px de alto en móvil y 40 px
+  desde `sm`; los botones de icono siguen la misma regla (44 px en móvil, su tamaño
+  anterior desde `sm`). Las entradas del menú principal, 44 px en la franja móvil y
+  40 px desde `md`. Para un control de 44 px también en escritorio (login), usar
+  `h-11`, no otro `min-h-*`, que chocaría con `sm:min-h-10`.
+- **Insignias** (`Badge`, ADR 0027 §38): fondo suave por tono, borde decorativo e
+  icono opcional (`icon`, Lucide, `aria-hidden`). Neutro: `muted` sobre `surface`
+  (5.88 / 5.81); acento: `accent` sobre `selection` (4.97 / 7.55); aviso: `warning`
+  sobre `warning-soft` (≥ 5.37 / ≥ 8.32). Permiso: «Ver» neutro con ojo, «Editar»
+  acento con lápiz, «Editar (montaje de solo lectura)» aviso con candado.
+- **Degradado de la franja móvil** (ADR 0027 §43): `from-sidebar` a transparente,
+  40 px, en el borde con contenido oculto; decorativo y sin transición con
+  movimiento reducido.

@@ -2,13 +2,16 @@
 // ancho y barra, título y recuento, acciones solo con selección, teclado y
 // foco al navegar en escritorio; un solo scroll, migas compactas, casilla
 // táctil, sin selección al crear y aviso sin solapar la barra en móvil.
+// Detalles (precisiones de 2026-12-11, §37–43): áreas de 44 px, insignias de
+// permiso, borrado múltiple con nombres, «Renombrar», Papelera según acceso y
+// degradado de la franja móvil.
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { explorerUrl, isMobile, row, shareId, testFolder } from "../support/api";
 import { expectNoSeriousViolations } from "../support/axe";
-import { SHARES, authFile } from "../support/entorno";
+import { SHARES, SHARES_DIR, authFile } from "../support/entorno";
 
 test.use({ storageState: authFile("editora") });
 
@@ -236,5 +239,144 @@ test.describe("móvil", () => {
     await expect(created).toHaveAttribute("aria-selected", "false");
     await expect(page.getByRole("region", { name: "Selección" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Subir" })).toBeVisible();
+  });
+});
+
+/** Alto y ancho (redondeados) de cada elemento. */
+function sizes(locator: Locator) {
+  return locator.evaluateAll((elements) =>
+    elements.map((el) => {
+      const box = el.getBoundingClientRect();
+      return { width: Math.round(box.width), height: Math.round(box.height) };
+    }),
+  );
+}
+
+test.describe("detalles", () => {
+  test("botones de 44 px en móvil y 40 en escritorio, borrado múltiple y «Renombrar»", async ({
+    page,
+  }, info) => {
+    const names = Array.from({ length: 7 }, (_, i) => `doc-${i + 1}.txt`);
+    // Dentro de Proyectos y no en la raíz de Documentos: otra carpeta en la raíz
+    // deja «notas.txt» fuera de la lista virtualizada en móvil (accesibilidad.spec).
+    const folder = `Proyectos/detalles-${isMobile(info) ? "movil" : info.project.name}-${info.retry}`;
+    const dir = join(SHARES_DIR, SHARES.documentos, folder);
+    mkdirSync(dir, { recursive: true });
+    for (const name of names) writeFileSync(join(dir, name), "x\n");
+    await page.goto(explorerUrl(await shareId(), folder));
+    await expect(row(page, "doc-1.txt")).toBeVisible();
+    await expect(page.getByText("Permiso: Editar", { exact: true })).toBeVisible();
+
+    const mobile = isMobile(info);
+    const download = page.getByRole("button", { name: "Descargar carpeta" });
+    const logout = page.getByRole("button", { name: "Cerrar sesión" });
+    for (const size of await sizes(download.or(logout))) {
+      if (mobile) expect(size.height).toBeGreaterThanOrEqual(44);
+      else expect(size.height).toBe(40);
+    }
+    await page.getByRole("searchbox", { name: /Buscar en/ }).fill("zzz");
+    const [clear] = await sizes(page.getByRole("button", { name: "Borrar búsqueda" }));
+    expect(Math.min(clear!.width, clear!.height)).toBe(mobile ? 44 : 32);
+    await page.getByRole("button", { name: "Borrar búsqueda" }).click();
+    await expect(row(page, "doc-1.txt")).toBeVisible();
+
+    // Borrado múltiple: los 5 primeros nombres y «y 2 elementos más».
+    if (mobile) {
+      for (const name of names) await page.getByRole("checkbox", { name: `Seleccionar ${name}` }).tap();
+      await page.getByRole("region", { name: "Selección" }).getByRole("button", { name: "Eliminar" }).tap();
+    } else {
+      await row(page, "doc-1.txt").click();
+      await page.keyboard.press("Control+a");
+      await page
+        .getByRole("toolbar", { name: "Acciones" })
+        .getByRole("button", { name: "Eliminar", exact: true })
+        .click();
+    }
+    const confirm = page.getByRole("dialog", { name: "Eliminar 7 elementos" });
+    await expect(confirm.getByRole("list", { name: "Elementos que se eliminarán" }).getByRole("listitem")).toHaveText([
+      ...names.slice(0, 5),
+      "y 2 elementos más",
+    ]);
+    await expectNoSeriousViolations(page, "borrado múltiple");
+    await confirm.getByRole("button", { name: "Cancelar" }).click();
+    await expect(confirm).toBeHidden();
+
+    // Renombrar: título corto; el nombre está en el campo.
+    if (mobile) {
+      for (const name of names.slice(1)) await page.getByRole("checkbox", { name: `Seleccionar ${name}` }).tap();
+      await page.getByRole("region", { name: "Selección" }).getByRole("button", { name: "Renombrar" }).tap();
+    } else {
+      await row(page, "doc-1.txt").click();
+      await page.getByRole("toolbar", { name: "Acciones" }).getByRole("button", { name: "Renombrar" }).click();
+    }
+    const rename = page.getByRole("dialog", { name: "Renombrar", exact: true });
+    await expect(rename.getByRole("heading")).toHaveText("Renombrar");
+    await expect(rename.getByLabel("Nuevo nombre")).toHaveValue("doc-1.txt");
+    await rename.getByRole("button", { name: "Cancelar" }).click();
+  });
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`insignias de permiso con contraste AA (${colorScheme === "light" ? "claro" : "oscuro"})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.goto("/");
+      const cards = page.getByRole("list", { name: "Carpetas compartidas" });
+      await expect(cards.getByText("Permiso: Editar", { exact: true })).toHaveCount(2);
+      await expectNoSeriousViolations(page, `insignias (${colorScheme})`);
+    });
+  }
+
+  test.describe("lector (`ver`)", () => {
+    test.use({ storageState: authFile("lector") });
+
+    test("insignia «Ver» en otro tono y sin Papelera en el menú", async ({ page }) => {
+      await page.goto("/");
+      const badge = page.getByText("Permiso: Ver", { exact: true });
+      await expect(badge).toBeVisible();
+      const nav = page.getByRole("navigation", { name: "Principal" });
+      await expect(nav.getByRole("link", { name: SHARES.documentos })).toBeVisible();
+      await expect(nav.getByRole("link", { name: "Papelera" })).toHaveCount(0);
+      await expect(nav.getByRole("link", { name: "Mi cuenta" })).toBeVisible();
+      // Tono neutro (texto `muted`), distinto del acento de «Editar».
+      await expect(badge).toHaveClass(/text-muted/);
+      await expectNoSeriousViolations(page, "inicio del lector");
+    });
+  });
+
+  test("con «editar» el menú ofrece la Papelera", async ({ page }) => {
+    await page.goto("/");
+    const nav = page.getByRole("navigation", { name: "Principal" });
+    await expect(nav.getByRole("link", { name: "Papelera" })).toHaveAttribute("href", "/papelera");
+  });
+
+  test.describe("admin", () => {
+    test.use({ storageState: authFile("admin") });
+
+    test("móvil: degradado en la franja mientras queda contenido", async ({ page }, info) => {
+      test.skip(!isMobile(info), "Solo en el proyecto «móvil»");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/");
+      const nav = page.getByRole("navigation", { name: "Principal" });
+      await expect(nav.getByRole("link", { name: "Usuarios" })).toBeAttached();
+      const start = page.locator('[data-fade="start"]');
+      const end = page.locator('[data-fade="end"]');
+      // La franja desborda: degradado a la derecha, no a la izquierda.
+      expect(await nav.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+      await expect(end).toHaveAttribute("data-visible", "true");
+      await expect(end).toHaveCSS("opacity", "1");
+      await expect(start).toHaveCSS("opacity", "0");
+      // Movimiento reducido: sin transición.
+      expect(await end.evaluate((el) => getComputedStyle(el).transitionProperty)).toBe("none");
+      // Enlaces de 44 px.
+      for (const size of await sizes(nav.getByRole("link"))) expect(size.height).toBeGreaterThanOrEqual(44);
+
+      await nav.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
+      await expect(start).toHaveCSS("opacity", "1");
+      await expect(end).toHaveCSS("opacity", "0");
+      // El degradado no intercepta toques: el último enlace sigue respondiendo.
+      await nav.getByRole("link", { name: "Mi cuenta" }).tap();
+      await expect(page.getByRole("heading", { name: "Mi cuenta", level: 1 })).toBeVisible();
+    });
   });
 });

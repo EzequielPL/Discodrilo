@@ -193,3 +193,43 @@ Revisión de la interfaz del visor (no cambia lo anterior; lo completa):
     `aria-checked`) con pista y botón: el estado se ve por la posición, no solo por
     el color (pista `control` 3,24/3,15 : 1 apagado; `on-accent` sobre `accent`
     encendido).
+
+## Precisiones (2026-12-11, detalles)
+Pulido de la interfaz (no cambia lo anterior; lo completa):
+37. **Áreas táctiles**: `Button` (y `buttonClass`) mide 44 px de alto en móvil
+    (`min-h-11`) y 40 px desde `sm` (`sm:min-h-10`), así que diálogos, cabecera y
+    barras de escritorio no cambian. Igual los botones de icono: «Borrar búsqueda»
+    (44 → 32 px), los del panel de subidas (44 → 36 px), la caja de búsqueda y la
+    ordenación móvil (44 px) y las entradas del menú principal (44 px en la franja
+    móvil, 40 px desde `md`). El botón del login conserva 44 px también en
+    escritorio (§28).
+38. **Insignia de permiso**: una sola insignia por share, en Inicio y en la cabecera
+    del explorador. «Permiso: Ver» en tono neutro (texto `muted` sobre `surface`,
+    icono de ojo); «Permiso: Editar» en acento (`accent` sobre `selection`, lápiz).
+    Con montaje `ro` el texto añade «(montaje de solo lectura)» y lleva candado; con
+    `editar` pasa además a tono de aviso (`warning` sobre `warning-soft`), porque el
+    permiso no se puede ejercer. Sustituye a la insignia aparte «Solo lectura»; el
+    aviso en línea del explorador (§29) se mantiene. El menú lateral no muestra el
+    permiso (no cabe): sigue con su candado y «(solo lectura)» para lectores de
+    pantalla. La API no cambia: `access` y `read_only` de `GET /shares` bastan.
+39. **Búsqueda**: el campo indica dónde busca (placeholder «Buscar en <share>…»; la
+    etiqueta accesible ya era «Buscar en <share>»). Cada resultado muestra debajo
+    del nombre la carpeta que lo contiene, como la papelera («share/carpeta»; en
+    la raíz, el share), precedida de «en» solo para lectores de pantalla; la ruta
+    completa queda en `title`.
+40. **Borrado múltiple**: el diálogo lista los nombres (como mucho 5, con `title` y
+    truncados) y, si hay más, «y N elementos más» (`countText`). Si solo sobraría
+    uno, se muestran los 6: «y 1 elemento más» ocuparía lo mismo. Con un solo
+    elemento el nombre ya está en el título y no se lista.
+41. **Renombrar**: el título es solo «Renombrar»; el nombre actual está en el campo
+    (seleccionado sin la extensión), así que no se repite.
+42. **Papelera en el menú**: solo aparece si el usuario puede usar alguna papelera,
+    es decir, si tiene `editar` en algún share no `ro` (la misma regla que
+    `Capability::Restore` del backend y que el selector de la página). Mientras
+    cargan los shares no se muestra. La ruta `/papelera` sigue existiendo y su
+    estado vacío «No hay papeleras disponibles» cubre el acceso directo.
+43. **Franja móvil**: el menú principal desplazable lleva un degradado de 40 px
+    (de `sidebar` a transparente) en el borde que aún tiene contenido: a la
+    derecha al principio, a la izquierda al desplazarse, ninguno si cabe todo. Es
+    decorativo (`aria-hidden`, sin eventos de puntero); su opacidad cambia en
+    150 ms y sin transición con `prefers-reduced-motion`. Solo por debajo de `md`.

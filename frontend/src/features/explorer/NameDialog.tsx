@@ -83,7 +83,8 @@ export function NameDialog(props: NameDialogProps) {
 
   const serverField = mutation.isError ? fieldError(mutation.error, submitted) : null;
   const serverOther = mutation.isError && !serverField ? errorMessage(mutation.error) : null;
-  const title = mode === "create" ? "Nueva carpeta" : `Renombrar «${entry.name}»`;
+  // El nombre actual ya está en el campo: el título no lo repite (ADR 0027 §41).
+  const title = mode === "create" ? "Nueva carpeta" : "Renombrar";
 
   return (
     <Dialog title={title} onClose={onClose}>

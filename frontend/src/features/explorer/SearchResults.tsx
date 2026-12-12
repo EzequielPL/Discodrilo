@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import type { Entry } from "@/types/api";
 import { dateText, kindLabel, sizeText } from "./describe";
 import { EntryIcon } from "./EntryIcon";
+import { folderText } from "./paths";
 
 interface SearchResultsProps {
   shareId: string;
@@ -106,7 +107,11 @@ export function SearchResults({
                 <EntryIcon entry={entry} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{entry.name}</span>
-                  <span className="block truncate text-xs text-muted">/{entry.path}</span>
+                  {/* Carpeta que lo contiene (ADR 0027 §39); la ruta completa, en `title`. */}
+                  <span className="block truncate text-xs text-muted" title={`/${entry.path}`}>
+                    <span className="sr-only">en </span>
+                    {folderText(shareName, entry.path)}
+                  </span>
                 </span>
                 <span className="hidden shrink-0 text-xs text-muted sm:block">
                   {entry.kind === "dir" || entry.disabled

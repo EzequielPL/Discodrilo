@@ -107,7 +107,7 @@ export function LoginPage() {
           pending={login.isPending}
           pendingLabel="Entrando…"
           disabled={locked}
-          className="mt-2 min-h-11 w-full"
+          className="mt-2 h-11 w-full"
         >
           Entrar
         </Button>

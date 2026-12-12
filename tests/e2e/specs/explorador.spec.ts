@@ -72,11 +72,16 @@ test.describe("explorador como lector (`ver`)", () => {
       await page.keyboard.press("Escape");
     }
 
-    // Búsqueda: resultados con su ruta.
-    await page.getByRole("searchbox", { name: /Buscar en/ }).fill("notas");
+    // Búsqueda: resultados con la carpeta que los contiene (ADR 0027 §39).
+    const box = page.getByRole("searchbox", { name: /Buscar en/ });
+    await expect(box).toHaveAttribute("placeholder", `Buscar en ${SHARES.documentos}…`);
+    await box.fill("notas");
     const results = page.getByRole("list", { name: "Resultados" });
-    await expect(results.getByText("/Visor/d-notas.txt")).toBeVisible();
-    await expect(results.getByText("/notas.txt", { exact: true })).toBeVisible();
+    // Nombre accesible: nombre, «en» y carpeta (la raíz es el propio share).
+    await expect(results.getByRole("button", { name: /^d-notas\.txt en Documentos\/Visor/ })).toBeVisible();
+    // Visible: la carpeta («en» solo para lectores de pantalla).
+    await expect(results.getByText(/^en Documentos\/Visor$/)).toBeVisible();
+    await expect(results.getByRole("button", { name: /^notas\.txt en Documentos(?!\/)/ })).toBeVisible();
     await page.getByRole("searchbox", { name: /Buscar en/ }).fill("no-existe-nada");
     await expect(
       page.getByRole("heading", { name: `No hay resultados para «no-existe-nada» en ${SHARES.documentos}` }),

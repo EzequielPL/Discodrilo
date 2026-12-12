@@ -473,8 +473,7 @@ describe("Explorador › permisos", () => {
   test("con permiso ver no hay acciones de edición y se avisa del solo lectura", async () => {
     setup({ "GET /shares/s2/entries": page([file("a.pdf")]) }, "/s/s2/");
     await dataRows();
-    expect(screen.getByText("Permiso: Ver")).toBeInTheDocument();
-    expect(screen.getByText("Solo lectura")).toBeInTheDocument();
+    expect(screen.getByText("Permiso: Ver (montaje de solo lectura)")).toBeInTheDocument();
     expect(screen.getByText(/montada en solo lectura/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Subir" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Eliminar" })).not.toBeInTheDocument();
@@ -484,7 +483,9 @@ describe("Explorador › permisos", () => {
   test("editar en un montaje de solo lectura tampoco muestra acciones de edición", async () => {
     setup({ "GET /shares/s3/entries": page([file("a.pdf")]) }, "/s/s3/");
     await dataRows();
-    expect(screen.getByText("Permiso: Editar")).toBeInTheDocument();
+    expect(screen.getByText("Permiso: Editar (montaje de solo lectura)")).toHaveClass(
+      "text-warning",
+    );
     expect(screen.queryByRole("button", { name: "Subir" })).not.toBeInTheDocument();
   });
 });
@@ -573,7 +574,13 @@ describe("Explorador › búsqueda", () => {
     expect(await screen.findByText("2 resultados.")).toBeInTheDocument();
     expect(calls.find((call) => call.path.endsWith("/search"))?.params).toEqual({ q: "inform" });
     const list = screen.getByRole("list", { name: "Resultados" });
-    expect(list).toHaveTextContent("/Documentos/Informes/informe final.pdf");
+    // Cada resultado lleva su carpeta (no la ruta con el nombre repetido).
+    const [folder, pdf] = within(list).getAllByRole("button");
+    expect(within(folder!).getByText("peliculas/Documentos")).toBeInTheDocument();
+    expect(within(pdf!).getByText("peliculas/Documentos/Informes")).toBeInTheDocument();
+    expect(pdf).toHaveAccessibleName(/^informe final\.pdf en peliculas\/Documentos\/Informes/);
+    expect(within(pdf!).getByTitle("/Documentos/Informes/informe final.pdf")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveAttribute("placeholder", "Buscar en peliculas…");
 
     fireEvent.click(within(list).getByRole("button", { name: /^Informes/ }));
     await waitFor(() => expect(location()).toBe("/s/s1/Documentos/Informes"));

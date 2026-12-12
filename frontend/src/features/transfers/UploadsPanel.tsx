@@ -182,7 +182,7 @@ export function UploadsPanel() {
           <button
             type="button"
             onClick={uploads.clearCompleted}
-            className="min-h-9 shrink-0 rounded-sm px-2 text-xs font-medium text-accent hover:bg-selection"
+            className="min-h-11 shrink-0 rounded-sm px-2 text-xs font-medium text-accent hover:bg-selection sm:min-h-9"
           >
             Limpiar completadas
           </button>
@@ -284,7 +284,7 @@ function UploadRow({ item }: { item: UploadItem }) {
               type="button"
               aria-label={`${POLICY_LABELS[policy]} ${item.name}`}
               onClick={() => void uploads.resolveConflict(item.id, policy)}
-              className={`min-h-9 rounded-sm border px-3 text-xs font-medium hover:bg-selection ${
+              className={`min-h-11 rounded-sm border px-3 text-xs font-medium hover:bg-selection sm:min-h-9 ${
                 policy === "replace" ? "border-danger text-danger" : "border-line text-fg"
               }`}
             >
@@ -295,7 +295,7 @@ function UploadRow({ item }: { item: UploadItem }) {
             type="button"
             aria-label={`Cancelar ${item.name}`}
             onClick={() => void uploads.cancel(item.id)}
-            className="min-h-9 rounded-sm border border-line px-3 text-xs font-medium text-fg hover:bg-selection"
+            className="min-h-11 rounded-sm border border-line px-3 text-xs font-medium text-fg hover:bg-selection sm:min-h-9"
           >
             Cancelar
           </button>
@@ -350,7 +350,7 @@ function IconButton({
       title={label}
       aria-expanded={expanded}
       aria-controls={expanded ? controls : undefined}
-      className="inline-flex size-9 items-center justify-center rounded-sm text-muted hover:bg-selection hover:text-fg"
+      className="inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-selection hover:text-fg sm:size-9"
     >
       <Icon aria-hidden="true" className="size-4" />
     </button>

@@ -19,6 +19,23 @@ interface DeleteDialogProps {
   onDone: (removed: string[]) => void;
 }
 
+/** Nombres que se listan en el diálogo de borrado múltiple (ADR 0027 §40). */
+export const DELETE_PREVIEW = 5;
+
+/**
+ * Nombres visibles en la confirmación de un borrado múltiple: los primeros
+ * `max` y, si hay más, «y 1 elemento más» / «y N elementos más».
+ */
+export function deletePreview(
+  names: string[],
+  max = DELETE_PREVIEW,
+): { shown: string[]; more: string | null } {
+  // Si solo sobrara uno, se muestra en vez de «y 1 elemento más».
+  if (names.length <= max + 1) return { shown: names, more: null };
+  const rest = names.length - max;
+  return { shown: names.slice(0, max), more: `y ${countText(rest)} más` };
+}
+
 /** «Confirmar borrado» (§7): a la papelera o, para admin, definitivo. */
 export function DeleteDialog({ shareId, entries, isAdmin, onClose, onDone }: DeleteDialogProps) {
   const toast = useToast();
@@ -83,6 +100,7 @@ export function DeleteDialog({ shareId, entries, isAdmin, onClose, onDone }: Del
             Papelera.
           </p>
         )}
+        {!single && <NameList names={entries.map((entry) => entry.name)} />}
         {isAdmin && (
           <label className="mt-2 flex items-start gap-2 rounded-sm border border-danger p-3">
             <input
@@ -113,6 +131,24 @@ export function DeleteDialog({ shareId, entries, isAdmin, onClose, onDone }: Del
         </Button>
       </div>
     </Dialog>
+  );
+}
+
+function NameList({ names }: { names: string[] }) {
+  const { shown, more } = deletePreview(names);
+  return (
+    <ul
+      aria-label="Elementos que se eliminarán"
+      className="flex flex-col gap-1 rounded-sm border border-line bg-bg px-3 py-2"
+    >
+      {/* Todo sale de la misma carpeta: los nombres no se repiten. */}
+      {shown.map((name) => (
+        <li key={name} className="truncate font-medium" title={name}>
+          {name}
+        </li>
+      ))}
+      {more && <li className="text-muted">{more}</li>}
+    </ul>
   );
 }
 

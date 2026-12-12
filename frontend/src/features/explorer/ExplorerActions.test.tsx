@@ -457,12 +457,17 @@ describe("Explorador › permisos y límites", () => {
 describe("Explorador › móvil", () => {
   stubCompactScreen();
 
-  test("carpeta vacía: sin arrastrar y soltar, remite a «Subir»", async () => {
+  test("carpeta vacía: sin borde ni arrastrar, remite a «Subir» y ofrece «Crear carpeta»", async () => {
     setup({ "GET /shares/s1/entries": page([]) });
     expect(await screen.findByText("Esta carpeta está vacía")).toBeInTheDocument();
-    expect(
-      screen.getByText("Usa «Subir» para añadir archivos o crear una carpeta."),
-    ).toBeInTheDocument();
+    const zone = screen.getByTestId("carpeta-vacia");
+    expect(zone).not.toHaveClass("border-dashed");
+    expect(zone.querySelector("svg[aria-hidden='true']")).not.toBeNull();
+    expect(within(zone).getByText("Usa «Subir» para añadir archivos")).toBeInTheDocument();
+    expect(within(zone).queryByText(/Suelta archivos/)).not.toBeInTheDocument();
+    expect(within(zone).queryByRole("button", { name: /^Subir/ })).not.toBeInTheDocument();
+    fireEvent.click(within(zone).getByRole("button", { name: "Crear carpeta" }));
+    expect(screen.getByRole("dialog", { name: "Nueva carpeta" })).toBeInTheDocument();
   });
 
   test("menú ⋯ por elemento con las acciones; Escape devuelve el foco", async () => {

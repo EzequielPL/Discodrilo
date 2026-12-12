@@ -41,6 +41,12 @@ export interface UploadItem {
   /** Todos los bytes están en el servidor: reintentar consulta el estado, no transfiere. */
   transferred: boolean;
   error: string | null;
+  /**
+   * Reintento automático de tus en curso (sigue en `uploading`): número de
+   * intento y si fue por falta de conexión. Solo informa; no cambia la
+   * transferencia. Se borra con el siguiente progreso o al cambiar de estado.
+   */
+  retrying: { attempt: number; offline: boolean } | null;
   conflict: UploadConflict | null;
   /** Ruta publicada (puede diferir de `path` al renombrar). */
   finalPath: string | null;
@@ -78,6 +84,7 @@ export type UploadsAction =
   | { type: "start"; id: string }
   | { type: "progress"; id: string; bytes: number; at: number }
   | { type: "created"; id: string; uploadId: string }
+  | { type: "retrying"; id: string; attempt: number; offline: boolean }
   | { type: "pause"; id: string }
   | { type: "resume"; id: string }
   | { type: "verify"; id: string }
@@ -135,6 +142,7 @@ export function uploadsReducer(state: UploadsState, action: UploadsAction): Uplo
               uploadId: null,
               transferred: false,
               error: null,
+              retrying: null,
               conflict: null,
               finalPath: null,
             }),
@@ -144,27 +152,40 @@ export function uploadsReducer(state: UploadsState, action: UploadsAction): Uplo
     case "start":
       return update(state, action.id, (item) =>
         item.status === "queued"
-          ? { ...item, status: "uploading", error: null, speed: null, sample: null }
+          ? { ...item, status: "uploading", error: null, retrying: null, speed: null, sample: null }
           : item,
       );
     case "progress":
       return update(state, action.id, (item) => {
         if (item.status !== "uploading") return item;
         const { bytes, at } = action;
-        if (!item.sample) return { ...item, bytesSent: bytes, sample: { bytes, at } };
+        // Vuelve a llegar progreso: el reintento automático salió bien.
+        const retrying = null;
+        if (!item.sample) return { ...item, bytesSent: bytes, retrying, sample: { bytes, at } };
         const elapsed = at - item.sample.at;
-        if (elapsed < SPEED_WINDOW_MS) return { ...item, bytesSent: bytes };
+        if (elapsed < SPEED_WINDOW_MS) return { ...item, bytesSent: bytes, retrying };
         const instant = (Math.max(0, bytes - item.sample.bytes) * 1000) / elapsed;
         const speed =
           item.speed === null ? instant : item.speed * (1 - SPEED_WEIGHT) + instant * SPEED_WEIGHT;
-        return { ...item, bytesSent: bytes, speed, sample: { bytes, at } };
+        return { ...item, bytesSent: bytes, retrying, speed, sample: { bytes, at } };
       });
+    case "retrying":
+      return update(state, action.id, (item) =>
+        item.status === "uploading"
+          ? {
+              ...item,
+              retrying: { attempt: action.attempt, offline: action.offline },
+              speed: null,
+              sample: null,
+            }
+          : item,
+      );
     case "created":
       return update(state, action.id, (item) => ({ ...item, uploadId: action.uploadId }));
     case "pause":
       return update(state, action.id, (item) =>
         item.status === "uploading" || item.status === "queued"
-          ? { ...item, status: "paused", speed: null, sample: null }
+          ? { ...item, status: "paused", retrying: null, speed: null, sample: null }
           : item,
       );
     case "resume":
@@ -175,6 +196,7 @@ export function uploadsReducer(state: UploadsState, action: UploadsAction): Uplo
       return update(state, action.id, (item) => ({
         ...item,
         status: "verifying",
+        retrying: null,
         transferred: true,
         bytesSent: item.size,
         speed: null,
@@ -200,6 +222,7 @@ export function uploadsReducer(state: UploadsState, action: UploadsAction): Uplo
       return update(state, action.id, (item) => ({
         ...item,
         status: "completed",
+        retrying: null,
         transferred: true,
         bytesSent: item.size,
         speed: null,
@@ -212,6 +235,7 @@ export function uploadsReducer(state: UploadsState, action: UploadsAction): Uplo
       return update(state, action.id, (item) => ({
         ...item,
         status: "error",
+        retrying: null,
         speed: null,
         sample: null,
         error: action.error,

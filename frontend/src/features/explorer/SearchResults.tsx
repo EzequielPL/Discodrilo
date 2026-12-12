@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import type { Entry } from "@/types/api";
 import { dateText, kindLabel, sizeText } from "./describe";
 import { EntryIcon } from "./EntryIcon";
+import { matchRanges } from "./highlight";
 import { folderText } from "./paths";
 
 interface SearchResultsProps {
@@ -106,7 +107,9 @@ export function SearchResults({
               >
                 <EntryIcon entry={entry} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{entry.name}</span>
+                  <span className="block truncate font-medium">
+                    <Highlighted text={entry.name} query={query} />
+                  </span>
                   {/* Carpeta que lo contiene (ADR 0027 §39); la ruta completa, en `title`. */}
                   <span className="block truncate text-xs text-muted" title={`/${entry.path}`}>
                     <span className="sr-only">en </span>
@@ -125,4 +128,28 @@ export function SearchResults({
       )}
     </section>
   );
+}
+
+/**
+ * Nombre con la parte que coincide con la consulta en `<mark>` (ADR 0027 §49):
+ * fondo acento suave y texto `fg`. Se construye con nodos, sin HTML crudo.
+ */
+export function Highlighted({ text, query }: { text: string; query: string }) {
+  const ranges = matchRanges(text, query);
+  if (ranges.length === 0) return <>{text}</>;
+  const parts = [];
+  let cursor = 0;
+  for (const [start, end] of ranges) {
+    if (start > cursor) parts.push(text.slice(cursor, start));
+    parts.push(
+      // `display: inline` explícito: algunos cálculos del nombre accesible (jsdom)
+      // separan con un espacio lo que no consta como en línea («inform e»).
+      <mark key={start} style={{ display: "inline" }} className="rounded-xs bg-accent/30 text-fg">
+        {text.slice(start, end)}
+      </mark>,
+    );
+    cursor = end;
+  }
+  if (cursor < text.length) parts.push(text.slice(cursor));
+  return <>{parts}</>;
 }

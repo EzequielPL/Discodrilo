@@ -118,8 +118,8 @@ async function shot(page: Page, file: string) {
 test("inicio (claro)", async ({ browser }) => {
   const page = await open(browser, DESKTOP, "light");
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Inicio", level: 1 })).toBeVisible();
-  await expect(page.getByText(CAPTURE_SHARES.peliculas).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Hola, ${ADMIN.username}`, level: 1 })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Carpetas compartidas" }).getByText(CAPTURE_SHARES.peliculas)).toBeVisible();
   await shot(page, "inicio-claro.png");
 });
 

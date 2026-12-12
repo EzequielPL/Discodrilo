@@ -233,3 +233,90 @@ Pulido de la interfaz (no cambia lo anterior; lo completa):
     derecha al principio, a la izquierda al desplazarse, ninguno si cabe todo. Es
     decorativo (`aria-hidden`, sin eventos de puntero); su opacidad cambia en
     150 ms y sin transición con `prefers-reduced-motion`. Solo por debajo de `md`.
+
+## Precisiones (2026-12-12, bloque 7)
+Pulido de la interfaz del explorador (no cambia lo anterior; lo completa):
+44. **Carpeta vacía como zona de soltar**: con `editar` y sin `ro`, en escritorio
+    es un recuadro `border-2 border-dashed border-line` (radio `lg`) que ocupa el
+    alto que queda bajo la cabecera hasta el pie de la ventana (flex en columna
+    desde el layout: `main` y el contenedor del explorador son `flex-1`; mínimo
+    288 px), sin scroll de página a 1280×720 ni a 1920×1080. Dentro, centrados:
+    una ilustración propia (ventana con carpetas y flecha de subida, solo tokens,
+    `aria-hidden`), el título «Esta carpeta está vacía» (recibe el foco al llegar,
+    §26), «Suelta archivos aquí para **Subir ▾**» y, bajo «Otras formas de
+    empezar», «Crear carpeta» (secundario, abre el diálogo de nueva carpeta).
+    «Subir ▾» es un botón con aspecto de enlace (`accent`, subrayado; nombre
+    accesible «Subir archivos o carpetas») que abre el mismo menú que «Subir» de
+    la barra (`UploadMenu` con `variant="link"`; sin test ids propios). En móvil,
+    lo mismo sin borde (no se arrastra) y con «Usa «Subir» para añadir archivos».
+    Sin `editar`, el estado neutro de antes (§29). Sustituye a los textos de §29.
+45. **Cabecera del explorador**: migas encima; debajo, en una línea, el `h1`
+    (`text-2xl` en negrita), la insignia de permiso (§38) y «N elementos». Los
+    botones `secondary` pasan a fondo suave `sidebar` con borde `line` y todos los
+    botones a `font-semibold`, para el peso de la maqueta en ambos temas (`fg`
+    sobre `sidebar`: ≥ 13 / ≥ 11 : 1).
+46. **Buscador en la barra superior**: desde `sm`, el explorador lleva su buscador
+    a un hueco de la barra superior (portal en un contenedor `flex-1` entre la
+    marca y la cuenta) y ocupa el ancho disponible hasta `max-w-3xl` (más ancho
+    sería incómodo de leer en 1920 px). En móvil sigue en la página, bajo el
+    título. El nombre de usuario de la barra se muestra desde `lg`. Sin atajos de
+    teclado nuevos (excluidos por el usuario).
+47. **Overlay de arrastre con destino**: «Suelta para subir» y «a share › carpeta
+    › …» (ruta legible). **Sin `editar` no se muestra** (§7 de los requisitos:
+    «Overlay de arrastre: solo con permiso `editar`»); no se añade un overlay de
+    aviso para quien no puede subir.
+48. **Panel de subidas, estados diferenciados**: subiendo (barra `accent`, «X de Y
+    · velocidad · quedan T»; el porcentaje lo da la barra), reintentando solo
+    (tus ya reintenta con `RETRY_DELAYS`; el panel lo muestra: icono de reintento,
+    texto y barra `warning`, «Sin conexión · reintentando… (intento N)» o «Fallo
+    temporal del servidor · …»; se anota desde `onShouldRetry` sin cambiar la
+    decisión ni las esperas y se borra con el siguiente progreso), fallido (icono y
+    motivo `danger`, sin barra, botón «Reintentar» con texto en la fila) y
+    completado (check y texto `accent`).
+49. **Resaltado en la búsqueda**: la parte del nombre que coincide va en `<mark>`
+    (`bg-accent/30`, texto `fg`; ≥ 9 / ≥ 6 : 1), todas las apariciones, con el
+    mismo plegado que el backend (NFKD, sin marcas combinantes, minúsculas): no
+    distingue mayúsculas ni acentos. Se construye con nodos de React, sin HTML.
+
+## Precisiones (2026-12-12, Inicio y escala)
+Aprobadas por el usuario tras comparar capturas (zoom 100 % frente a 125 %) y la
+maqueta «C · Bienvenida + mosaico»:
+50. **Escala de escritorio**: desde `lg` la interfaz entera crece como con el zoom
+    del navegador, cambiando el `font-size` de `html`: **112,5 % de 1024 a
+    1535 px y 125 % desde 1536 px**; móvil y tablet siguen en 100 % (16 px).
+    Se probó 125 % desde `lg`: a 1280×720 la carpeta vacía (§44) desbordaba con
+    scroll de página y la columna Nombre se truncaba; con 112,5 % cabe. Es un
+    porcentaje (respeta el tamaño de letra elegido por el usuario) y las media
+    queries de Tailwind, en rem, no cambian (se miden con la base del navegador).
+    Para que todo escale, las medidas del sistema pasan a rem: `--spacing-sidebar`
+    15rem, `--spacing-header` 4rem, `--spacing-row` 3rem y radios 0.5/0.625/
+    0.75rem (a escala 1, los mismos 240/64/48 y 8/10/12 px). Lo que se mide en JS
+    lee el tamaño real de 1rem (`lib/rootScale.ts`, `useRemPx`, que se actualiza
+    al cruzar los cortes): el alto de fila del listado virtual (3rem; 3,75rem en
+    móvil), su cabecera fija, el margen inferior (1,5rem) y el alto mínimo de la
+    caja (18rem), de modo que la fila virtual mide lo mismo que su posición; y en
+    el visor, el tope de «ajustar al ancho» (900 px a escala 1 = 56,25rem: 1012,5
+    px a 112,5 %, 1125 px a 125 %) y su margen. El zoom del PDF sigue en px CSS
+    (100 % = tamaño CSS de la página), como antes. Las áreas táctiles de 44 px
+    solo importan en móvil, donde la escala no cambia. Bordes y contornos de foco
+    siguen en px.
+51. **Inicio, «Bienvenida + mosaico»**: usa el mismo ancho y alineación que el
+    explorador (`max-w-7xl`, no la columna `max-w-4xl`). Arriba, una franja
+    (`surface`, borde `line`, radio `lg`) con la ilustración de la carpeta vacía
+    (§44, ahora `components/ui/FolderIllustration`, `aria-hidden`; oculta en
+    móvil), el saludo «Hola, <usuario>» como `h1` (la pestaña sigue siendo
+    «Inicio — Discodrilo») y un resumen en cifras grandes (`<dl>`): carpetas
+    compartidas (singular/plural), «con permiso de editar» y «libres para subir».
+    Ambas cifras de escritura cuentan solo los shares donde se puede escribir:
+    `editar` y montaje no `ro` (editar sobre `ro` no permite escribir nada, §38).
+    El espacio libre **no se suma** (varios shares suelen compartir disco y la API
+    no dice cuáles): si todos los shares donde se puede escribir muestran el mismo
+    espacio (mismo texto formateado: un solo share o el mismo disco) se da esa
+    cifra; si difieren, la mayor como «Hasta X». Sin shares escribibles o sin
+    dato, no se muestra. Debajo, un mosaico (`grid` `auto-fill`, mínimo 15rem;
+    una columna en móvil) de tarjetas enlazadas al share: cuadrado de icono
+    (carpeta Lucide; `accent` sobre `selection` si se puede escribir, `muted` sobre
+    `sidebar` si solo ver o `ro`, con candado si `ro`), nombre (`h2`), insignia de
+    permiso (§38, sin estirarse) y «X libres». Los estados de carga, error y vacío
+    no cambian; la franja muestra el saludo sin cifras mientras tanto. No se
+    añaden datos al backend.

@@ -29,12 +29,36 @@
   --font-sans: "Geist Variable", system-ui, sans-serif;
   --font-mono:
     "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --radius-sm: 8px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --spacing-sidebar: 240px;
-  --spacing-header: 64px;
-  --spacing-row: 48px;
+  /*
+   * Medidas en rem (a escala 1: 8/10/12 px, sidebar 240, header 64, fila 48) para
+   * que crezcan con la escala de escritorio de abajo. El listado virtual lee el
+   * alto de fila en JS con el tamaño real de 1rem (lib/rootScale.ts).
+   */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --spacing-sidebar: 15rem;
+  --spacing-header: 4rem;
+  --spacing-row: 3rem;
+}
+
+/*
+ * Escala de escritorio (ADR 0027 §50): desde `lg` toda la interfaz (texto,
+ * espaciado, iconos y medidas en rem) crece como con el zoom del navegador.
+ * Porcentaje, no px, para respetar el tamaño de letra que elija el usuario.
+ * Las media queries en rem no cambian con esto (se miden con la base del
+ * navegador). Si se tocan los cortes, actualizar SCALE_QUERIES en rootScale.ts.
+ */
+@media (min-width: 64rem) {
+  html {
+    font-size: 112.5%;
+  }
+}
+
+@media (min-width: 96rem) {
+  html {
+    font-size: 125%;
+  }
 }
 
 @media (prefers-color-scheme: dark) {

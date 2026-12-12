@@ -31,10 +31,15 @@ const MIN_FIT_WIDTH = 100;
  * contenedor de `available` px: el disponible menos el margen, sin pasar de
  * {@link MAX_FIT_WIDTH}. La escala resultante se acota después a 25–400 % y el
  * canvas a {@link MAX_CANVAS_PIXELS}, como cualquier otra.
+ *
+ * `remPx` es el tamaño real de 1rem: en escritorio la interfaz crece (ADR 0027
+ * §50) y el margen (`p-4`) y el tope crecen con ella, como con el zoom del
+ * navegador. Con la base de 16 px son los 32 y 900 px de arriba.
  */
-export function fitWidth(available: number): number {
-  const inner = Number.isFinite(available) ? available - FIT_PADDING : 0;
-  return Math.min(MAX_FIT_WIDTH, Math.max(MIN_FIT_WIDTH, inner));
+export function fitWidth(available: number, remPx = 16): number {
+  const factor = Number.isFinite(remPx) && remPx > 0 ? remPx / 16 : 1;
+  const inner = Number.isFinite(available) ? available - FIT_PADDING * factor : 0;
+  return Math.min(MAX_FIT_WIDTH * factor, Math.max(MIN_FIT_WIDTH, inner));
 }
 
 /** Acota una escala CSS al intervalo del zoom. */

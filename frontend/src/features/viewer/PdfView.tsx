@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronUp, MoveHorizontal, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useRemPx } from "@/lib/rootScale";
 import { Fallback, ViewerLoading } from "./Fallback";
 import { isCancellation, pdfErrorMessage } from "./pdfErrors";
 import type { PdfDocument } from "./pdfjs";
@@ -18,7 +19,8 @@ const ZOOM_STEP = 1.25;
  * PDF con pdf.js cargado bajo demanda (ADR 0027 §5): una página cada vez en
  * `<canvas>`, con navegación de páginas (flechas arriba/abajo y campo «Página
  * n de N», ocultos si solo hay una) y zoom; «ajustar al ancho» no pasa de
- * 900 px (ADR 0027, precisiones 32–35). Quien lo usa le pone `key` por
+ * 900 px a escala 1 (56,25rem; crece con la escala de escritorio, ADR 0027
+ * §32–35 y §50). Quien lo usa le pone `key` por
  * archivo; al desmontarse se cancelan la carga y el render en curso.
  */
 export function PdfView({ url, onDownload }: PdfViewProps) {
@@ -31,6 +33,7 @@ export function PdfView({ url, onDownload }: PdfViewProps) {
   const [rendering, setRendering] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rem = useRemPx();
 
   // Carga del documento (y de pdf.js, en su propio chunk).
   useEffect(() => {
@@ -70,7 +73,7 @@ export function PdfView({ url, onDownload }: PdfViewProps) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!doc || !canvas) return;
-    const request = zoom === "fit" ? { fitWidth: fitWidth(width) } : { scale: zoom };
+    const request = zoom === "fit" ? { fitWidth: fitWidth(width, rem) } : { scale: zoom };
     const task = doc.renderPage(page, canvas, request);
     let active = true;
     setRendering(true);
@@ -88,7 +91,7 @@ export function PdfView({ url, onDownload }: PdfViewProps) {
       active = false;
       task.cancel();
     };
-  }, [doc, page, zoom, width]);
+  }, [doc, page, zoom, width, rem]);
 
   if (error) {
     return (

@@ -1,4 +1,4 @@
-import { FileUp, FolderPlus, FolderUp, Upload } from "lucide-react";
+import { ChevronDown, FileUp, FolderPlus, FolderUp, Upload } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -15,8 +15,11 @@ interface UploadMenuProps {
   onPicked: (picked: Picked) => void;
   /** Plan en curso: el botón queda ocupado. */
   pending?: boolean;
-  /** `toolbar`: botón de la barra; `fab`: botón flotante del navegador móvil. */
-  variant?: "toolbar" | "fab";
+  /**
+   * `toolbar`: botón de la barra; `fab`: botón flotante del navegador móvil;
+   * `link`: «Subir ▾» con aspecto de enlace dentro de un texto (carpeta vacía).
+   */
+  variant?: "toolbar" | "fab" | "link";
   /** Desplaza el botón flotante para no tapar el panel de subidas minimizado. */
   raised?: boolean;
   /** Añade «Nueva carpeta» al final del menú (el explorador con permiso de edición). */
@@ -102,6 +105,7 @@ export function UploadMenu({
   }
 
   const fab = variant === "fab";
+  const link = variant === "link";
   const trigger = {
     ref: buttonRef,
     "aria-haspopup": "menu" as const,
@@ -121,10 +125,25 @@ export function UploadMenu({
       className={
         fab
           ? `fixed right-4 z-20 transition-[bottom] duration-150 ${raised ? "bottom-20" : "bottom-4"}`
-          : "relative"
+          : link
+            ? "relative inline-block"
+            : "relative"
       }
     >
-      {fab ? (
+      {link ? (
+        <button
+          type="button"
+          {...trigger}
+          disabled={pending}
+          aria-busy={pending || undefined}
+          // El nombre empieza por el texto visible (WCAG 2.5.3) y dice qué abre.
+          aria-label="Subir archivos o carpetas"
+          className="inline-flex items-center gap-0.5 rounded-sm font-semibold text-accent underline underline-offset-4 hover:text-accent-strong disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          Subir
+          <ChevronDown aria-hidden="true" className="size-4" />
+        </button>
+      ) : fab ? (
         <button
           type="button"
           {...trigger}
@@ -149,7 +168,7 @@ export function UploadMenu({
           aria-label="Subir"
           onKeyDown={onKeyDown}
           className={`absolute z-30 flex min-w-44 flex-col rounded-md border border-line bg-surface p-1 shadow-lg ${
-            fab ? "bottom-full right-0 mb-2" : "left-0 top-full mt-1"
+            fab ? "bottom-full right-0 mb-2" : "left-0 top-full mt-1 text-left"
           }`}
         >
           <MenuItem icon={<FileUp aria-hidden="true" className="size-4" />} onSelect={() => pick(filesRef.current)}>
@@ -174,7 +193,8 @@ export function UploadMenu({
         multiple
         hidden
         tabIndex={-1}
-        data-testid="subir-archivos"
+        // Solo los de la barra y el botón flotante: el de la carpeta vacía es una copia.
+        data-testid={link ? undefined : "subir-archivos"}
         onChange={onChange}
       />
       <input
@@ -183,7 +203,7 @@ export function UploadMenu({
         multiple
         hidden
         tabIndex={-1}
-        data-testid="subir-carpeta"
+        data-testid={link ? undefined : "subir-carpeta"}
         onChange={onChange}
       />
     </div>

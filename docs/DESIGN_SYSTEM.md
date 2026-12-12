@@ -1,7 +1,7 @@
 # Sistema visual
 Forest (solicitado para este paquete): fondo #101713, sidebar #19231D, superficie #1B2820, borde #2A382F, texto #E5EEE8, secundario #91A498, acento #4ADE80, activo #22C55E. Clean (selección anterior, alternativa disponible): fondo #F8FAF9, superficie #FFFFFF, borde #DCE7DF, texto #192C23, secundario #64796D, primario #168653, selección #E7F5ED.
 
-Geist, fallback system-ui; Lucide; sidebar 240px, header 64px, filas 48px, espaciado 4/8px, radios 8–12px, transiciones 120–180ms con reduced motion. Tema automático por defecto en producción; selector claro/oscuro. Logo SVG provisional. Contraste y accesibilidad deben verificarse. Estados no dependen solo del color; foco visible, teclado, etiquetas accesibles. Evitar blur y animaciones pesadas. Virtualizar listados grandes.
+Geist, fallback system-ui; Lucide; sidebar 240px, header 64px, filas 48px (a escala 1; en escritorio crecen con la escala, ver Tipografía), espaciado 4/8px, radios 8–12px, transiciones 120–180ms con reduced motion. Tema automático por defecto en producción; selector claro/oscuro. Logo SVG provisional. Contraste y accesibilidad deben verificarse. Estados no dependen solo del color; foco visible, teclado, etiquetas accesibles. Evitar blur y animaciones pesadas. Virtualizar listados grandes.
 
 ## Tokens implementados
 
@@ -66,12 +66,27 @@ Geist y Geist Mono servidas desde el propio binario (`@fontsource-variable/geist
 y `@fontsource-variable/geist-mono`, OFL): `--font-sans` para la interfaz y
 `--font-mono` para `code`, `pre` (texto del visor) y los tokens MCP.
 
+### Escala por breakpoint (ADR 0027 §50)
+
+| Ancho de ventana | `font-size` de `html` | 1rem | Texto base (`text-sm`/`text-base`) | Fila | Sidebar / header |
+|---|---|---|---|---|---|
+| < 1024 px (móvil y tablet) | 100 % | 16 px | 14 / 16 px | 48 px (60 en móvil compacto) | 240 / 64 px |
+| 1024–1535 px | 112,5 % | 18 px | 15,75 / 18 px | 54 px | 270 / 72 px |
+| ≥ 1536 px | 125 % | 20 px | 17,5 / 20 px | 60 px | 300 / 80 px |
+
+Equivale a un zoom del navegador del 112,5 % o 125 % sin cambiar los cortes
+responsive. Regla: **toda medida nueva en rem** (clases de Tailwind o tokens
+`@theme`), salvo bordes y contornos de foco; lo que se calcule en JS usa
+`useRemPx()` (`lib/rootScale.ts`), nunca px fijos. Si se cambian los cortes de
+`index.css`, cambiar también `SCALE_QUERIES` en `rootScale.ts`.
+
 Selector manual claro/oscuro: fuera de alcance (ADR 0027); el tema sigue al
 sistema, como exige §6.
 
 ## Disposición (ADR 0027, precisiones de 2026-12-10)
 
-- Ancho del contenido: `max-w-7xl` en el explorador y `max-w-4xl` en el resto.
+- Ancho del contenido: `max-w-7xl` en el explorador y el Inicio (§51) y
+  `max-w-4xl` en el resto.
 - Un solo botón primario por barra («Subir» en el explorador); las acciones sobre
   la selección solo aparecen cuando hay selección.
 - Avisos (toasts): arriba en móvil (`top-20`), abajo a la derecha desde `sm`.
@@ -113,3 +128,38 @@ sistema, como exige §6.
 - **Degradado de la franja móvil** (ADR 0027 §43): `from-sidebar` a transparente,
   40 px, en el borde con contenido oculto; decorativo y sin transición con
   movimiento reducido.
+
+## Precisiones (2026-12-12, bloque 7)
+
+- **Botones** (ADR 0027 §45): todos en `font-semibold`; `secondary` con fondo
+  `sidebar` y borde `line` (`fg` sobre `sidebar`: 13.10–14.73 / ≥ 11).
+- **Carpeta vacía con `editar`** (§44): zona de soltar `border-2 border-dashed
+  border-line rounded-lg` que llega al pie de la ventana en escritorio; ilustración
+  SVG solo con tokens (`selection`, `surface`, `sidebar`, `line`, `control`,
+  `accent`), `aria-hidden`; enlace «Subir ▾» `accent` subrayado (5.33 / 10.44 sobre
+  `bg`). En móvil, sin borde.
+- **Barra superior** (§46): hueco central para el buscador del explorador (hasta
+  `max-w-3xl`).
+- **Panel de subidas** (§48): tono por estado con icono propio: subiendo (`muted`,
+  barra `accent`), reintentando (`warning`, barra `warning`: ≥ 4.6 / ≥ 8 sobre
+  `line`), error (`danger`), completado (`accent`). «Reintentar» es un botón con
+  texto `accent` sobre `selection` (4.97 / 7.55) que pasa a `on-accent` sobre
+  `accent` al pasar el ratón.
+- **Resaltado de búsqueda** (§49): `<mark>` con `bg-accent/30` y texto `fg`.
+
+## Precisiones (2026-12-12, Inicio y escala)
+
+- **Escala de escritorio** (ADR 0027 §50): ver «Escala por breakpoint» en
+  Tipografía. Tokens de medida en rem: `sidebar` 15rem, `header` 4rem, `row` 3rem,
+  radios `sm`/`md`/`lg` 0.5/0.625/0.75rem.
+- **Patrón del Inicio** (§51): franja de bienvenida (`surface`, borde `line`,
+  `rounded-lg`, `p-4 sm:p-6`) con `FolderIllustration` (`aria-hidden`, oculta por
+  debajo de `sm`), `h1` «Hola, <usuario>» `text-2xl` en negrita y cifras en
+  `<dl>` (cifra `text-2xl font-semibold tabular-nums` encima, etiqueta `text-sm
+  muted` debajo; `flex-wrap`, así que en móvil saltan de línea). Debajo, mosaico
+  `grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4`
+  alineado a la izquierda; tarjeta `surface`/`line` con borde `accent` al pasar o
+  con foco dentro y el enlace del nombre cubriendo toda la tarjeta. Cuadrado de
+  icono `size-12 rounded-md`: `accent` sobre `selection` (4.97 / 7.55) si se puede
+  escribir, `muted` sobre `sidebar` (AA, fase 5) si solo ver o montaje `ro`
+  (decorativo en ambos casos: el permiso lo dice la insignia).

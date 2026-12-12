@@ -270,11 +270,18 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
         // Se reintenta solo lo transitorio: sin respuesta, 408 (cuerpo cortado),
         // 423 (otra petición de la subida en curso), un 409 de PATCH (el reintento
         // consulta el offset con HEAD) o 5xx (salvo disco lleno).
-        onShouldRetry: (error: DetailedError) => {
+        onShouldRetry: (error: DetailedError, retryAttempt: number) => {
           const status = error.originalResponse?.getStatus() ?? 0;
-          if (status === 0) return true;
-          if (status === 409) return error.originalRequest?.getMethod() === "PATCH";
-          return status === 408 || status === 423 || (status >= 500 && status !== 507);
+          const retry =
+            status === 0 ||
+            (status === 409
+              ? error.originalRequest?.getMethod() === "PATCH"
+              : status === 408 || status === 423 || (status >= 500 && status !== 507));
+          // Solo para el panel (ADR 0027 §48): la decisión y las esperas son de tus.
+          if (retry) {
+            dispatch({ type: "retrying", id, attempt: (retryAttempt ?? 0) + 1, offline: status === 0 });
+          }
+          return retry;
         },
         onUploadUrlAvailable: () => {
           runtime.url = upload.url;

@@ -4,7 +4,7 @@
 import { expect, test } from "@playwright/test";
 import { apiAs, explorerUrl, row, shareId } from "../support/api";
 import { expectNoSeriousViolations } from "../support/axe";
-import { authFile } from "../support/entorno";
+import { USERS, authFile } from "../support/entorno";
 
 for (const colorScheme of ["light", "dark"] as const) {
   test.describe(`accesibilidad (${colorScheme === "light" ? "claro" : "oscuro"})`, () => {
@@ -28,7 +28,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
       test("inicio, explorador, visor y panel de subidas", async ({ page }) => {
         await page.goto("/");
-        await expect(page.getByRole("heading", { name: "Inicio", level: 1 })).toBeVisible();
+        await expect(page.getByRole("heading", { name: `Hola, ${USERS.admin.username}`, level: 1 })).toBeVisible();
         await expectNoSeriousViolations(page, "inicio");
 
         await page.goto(explorerUrl(await shareId()));

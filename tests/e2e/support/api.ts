@@ -60,6 +60,14 @@ export function row(page: Page, name: string) {
     .filter({ has: page.getByText(name, { exact: true }) });
 }
 
+/**
+ * Px de 1rem en la página: 16 en móvil y tablet; 18 (112,5 %) de 1024 a 1535 px
+ * y 20 (125 %) desde 1536 px (escala de escritorio, ADR 0027 §50).
+ */
+export function remPx(page: Page): Promise<number> {
+  return page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize));
+}
+
 export function isMobile(info: TestInfo): boolean {
   return info.project.name === "móvil";
 }

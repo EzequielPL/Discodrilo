@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { API, explorerUrl, isMobile, row, shareId, testFolder } from "../support/api";
+import { API, explorerUrl, isMobile, remPx, row, shareId, testFolder } from "../support/api";
 import { SVG_PWNED_GLOBAL, SVG_PWNED_TITLE, TEXT_CONTENT, pdfPages } from "../support/archivos";
 import { expectNoSeriousViolations } from "../support/axe";
 import { authFile } from "../support/entorno";
@@ -186,10 +186,12 @@ test.describe("visor: PDF de varias páginas y cabecera", () => {
         expect(box.width).toBeGreaterThanOrEqual(44);
       }
     } else {
-      // A 1440 px la página no pasa de 900 px (A4 al 151 %, antes 237 %).
-      await expect(toolbar.getByText("151 %", { exact: true })).toBeVisible();
-      await expect.poll(canvasWidth).toBeGreaterThan(890);
-      expect(await canvasWidth()).toBeLessThanOrEqual(900);
+      // A 1440 px la página no pasa de 56,25rem: 900 px a escala 1, 1012,5 px con
+      // la escala de escritorio de 112,5 % (§50; A4 al 170 %, antes 237 % sin tope).
+      expect(await remPx(page)).toBe(18);
+      await expect(toolbar.getByText("170 %", { exact: true })).toBeVisible();
+      await expect.poll(canvasWidth).toBeGreaterThan(1000);
+      expect(await canvasWidth()).toBeLessThanOrEqual(1013);
     }
 
     // Ir a página: Intro salta y el foco sigue en el campo.

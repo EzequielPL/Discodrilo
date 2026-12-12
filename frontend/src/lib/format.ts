@@ -1,3 +1,8 @@
+/** Singular o plural según `count`: plural(1, "carpeta") → "carpeta"; plural(3, "carpeta") → "carpetas". */
+export function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return count === 1 ? singular : pluralForm;
+}
+
 const UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
 
 const numberFormat = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });

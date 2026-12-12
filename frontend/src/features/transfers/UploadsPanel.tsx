@@ -7,6 +7,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  RotateCw,
   TriangleAlert,
   X,
   type LucideIcon,
@@ -72,13 +73,42 @@ function folderOf(path: string): string {
   return path.split("/").filter(Boolean).slice(0, -1).join("/");
 }
 
+/** Aspecto de cada fila (ADR 0027 §48): el estado no depende solo del color. */
+type RowTone = "accent" | "warning" | "danger" | "muted";
+
+const TONE_TEXT: Record<RowTone, string> = {
+  accent: "text-accent",
+  warning: "text-warning",
+  danger: "text-danger",
+  muted: "text-muted",
+};
+
+function rowLook(item: UploadItem): { icon: LucideIcon; tone: RowTone } {
+  if (item.status === "uploading" && item.retrying) return { icon: RotateCw, tone: "warning" };
+  switch (item.status) {
+    case "completed":
+      return { icon: CircleCheck, tone: "accent" };
+    case "error":
+      return { icon: CircleAlert, tone: "danger" };
+    case "conflict":
+      return { icon: TriangleAlert, tone: "warning" };
+    default:
+      return { icon: FileUp, tone: "muted" };
+  }
+}
+
 function statusText(item: UploadItem): string {
   const pct = `${percent(item)} %`;
   switch (item.status) {
     case "queued":
       return "En cola";
     case "uploading": {
-      const parts = [pct, `${formatBytes(item.bytesSent)} de ${formatBytes(item.size)}`];
+      if (item.retrying) {
+        const cause = item.retrying.offline ? "Sin conexión" : "Fallo temporal del servidor";
+        return `${cause} · reintentando… (intento ${item.retrying.attempt})`;
+      }
+      // El porcentaje ya lo da la barra (y su `aria-valuetext`).
+      const parts = [`${formatBytes(item.bytesSent)} de ${formatBytes(item.size)}`];
       if (item.speed) parts.push(`${formatBytes(item.speed)}/s`);
       const left = remainingSeconds(item);
       if (left !== null) parts.push(`quedan ${formatDuration(left)}`);
@@ -221,43 +251,26 @@ export function UploadsPanel() {
 function UploadRow({ item }: { item: UploadItem }) {
   const uploads = useUploads();
   const folder = folderOf(item.path);
-  const Icon: LucideIcon =
-    item.status === "completed"
-      ? CircleCheck
-      : item.status === "error"
-        ? CircleAlert
-        : item.status === "conflict"
-          ? TriangleAlert
-          : FileUp;
-  const tone =
-    item.status === "completed"
-      ? "text-accent"
-      : item.status === "error"
-        ? "text-danger"
-        : item.status === "conflict"
-          ? "text-warning"
-          : "text-muted";
+  const { icon: Icon, tone } = rowLook(item);
   const busy = item.status === "verifying" || item.status === "resolving";
+  // Sin barra lo terminado, lo fallido (el motivo manda) y el conflicto.
+  const showBar = item.status !== "completed" && item.status !== "conflict" && item.status !== "error";
 
   return (
     <li className="flex flex-col gap-1.5 px-3 py-2" aria-busy={busy || undefined}>
       <div className="flex items-start gap-2">
-        <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${tone}`} />
+        <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${TONE_TEXT[tone]}`} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium" title={item.path}>
             {item.name}
           </p>
           {folder && <p className="truncate text-xs text-muted">{folder}</p>}
-          <p
-            className={`break-words text-xs ${item.status === "error" ? "text-danger" : "text-muted"}`}
-          >
-            {statusText(item)}
-          </p>
+          <p className={`break-words text-xs ${TONE_TEXT[tone]}`}>{statusText(item)}</p>
           {item.status === "conflict" && item.error && (
             <p className="text-xs text-danger">{item.error}</p>
           )}
         </div>
-        <div className="flex shrink-0 items-center">
+        <div className="flex shrink-0 items-center gap-1">
           {(item.status === "uploading" || item.status === "queued") && (
             <IconButton icon={Pause} label={`Pausar ${item.name}`} onClick={() => uploads.pause(item.id)} />
           )}
@@ -265,11 +278,16 @@ function UploadRow({ item }: { item: UploadItem }) {
             <IconButton icon={Play} label={`Reanudar ${item.name}`} onClick={() => uploads.resume(item.id)} />
           )}
           {item.status === "error" && (
-            <IconButton
-              icon={RotateCcw}
-              label={`Reintentar ${item.name}`}
+            // Visible en la fila (no solo un icono): es lo que se espera hacer.
+            <button
+              type="button"
               onClick={() => uploads.retry(item.id)}
-            />
+              aria-label={`Reintentar ${item.name}`}
+              className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-selection px-2.5 text-xs font-semibold text-accent hover:bg-accent hover:text-on-accent sm:min-h-8"
+            >
+              <RotateCcw aria-hidden="true" className="size-3.5" />
+              Reintentar
+            </button>
           )}
           {item.status !== "completed" && item.status !== "conflict" && !busy && (
             <IconButton icon={X} label={`Cancelar ${item.name}`} onClick={() => void uploads.cancel(item.id)} />
@@ -301,16 +319,31 @@ function UploadRow({ item }: { item: UploadItem }) {
           </button>
         </div>
       )}
-      {item.status !== "completed" && item.status !== "conflict" && (
+      {showBar && (
         <div className="pl-6">
-          <ProgressBar value={percent(item)} label={`Progreso de ${item.name}`} />
+          <ProgressBar
+            value={percent(item)}
+            label={`Progreso de ${item.name}`}
+            tone={item.retrying ? "warning" : "accent"}
+          />
         </div>
       )}
     </li>
   );
 }
 
-function ProgressBar({ value, label, thin = false }: { value: number; label: string; thin?: boolean }) {
+function ProgressBar({
+  value,
+  label,
+  thin = false,
+  tone = "accent",
+}: {
+  value: number;
+  label: string;
+  thin?: boolean;
+  /** Aviso mientras tus reintenta solo. */
+  tone?: "accent" | "warning";
+}) {
   return (
     <div
       role="progressbar"
@@ -322,7 +355,7 @@ function ProgressBar({ value, label, thin = false }: { value: number; label: str
       className={`w-full overflow-hidden bg-line ${thin ? "h-1" : "h-1.5 rounded-full"}`}
     >
       <div
-        className="h-full bg-accent transition-[width] duration-150"
+        className={`h-full transition-[width] duration-150 ${tone === "warning" ? "bg-warning" : "bg-accent"}`}
         style={{ width: `${value}%` }}
       />
     </div>

@@ -24,7 +24,7 @@ setup("bienvenida: validación y creación del primer administrador", async ({ p
 
   await page.getByLabel("Repite la contraseña").fill(USERS.admin.password);
   await page.getByRole("button", { name: "Crear administrador" }).click();
-  await expect(page.getByRole("heading", { name: "Inicio", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Hola, ${USERS.admin.username}`, level: 1 })).toBeVisible();
   await page.context().storageState({ path: authFile("admin") });
 
   // Tras el setup, la bienvenida ya no está disponible.

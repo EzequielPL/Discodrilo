@@ -13,10 +13,11 @@ function hasFiles(event: DragEvent): boolean {
  * carpetas (se recorren con `webkitGetAsEntry`).
  */
 export function DropOverlay({
-  folderName,
+  destination,
   onDrop,
 }: {
-  folderName: string;
+  /** Ruta legible del destino: «share › carpeta › subcarpeta» (ADR 0027 §47). */
+  destination: string;
   onDrop: (picked: Picked) => void;
 }) {
   const [active, setActive] = useState(false);
@@ -74,10 +75,13 @@ export function DropOverlay({
       data-testid="overlay-arrastre"
       className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-bg/80 p-6"
     >
-      <div className="flex max-w-md flex-col items-center gap-3 rounded-lg border-2 border-dashed border-accent bg-surface px-8 py-10 text-center">
+      <div className="flex w-full max-w-md flex-col items-center gap-3 rounded-lg border-2 border-dashed border-accent bg-surface px-8 py-10 text-center">
         <Upload aria-hidden="true" className="size-10 text-accent" />
-        <p className="break-words text-lg font-semibold">Suelta para subir a «{folderName}»</p>
-        <p className="text-sm text-muted">Archivos y carpetas completas</p>
+        <p className="text-lg font-semibold">Suelta para subir</p>
+        <p className="max-w-full break-words text-sm text-muted">
+          a <span className="font-medium text-fg">{destination}</span>
+        </p>
+        <p className="text-xs text-muted">Archivos y carpetas completas</p>
       </div>
     </div>,
     document.body,

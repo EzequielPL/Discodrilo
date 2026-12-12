@@ -140,7 +140,7 @@ test.describe("tipografía", () => {
       }
     });
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Inicio", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Hola, /, level: 1 })).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.fonts.check('16px "Geist Variable"'))).toBe(true);
     expect(fonts.length).toBeGreaterThan(0);

@@ -6,7 +6,9 @@ import {
 } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useParams } from "react-router";
+import { useHeaderSlot } from "@/app/headerSlot";
 import { Alert } from "@/components/ui/Alert";
 import { errorMessage } from "@/components/ui/QueryState";
 import { useToast } from "@/components/ui/Toast";
@@ -58,6 +60,7 @@ const SORT_LABELS: Record<SortKey, string> = {
 function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
   const navigate = useNavigate();
   const compact = useCompactLayout();
+  const headerSlot = useHeaderSlot();
   const shares = useQuery({ queryKey: ["shares"], queryFn: api.shares });
   const share = shares.data?.shares.find((item) => item.id === shareId);
   const shareName = share?.name ?? shareId;
@@ -108,22 +111,33 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
   const [count, setCount] = useState<{ path: string; total: number } | null>(null);
   const onTotal = useCallback((total: number) => setCount({ path, total }), [path]);
 
+  const searchBox = (
+    <SearchBox
+      shareName={shareName}
+      value={searchText}
+      onChange={setSearchText}
+      wide={!compact && headerSlot !== null}
+    />
+  );
+
   return (
-    <div className="flex flex-col gap-4 pb-20 sm:pb-0">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="truncate text-2xl font-bold" title={folderName}>
+    <div className="flex flex-1 flex-col gap-4 pb-20 sm:pb-0">
+      {/* Escritorio: el buscador ocupa la barra superior (ADR 0027 §46). */}
+      {!compact && headerSlot && createPortal(searchBox, headerSlot)}
+      {/* Migas encima del título; el título, grande y con su insignia al lado (§45). */}
+      <header className="flex flex-col gap-1">
+        <Breadcrumbs shareId={shareId} shareName={shareName} path={path} compact={compact} />
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="min-w-0 max-w-full truncate text-2xl font-bold" title={folderName}>
             {folderName}
           </h1>
-          <div className="mt-1 flex min-h-6 flex-wrap items-center gap-2 text-sm text-muted">
-            {count?.path === path && <span>{countText(count.total)}</span>}
-            {share && <PermissionBadge share={share} />}
-          </div>
+          {share && <PermissionBadge share={share} />}
+          {count?.path === path && (
+            <span className="text-sm text-muted">{countText(count.total)}</span>
+          )}
         </div>
-        <SearchBox shareName={shareName} value={searchText} onChange={setSearchText} />
+        {(compact || !headerSlot) && <div className="mt-2">{searchBox}</div>}
       </header>
-
-      <Breadcrumbs shareId={shareId} shareName={shareName} path={path} compact={compact} />
 
       {share?.read_only && (
         <Alert tone="info">
@@ -170,13 +184,16 @@ function SearchBox({
   shareName,
   value,
   onChange,
+  wide,
 }: {
   shareName: string;
   value: string;
   onChange: (value: string) => void;
+  /** En la barra superior: ocupa el hueco disponible (hasta `max-w-3xl`). */
+  wide: boolean;
 }) {
   return (
-    <div role="search" className="relative w-full sm:w-72">
+    <div role="search" className={`relative w-full ${wide ? "max-w-3xl" : "sm:max-w-md"}`}>
       <Search
         aria-hidden="true"
         className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
@@ -465,7 +482,7 @@ function FolderView({
   }
 
   return (
-    <div ref={listRef} className="flex flex-col gap-3">
+    <div ref={listRef} className="flex flex-1 flex-col gap-3">
       <Toolbar
         selected={selectedEntries.length}
         canEdit={canEdit}
@@ -496,7 +513,21 @@ function FolderView({
         </Alert>
       )}
       {entries.length === 0 ? (
-        <EmptyFolder headingRef={emptyHeadingRef} canEdit={canEdit} compact={compact} />
+        <EmptyFolder
+          headingRef={emptyHeadingRef}
+          canEdit={canEdit}
+          compact={compact}
+          onNewFolder={edit.onNewFolder}
+          upload={
+            // El mismo menú «Subir» de la barra, abierto desde el texto (§44).
+            <UploadMenu
+              variant="link"
+              onPicked={(picked) => void uploadFlow.start(picked)}
+              pending={uploadFlow.pending}
+              onNewFolder={edit.onNewFolder}
+            />
+          }
+        />
       ) : (
         <EntryGrid
           label={`Contenido de ${folderName}`}
@@ -543,7 +574,10 @@ function FolderView({
           barra o el botón flotante no deben tapar la última fila. */}
       {compact && panelShown && <div aria-hidden="true" className="h-14" />}
       {canEdit && (
-        <DropOverlay folderName={folderName} onDrop={(picked) => void uploadFlow.start(picked)} />
+        <DropOverlay
+          destination={[shareName, ...splitPath(path)].join(" › ")}
+          onDrop={(picked) => void uploadFlow.start(picked)}
+        />
       )}
       {uploadFlow.dialogs}
       {viewer.name !== null && (

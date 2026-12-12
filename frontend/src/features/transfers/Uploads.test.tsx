@@ -203,7 +203,10 @@ describe("Subir › visibilidad por permiso", () => {
     setup();
     await dataRows();
     fireEvent.dragEnter(document, { dataTransfer: { types: ["Files"] } });
-    expect(screen.getByTestId("overlay-arrastre")).toHaveTextContent("Suelta para subir a «Documentos»");
+    const overlay = screen.getByTestId("overlay-arrastre");
+    expect(overlay).toHaveTextContent("Suelta para subir");
+    // Destino legible: share › carpeta.
+    expect(overlay).toHaveTextContent("a peliculas › Documentos");
     fireEvent.dragLeave(document, { dataTransfer: { types: ["Files"] } });
     expect(screen.queryByTestId("overlay-arrastre")).not.toBeInTheDocument();
   });
@@ -257,7 +260,8 @@ describe("Subir › flujo completo", () => {
 
     create(upload, "up1");
     act(() => upload.options.onProgress(2, 5));
-    expect(panel().getByText(/^40 %/)).toBeInTheDocument();
+    // El texto da bytes (el porcentaje lo da la barra).
+    expect(panel().getByText(/^2 B de 5 B/)).toBeInTheDocument();
     expect(panel().getByRole("progressbar", { name: "Progreso de nuevo.pdf" })).toHaveAttribute(
       "aria-valuenow",
       "40",
@@ -513,6 +517,68 @@ describe("Subir › panel", () => {
     expect(panel().getByRole("progressbar", { name: "Progreso total de las subidas" })).toBeInTheDocument();
     fireEvent.click(panel().getByRole("button", { name: "Expandir el panel de subidas" }));
     expect(panel().getByText("nuevo.pdf")).toBeInTheDocument();
+  });
+
+  test("estados diferenciados: reintento automático (aviso), fallo con «Reintentar» visible y completado", async () => {
+    setup({ "POST /shares/s1/upload-plan": plan({}), "GET /uploads/up1": info() });
+    await pickFiles([makeFile("nuevo.pdf")]);
+    const upload = await startedUpload();
+    create(upload, "up1");
+    const shouldRetry = upload.options.onShouldRetry as unknown as (
+      error: unknown,
+      attempt: number,
+    ) => boolean;
+
+    // tus reintenta solo: la fila lo dice (tono aviso) y sigue sin botón «Reintentar».
+    act(() => {
+      expect(shouldRetry({ originalRequest: { getMethod: () => "PATCH" } }, 1)).toBe(true);
+    });
+    const retrying = panel().getByText("Sin conexión · reintentando… (intento 2)");
+    expect(retrying).toHaveClass("text-warning");
+    expect(panel().getByRole("progressbar", { name: "Progreso de nuevo.pdf" }).firstElementChild).toHaveClass(
+      "bg-warning",
+    );
+    expect(panel().queryByRole("button", { name: "Reintentar nuevo.pdf" })).not.toBeInTheDocument();
+    act(() => {
+      shouldRetry(
+        {
+          originalRequest: { getMethod: () => "PATCH" },
+          originalResponse: { getStatus: () => 503, getBody: () => "" },
+        },
+        2,
+      );
+    });
+    expect(panel().getByText("Fallo temporal del servidor · reintentando… (intento 3)")).toBeInTheDocument();
+
+    // Vuelve el progreso: se acabó el aviso.
+    act(() => upload.options.onProgress(2, 5));
+    expect(panel().queryByText(/reintentando/)).not.toBeInTheDocument();
+    expect(panel().getByText(/^2 B de 5 B/)).toHaveClass("text-muted");
+
+    // Agotados los reintentos: error con motivo (peligro), sin barra y con «Reintentar» a la vista.
+    fail(upload, 507, "INSUFFICIENT_STORAGE");
+    expect(await panel().findByText("Error: Disco lleno")).toHaveClass("text-danger");
+    expect(panel().queryByRole("progressbar")).not.toBeInTheDocument();
+    const retry = panel().getByRole("button", { name: "Reintentar nuevo.pdf" });
+    expect(retry).toHaveTextContent("Reintentar");
+
+    fireEvent.click(retry);
+    await waitFor(() => expect(upload.starts).toBe(2));
+    succeed(upload);
+    expect(await panel().findByText("Completado")).toHaveClass("text-accent");
+  });
+
+  test("un reintento que no procede (4xx) no cambia la fila", async () => {
+    setup({ "POST /shares/s1/upload-plan": plan({}) });
+    await pickFiles([makeFile("nuevo.pdf")]);
+    const upload = await startedUpload();
+    act(() => {
+      upload.options.onShouldRetry({
+        originalRequest: { getMethod: () => "PATCH" },
+        originalResponse: { getStatus: () => 403, getBody: () => "" },
+      });
+    });
+    expect(panel().queryByText(/reintentando/)).not.toBeInTheDocument();
   });
 
   test("aviso al cerrar la pestaña mientras hay subidas activas; sigue al navegar", async () => {

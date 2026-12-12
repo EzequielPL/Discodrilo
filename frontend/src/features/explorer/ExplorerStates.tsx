@@ -1,8 +1,9 @@
-import { FolderOpen, FolderX, Lock, TriangleAlert, Unplug } from "lucide-react";
-import type { Ref } from "react";
+import { FolderOpen, FolderPlus, FolderX, Lock, TriangleAlert, Unplug } from "lucide-react";
+import type { ReactNode, Ref } from "react";
 import { Link } from "react-router";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
+import { FolderIllustration } from "@/components/ui/FolderIllustration";
 import { ServerUnreachable } from "@/components/ui/QueryState";
 import { ApiError, NetworkError } from "@/lib/api";
 import { explorerHref } from "./paths";
@@ -31,27 +32,66 @@ export function ListingSkeleton() {
 
 interface EmptyFolderProps {
   headingRef?: Ref<HTMLHeadingElement>;
-  /** Con `editar` y montaje escribible se indica cómo añadir archivos. */
+  /** Con `editar` y montaje escribible se invita a añadir archivos. */
   canEdit: boolean;
   /** Móvil: no hay arrastrar y soltar, solo el botón «Subir». */
   compact: boolean;
+  /** «Subir ▾» con aspecto de enlace: el mismo menú que el de la barra. */
+  upload?: ReactNode;
+  /** Abre el diálogo «Nueva carpeta». */
+  onNewFolder?: () => void;
 }
 
-/** Carpeta sin elementos; su título recibe el foco al entrar en ella. */
-export function EmptyFolder({ headingRef, canEdit, compact }: EmptyFolderProps) {
-  let description = "Aquí todavía no hay archivos ni carpetas.";
-  if (canEdit) {
-    description = compact
-      ? "Usa «Subir» para añadir archivos o crear una carpeta."
-      : "Arrastra archivos aquí o usa «Subir».";
+const EMPTY_TITLE = "Esta carpeta está vacía";
+
+/**
+ * Carpeta sin elementos; su título recibe el foco al entrar en ella. Con
+ * `editar` (ADR 0027 §44): en escritorio es una zona de soltar con borde
+ * discontinuo que llega al pie de la ventana, con «Subir ▾» y «Crear carpeta»;
+ * en móvil, lo mismo sin borde (no se arrastra). Sin `editar`, texto neutro.
+ */
+export function EmptyFolder({ headingRef, canEdit, compact, upload, onNewFolder }: EmptyFolderProps) {
+  if (!canEdit) {
+    return (
+      <EmptyState
+        icon={FolderOpen}
+        title={EMPTY_TITLE}
+        description="Aquí todavía no hay archivos ni carpetas."
+        headingRef={headingRef}
+      />
+    );
   }
   return (
-    <EmptyState
-      icon={FolderOpen}
-      title="Esta carpeta está vacía"
-      description={description}
-      headingRef={headingRef}
-    />
+    <div
+      data-testid="carpeta-vacia"
+      className={
+        compact
+          ? "flex flex-col items-center px-4 py-8 text-center"
+          : // Ocupa el alto que queda bajo la cabecera (el padre es flex-1 en columna).
+            "flex min-h-72 flex-1 flex-col items-center justify-center rounded-lg border-2 border-dashed border-line px-6 py-10 text-center"
+      }
+    >
+      <FolderIllustration className="mb-4 w-44 sm:w-52" />
+      <h2
+        ref={headingRef}
+        tabIndex={headingRef ? -1 : undefined}
+        className="max-w-prose break-words text-lg font-semibold"
+      >
+        {EMPTY_TITLE}
+      </h2>
+      <p className="mt-1 max-w-prose text-sm text-muted">
+        {compact ? "Usa «Subir» para añadir archivos" : <>Suelta archivos aquí para {upload}</>}
+      </p>
+      {onNewFolder && (
+        <>
+          <p className="mt-6 text-xs text-muted">Otras formas de empezar</p>
+          <Button variant="secondary" className="mt-2" onClick={onNewFolder}>
+            <FolderPlus aria-hidden="true" className="size-4" />
+            Crear carpeta
+          </Button>
+        </>
+      )}
+    </div>
   );
 }
 

@@ -82,7 +82,7 @@ describe("Login", () => {
     });
     renderApp("/login?next=%2F%2Fevil.example");
     fillAndSubmit();
-    expect(await screen.findByRole("heading", { name: "Inicio" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Hola, ana" })).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe("Inicio — Discodrilo"));
     expect(screen.getByTestId("location")).toHaveTextContent(/^\/$/);
   });

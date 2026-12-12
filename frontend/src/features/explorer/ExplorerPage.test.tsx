@@ -151,20 +151,68 @@ describe("Explorador › listado", () => {
     expect(box.style.height).toBe("");
   });
 
-  test("carpeta vacía", async () => {
+  test("carpeta vacía con editar: zona de soltar que rellena el alto, «Subir ▾» y «Crear carpeta»", async () => {
     setup({ "GET /shares/s1/entries": page([]) });
-    expect(await screen.findByText("Esta carpeta está vacía")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Esta carpeta está vacía" })).toBeInTheDocument();
     expect(await screen.findByText("0 elementos")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Descargar carpeta" })).toBeDisabled();
-    // Con `editar`, el vacío dice cómo añadir archivos.
-    expect(screen.getByText("Arrastra archivos aquí o usa «Subir».")).toBeInTheDocument();
+
+    // Recuadro discontinuo que crece (flex-1) hasta el pie de la ventana.
+    const zone = screen.getByTestId("carpeta-vacia");
+    expect(zone).toHaveClass("border-2", "border-dashed", "border-line", "rounded-lg", "flex-1");
+    expect(zone).toHaveTextContent("Suelta archivos aquí para Subir");
+    expect(zone.querySelector("svg[aria-hidden='true']")).not.toBeNull();
+    expect(within(zone).getByText("Otras formas de empezar")).toBeInTheDocument();
+
+    // «Subir ▾» abre el mismo menú que el botón de la barra.
+    const link = within(zone).getByRole("button", { name: "Subir archivos o carpetas" });
+    expect(link).toHaveAttribute("aria-haspopup", "menu");
+    fireEvent.click(link);
+    const menu = screen.getByRole("menu", { name: "Subir" });
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Archivos",
+      "Carpeta",
+      "Nueva carpeta",
+    ]);
+    fireEvent.keyDown(within(menu).getAllByRole("menuitem")[0]!, { key: "Escape" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(link).toHaveFocus();
+    // Un solo juego de selectores con test id (el de la barra).
+    expect(screen.getAllByTestId("subir-archivos")).toHaveLength(1);
+
+    fireEvent.click(within(zone).getByRole("button", { name: "Crear carpeta" }));
+    expect(screen.getByRole("dialog", { name: "Nueva carpeta" })).toBeInTheDocument();
   });
 
-  test("carpeta vacía sin poder editar: texto neutro", async () => {
+  test("carpeta vacía sin poder editar: texto neutro, sin zona de soltar ni acciones", async () => {
     setup({ "GET /shares/s2/entries": page([]) }, "/s/s2/");
     expect(await screen.findByText("Esta carpeta está vacía")).toBeInTheDocument();
     expect(screen.getByText("Aquí todavía no hay archivos ni carpetas.")).toBeInTheDocument();
-    expect(screen.queryByText(/Arrastra archivos/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("carpeta-vacia")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Suelta archivos/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Crear carpeta" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Subir/ })).not.toBeInTheDocument();
+  });
+
+  test("cabecera: migas encima y título grande con la insignia de permiso en la misma línea", async () => {
+    setup({}, "/s/s1/Documentos");
+    const title = await screen.findByRole("heading", { level: 1, name: "Documentos" });
+    expect(title).toHaveClass("text-2xl", "font-bold");
+    const line = title.parentElement!;
+    expect(await within(line).findByText("Permiso: Editar")).toBeInTheDocument();
+    const header = line.parentElement!;
+    const nav = within(header).getByRole("navigation", { name: "Ruta" });
+    // Las migas van antes que el título.
+    expect(nav.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("buscador en la barra superior en escritorio, a todo el ancho disponible", async () => {
+    setup();
+    await dataRows();
+    const box = screen.getByRole("searchbox", { name: "Buscar en peliculas" });
+    expect(box.closest("header")).not.toBeNull();
+    expect(screen.getByRole("main")).not.toContainElement(box);
+    expect(box.closest("[role='search']")).toHaveClass("w-full", "max-w-3xl");
   });
 
   test("migas de pan navegables y ruta con caracteres codificados", async () => {
@@ -586,6 +634,25 @@ describe("Explorador › búsqueda", () => {
     await waitFor(() => expect(location()).toBe("/s/s1/Documentos/Informes"));
     expect(screen.getByRole("searchbox")).toHaveValue("");
     expect(downloads).toEqual([]);
+  });
+
+  test("resalta con <mark> la parte del nombre que coincide, sin mayúsculas ni acentos", async () => {
+    setup({
+      "GET /shares/s1/search": searchReply([
+        file("Informe-Canción.pdf"),
+        file("plantilla-informe.docx"),
+      ]),
+    });
+    await dataRows();
+    search("INFORME-CANCION");
+    const list = await screen.findByRole("list", { name: "Resultados" });
+    const marks = list.querySelectorAll("mark");
+    expect([...marks].map((mark) => mark.textContent)).toEqual(["Informe-Canción"]);
+    expect(marks[0]).toHaveClass("bg-accent/30", "text-fg");
+    // El nombre accesible sigue entero.
+    expect(
+      within(list).getByRole("button", { name: /^Informe-Canción\.pdf en peliculas/ }),
+    ).toBeInTheDocument();
   });
 
   test("un archivo de la búsqueda se abre en el visor dentro de su carpeta", async () => {

@@ -24,20 +24,25 @@ import {
   type PointerEvent,
   type SyntheticEvent,
 } from "react";
+import { useRemPx } from "@/lib/rootScale";
 import type { Entry, SortKey, SortOrder } from "@/types/api";
 import { dateText, kindLabel, sizeText } from "./describe";
 import { EntryIcon } from "./EntryIcon";
 
-/** Alto de fila del sistema visual (DESIGN_SYSTEM: filas 48px). */
-export const ROW_HEIGHT = 48;
-const COMPACT_ROW_HEIGHT = 60;
+/**
+ * Medidas en rem (como el CSS): alto de fila del sistema visual (`h-row`, 3rem
+ * = 48 px a escala 1), fila de móvil, margen bajo la caja (el `p-6` de main) y
+ * alto mínimo de la caja. Se pasan a px con el tamaño real de 1rem, que crece en
+ * escritorio (ADR 0027 §50): así la fila virtual mide lo mismo que la cabecera.
+ */
+const ROW_REM = 3;
+const COMPACT_ROW_REM = 3.75;
+const BOTTOM_GAP_REM = 1.5;
+const MIN_BOX_HEIGHT_REM = 18;
 const LONG_PRESS_MS = 500;
 const LONG_PRESS_TOLERANCE = 10;
 /** Filas que faltan por ver cuando se pide la página siguiente. */
 const PREFETCH_ROWS = 20;
-/** Escritorio: margen bajo la caja (el `p-6` de main) y alto mínimo si no cabe. */
-const BOTTOM_GAP = 24;
-const MIN_BOX_HEIGHT = 288;
 
 const COLUMNS_CLASS =
   "grid grid-cols-[3rem_minmax(12rem,1fr)_10rem_7rem_11rem] items-center min-w-[44rem]";
@@ -149,7 +154,9 @@ export function EntryGrid({
 }: EntryGridProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const rowHeight = compact ? COMPACT_ROW_HEIGHT : ROW_HEIGHT;
+  const rem = useRemPx();
+  const headerHeight = Math.round(ROW_REM * rem);
+  const rowHeight = compact ? Math.round(COMPACT_ROW_REM * rem) : headerHeight;
   const disabledHintId = useId();
 
   const [focusIndex, setFocusIndex] = useState(0);
@@ -197,7 +204,12 @@ export function EntryGrid({
     const box = scrollRef.current;
     if (!box) return;
     const top = box.getBoundingClientRect().top + window.scrollY;
-    setMaxHeight(Math.max(MIN_BOX_HEIGHT, Math.floor(viewportHeight - top - BOTTOM_GAP)));
+    setMaxHeight(
+      Math.max(
+        Math.round(MIN_BOX_HEIGHT_REM * rem),
+        Math.floor(viewportHeight - top - BOTTOM_GAP_REM * rem),
+      ),
+    );
   });
 
   const boxVirtualizer = useVirtualizer({
@@ -207,7 +219,7 @@ export function EntryGrid({
     estimateSize: () => rowHeight,
     overscan: 8,
     // La cabecera de columnas fija ocupa la primera fila de la caja.
-    scrollMargin: ROW_HEIGHT,
+    scrollMargin: headerHeight,
     rangeExtractor,
   });
   const windowVirtualizer = useWindowVirtualizer({
@@ -219,6 +231,10 @@ export function EntryGrid({
     rangeExtractor,
   });
   const virtualizer = compact ? windowVirtualizer : boxVirtualizer;
+  // Al cambiar la escala (cruzar un breakpoint) las filas ya medidas se recalculan.
+  useEffect(() => {
+    virtualizer.measure();
+  }, [virtualizer, rowHeight]);
   const items = virtualizer.getVirtualItems();
   const lastVisible = items.length ? (items[items.length - 1]?.index ?? -1) : -1;
 
@@ -334,7 +350,7 @@ export function EntryGrid({
     if (!(event.target instanceof HTMLElement) || !event.target.hasAttribute("data-index")) return;
     const visible = compact
       ? window.innerHeight
-      : (scrollRef.current?.clientHeight ?? 0) - ROW_HEIGHT;
+      : (scrollRef.current?.clientHeight ?? 0) - headerHeight;
     const visibleRows = Math.max(1, Math.floor(visible / rowHeight));
     const mode = moveMode(event);
     switch (event.key) {

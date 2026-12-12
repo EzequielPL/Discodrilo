@@ -62,6 +62,16 @@ describe("Visor › escala del PDF", () => {
     expect(fitWidth(Number.NaN)).toBe(100);
   });
 
+  test("ajustar al ancho crece con la escala de escritorio (1rem = 20 px → ×1,25)", () => {
+    // Como el zoom del navegador al 125 %: tope 1125 px y margen 40 px.
+    expect(fitWidth(1920, 20)).toBe(1125);
+    expect(fitWidth(1000, 20)).toBe(960);
+    // 1rem = 18 px (112,5 %): tope 1012,5 px.
+    expect(fitWidth(1920, 18)).toBe(1012.5);
+    // Medida rara de 1rem: como la base.
+    expect(fitWidth(1440, 0)).toBe(900);
+  });
+
   test("ajustar al ancho respeta el zoom 25–400 % y el límite del canvas", () => {
     // Página muy estrecha (100 pt): 900 px serían 900 % → se queda en 400 %.
     expect(clampScale(fitWidth(1440) / 100)).toBe(MAX_SCALE);

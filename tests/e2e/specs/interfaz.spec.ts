@@ -9,7 +9,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { explorerUrl, isMobile, row, shareId, testFolder } from "../support/api";
+import { explorerUrl, isMobile, remPx, row, shareId, testFolder } from "../support/api";
 import { expectNoSeriousViolations } from "../support/axe";
 import { SHARES, SHARES_DIR, authFile } from "../support/entorno";
 
@@ -85,8 +85,8 @@ test.describe("escritorio", () => {
       const el = document.querySelector("[role=grid]")!.parentElement!;
       return { height: el.getBoundingClientRect().height, scroll: el.scrollHeight - el.clientHeight };
     });
-    // Cabecera + 2 filas de 48 px (+ bordes): nada de caja vacía.
-    expect(box.height).toBeLessThan(48 * 4);
+    // Cabecera + 2 filas de 3rem (+ bordes): nada de caja vacía.
+    expect(box.height).toBeLessThan(3 * (await remPx(page)) * 4);
     expect(box.scroll).toBe(0);
   });
 
@@ -135,6 +135,118 @@ test.describe("escritorio", () => {
     await expect(sub!).toBeFocused();
     expect(await focusedText(page)).toContain("sub");
   });
+
+  // ADR 0027 §50: 112,5 % de 1024 a 1535 px y 125 % desde 1536 px.
+  for (const { width, height, rem } of [
+    { width: 1280, height: 720, rem: 18 },
+    { width: 1920, height: 1080, rem: 20 },
+  ]) {
+    test(`escala de escritorio a ${width} px: la fila virtual mide lo mismo que su posición`, async ({
+      page,
+    }, info) => {
+      // Dentro de Proyectos, no en la raíz de Documentos (otras pruebas buscan sus filas).
+      const folder = `Proyectos/filas-${width}-${info.project.name}-${info.retry}`;
+      const dir = join(SHARES_DIR, SHARES.documentos, folder);
+      mkdirSync(dir, { recursive: true });
+      for (let i = 0; i < 80; i++) writeFileSync(join(dir, `fila-${String(i).padStart(2, "0")}.txt`), "x\n");
+      await page.setViewportSize({ width, height });
+      await page.goto(explorerUrl(await shareId(), folder));
+      await expect(row(page, "fila-00.txt")).toBeVisible();
+      expect(await remPx(page)).toBe(rem);
+
+      const geometry = () =>
+        page.evaluate(() => {
+          const grid = document.querySelector("[role=grid]")!;
+          const header = grid.querySelector("[role=row][aria-rowindex='1']")!.getBoundingClientRect();
+          const rows = [...grid.querySelectorAll<HTMLElement>("[role=row][data-index]")]
+            .map((el) => ({ index: Number(el.dataset.index), rect: el.getBoundingClientRect() }))
+            .sort((a, b) => a.index - b.index)
+            .map(({ index, rect }) => ({ index, top: rect.top, height: rect.height }));
+          return { header: { top: header.top, height: header.height }, rows };
+        });
+      const check = (g: Awaited<ReturnType<typeof geometry>>) => {
+        // La cabecera (CSS `h-row`) y cada fila (alto del virtualizador) miden 3rem.
+        expect(g.header.height).toBeCloseTo(3 * rem, 1);
+        expect(g.rows.length).toBeGreaterThan(5);
+        for (const r of g.rows) expect(r.height).toBeCloseTo(3 * rem, 1);
+        // Consecutivas: cada una empieza donde acaba la anterior (sin solapes ni huecos).
+        for (let i = 1; i < g.rows.length; i++) {
+          const [prev, cur] = [g.rows[i - 1]!, g.rows[i]!];
+          if (cur.index !== prev.index + 1) continue;
+          expect(cur.top - prev.top).toBeCloseTo(prev.height, 1);
+        }
+      };
+
+      const start = await geometry();
+      // La primera fila empieza justo bajo la cabecera de columnas.
+      expect(start.rows[0]!.index).toBe(0);
+      expect(start.rows[0]!.top - start.header.top).toBeCloseTo(start.header.height, 1);
+      check(start);
+
+      // A media lista (filas que el virtualizador pinta después) y al final.
+      for (const fraction of [0.5, 1]) {
+        await page.evaluate((f) => {
+          const box = document.querySelector("[role=grid]")!.parentElement!;
+          box.scrollTop = (box.scrollHeight - box.clientHeight) * f;
+        }, fraction);
+        await page.waitForTimeout(100);
+        check(await geometry());
+      }
+      await expect(row(page, "fila-79.txt")).toBeVisible();
+      // La última fila no queda tapada: acaba dentro de la caja.
+      const [last, box] = await Promise.all([
+        row(page, "fila-79.txt").boundingBox(),
+        page.locator("[role=grid]").locator("..").boundingBox(),
+      ]);
+      expect(last!.y + last!.height).toBeLessThanOrEqual(box!.y + box!.height + 1);
+    });
+  }
+});
+
+test.describe("Inicio", () => {
+  test.beforeEach(({}, info) => {
+    test.skip(isMobile(info), "Solo en el proyecto «escritorio»");
+  });
+
+  // ADR 0027 §51: mismo ancho y alineación que el explorador, no la columna estrecha.
+  for (const { width, height } of [
+    { width: 1440, height: 900 },
+    { width: 1920, height: 1080 },
+  ]) {
+    test(`a ${width} px usa el mismo ancho que el explorador`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(explorerUrl(await shareId()));
+      await expect(row(page, "notas.txt")).toBeVisible();
+      const grid = (await page.getByRole("grid").locator("..").boundingBox())!;
+
+      await page.goto("/");
+      const welcome = page.getByRole("region", { name: /^Hola, / });
+      await expect(welcome.getByRole("heading", { level: 1 })).toHaveText("Hola, editora");
+      const cards = page.getByRole("list", { name: "Carpetas compartidas" });
+      await expect(cards.getByRole("listitem").first()).toBeVisible();
+      const [hero, list, card] = await Promise.all([
+        welcome.boundingBox(),
+        cards.boundingBox(),
+        cards.getByRole("listitem").first().boundingBox(),
+      ]);
+      // Misma columna que la caja del explorador.
+      expect(Math.abs(hero!.x - grid.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(hero!.width - grid.width)).toBeLessThanOrEqual(1);
+      expect(hero!.width).toBeGreaterThan(1000);
+      // Mosaico alineado a la izquierda, del mismo ancho, con tarjetas de ancho limitado.
+      expect(Math.abs(list!.x - hero!.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(list!.width - hero!.width)).toBeLessThanOrEqual(1);
+      expect(Math.abs(card!.x - hero!.x)).toBeLessThanOrEqual(1);
+      expect(card!.width).toBeLessThan(hero!.width / 2);
+      // La insignia no se estira a todo el ancho de la tarjeta.
+      const badge = (await cards.getByRole("listitem").first().getByText(/^Permiso:/).boundingBox())!;
+      expect(badge.width).toBeLessThan(card!.width * 0.8);
+      // Sin scroll horizontal.
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+      ).toBeLessThanOrEqual(0);
+    });
+  }
 });
 
 test.describe("móvil", () => {
@@ -253,7 +365,7 @@ function sizes(locator: Locator) {
 }
 
 test.describe("detalles", () => {
-  test("botones de 44 px en móvil y 40 en escritorio, borrado múltiple y «Renombrar»", async ({
+  test("botones de 44 px en móvil y 2,5rem en escritorio, borrado múltiple y «Renombrar»", async ({
     page,
   }, info) => {
     const names = Array.from({ length: 7 }, (_, i) => `doc-${i + 1}.txt`);
@@ -268,15 +380,18 @@ test.describe("detalles", () => {
     await expect(page.getByText("Permiso: Editar", { exact: true })).toBeVisible();
 
     const mobile = isMobile(info);
+    // En escritorio las medidas van en rem y crecen con la escala (§50): 40 y 32 px a escala 1.
+    const rem = await remPx(page);
     const download = page.getByRole("button", { name: "Descargar carpeta" });
     const logout = page.getByRole("button", { name: "Cerrar sesión" });
     for (const size of await sizes(download.or(logout))) {
       if (mobile) expect(size.height).toBeGreaterThanOrEqual(44);
-      else expect(size.height).toBe(40);
+      else expect(size.height).toBeCloseTo(2.5 * rem, 0);
     }
     await page.getByRole("searchbox", { name: /Buscar en/ }).fill("zzz");
     const [clear] = await sizes(page.getByRole("button", { name: "Borrar búsqueda" }));
-    expect(Math.min(clear!.width, clear!.height)).toBe(mobile ? 44 : 32);
+    if (mobile) expect(Math.min(clear!.width, clear!.height)).toBe(44);
+    else expect(Math.min(clear!.width, clear!.height)).toBeCloseTo(2 * rem, 0);
     await page.getByRole("button", { name: "Borrar búsqueda" }).click();
     await expect(row(page, "doc-1.txt")).toBeVisible();
 

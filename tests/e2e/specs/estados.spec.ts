@@ -17,7 +17,7 @@ import { SHARES, authFile } from "../support/entorno";
 function emptyFolder(info: TestInfo, name: string): string {
   const base = testFolder(info, "estados");
   mkdirSync(join(base.dir, name), { recursive: true });
-  return `${base.name}/${name}`;
+  return `${base.path}/${name}`;
 }
 
 test.describe("con `editar`", () => {

@@ -9,7 +9,7 @@ test.use({ storageState: authFile("editora") });
 test("borrar a la papelera y restaurar", async ({ page }, info) => {
   const folder = testFolder(info, "papelera", { "borrame.txt": "contenido\n", "queda.txt": "x\n" });
   const file = "borrame.txt";
-  await page.goto(explorerUrl(await shareId(), folder.name));
+  await page.goto(explorerUrl(await shareId(), folder.path));
   await expect(row(page, file)).toBeVisible();
 
   if (isMobile(info)) {
@@ -35,7 +35,7 @@ test("borrar a la papelera y restaurar", async ({ page }, info) => {
   await page.getByLabel("Carpeta compartida").selectOption({ label: SHARES.documentos });
   // Aviso visible de la purga automática (RF-8).
   await expect(page.getByText(/Puedes restaurar lo que elimines durante 30 días/)).toBeVisible();
-  const location = `Ubicación original: ${SHARES.documentos}/${folder.name}`;
+  const location = `Ubicación original: ${SHARES.documentos}/${folder.path}`;
   const item = page
     .getByRole("list", { name: "Elementos en la papelera" })
     .getByRole("listitem")
@@ -48,12 +48,12 @@ test("borrar a la papelera y restaurar", async ({ page }, info) => {
   await expect(item.getByRole("button", { name: /Eliminar definitivamente/ })).toHaveCount(0);
   await item.getByRole("button", { name: `Restaurar ${file}` }).click();
   await expect(
-    page.getByText(`Se restauró «${file}» en «${SHARES.documentos}/${folder.name}».`),
+    page.getByText(`Se restauró «${file}» en «${SHARES.documentos}/${folder.path}».`),
   ).toBeVisible();
   await expect(item).toHaveCount(0);
 
   expect(existsSync(join(folder.dir, file))).toBe(true);
-  await page.goto(explorerUrl(await shareId(), folder.name));
+  await page.goto(explorerUrl(await shareId(), folder.path));
   await expect(row(page, file)).toBeVisible();
 });
 
@@ -64,7 +64,7 @@ test.describe("admin", () => {
     // Subcarpeta de la carpeta de la otra prueba: sin carpetas nuevas en la raíz
     // de Documentos (en móvil empujarían `notas.txt` fuera de la lista visible).
     const base = testFolder(info, "papelera");
-    const folder = { name: `${base.name}/definitivo`, dir: join(base.dir, "definitivo") };
+    const folder = { name: `${base.path}/definitivo`, dir: join(base.dir, "definitivo") };
     mkdirSync(folder.dir, { recursive: true });
     writeFileSync(join(folder.dir, "uno.txt"), "1\n");
     writeFileSync(join(folder.dir, "dos.txt"), "2\n");

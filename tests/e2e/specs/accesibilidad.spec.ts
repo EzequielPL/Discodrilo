@@ -18,7 +18,7 @@ function notesFolder(info: TestInfo, name: string): string {
   const dir = join(base.dir, name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "notas.txt"), "notas\n");
-  return `${base.name}/${name}`;
+  return `${base.path}/${name}`;
 }
 
 for (const colorScheme of ["light", "dark"] as const) {

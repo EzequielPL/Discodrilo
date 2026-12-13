@@ -14,7 +14,7 @@ test("subida con conflicto: el diálogo ofrece renombrar y se publica con nombre
   page,
 }, info) => {
   const folder = testFolder(info, "subida-conflicto", { "informe.txt": "versión original\n" });
-  await page.goto(explorerUrl(await shareId(), folder.name));
+  await page.goto(explorerUrl(await shareId(), folder.path));
   await expect(row(page, "informe.txt")).toBeVisible();
 
   await page.getByTestId("subir-archivos").setInputFiles({
@@ -50,7 +50,7 @@ test("las subidas continúan al navegar entre pantallas", async ({ page }, info)
     await route.continue();
   });
 
-  await page.goto(explorerUrl(await shareId(), folder.name));
+  await page.goto(explorerUrl(await shareId(), folder.path));
   await expect(page.getByText("Esta carpeta está vacía")).toBeVisible();
   const size = 2 * 1024 * 1024;
   await page.getByTestId("subir-archivos").setInputFiles({
@@ -183,7 +183,7 @@ test.describe("soltar archivos sin permiso de editar (ADR 0027 §54)", () => {
 
 test("con «editar», soltar un archivo sigue subiéndolo", async ({ page }, info) => {
   const folder = testFolder(info, "soltar-editar", { "a.txt": "a\n" });
-  await page.goto(explorerUrl(await shareId(), folder.name));
+  await page.goto(explorerUrl(await shareId(), folder.path));
   await expect(row(page, "a.txt")).toBeVisible();
   const log = await dropRealFile(page, localFile(info, "soltado.txt"));
   expect(log.drop).toBe(true);

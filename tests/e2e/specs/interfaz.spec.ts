@@ -38,7 +38,7 @@ test.describe("escritorio", () => {
     );
     const folder = testFolder(info, "ancho", files);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(explorerUrl(await shareId(), folder.name));
+    await page.goto(explorerUrl(await shareId(), folder.path));
     await expect(row(page, "registro-00.txt")).toBeVisible();
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(folder.name);
@@ -79,7 +79,7 @@ test.describe("escritorio", () => {
 
   test("pocas filas: la caja se ajusta al contenido", async ({ page }, info) => {
     const folder = testFolder(info, "pocas", { "uno.txt": "1\n", "dos.txt": "2\n" });
-    await page.goto(explorerUrl(await shareId(), folder.name));
+    await page.goto(explorerUrl(await shareId(), folder.path));
     await expect(row(page, "uno.txt")).toBeVisible();
     const box = await page.evaluate(() => {
       const el = document.querySelector("[role=grid]")!.parentElement!;
@@ -94,7 +94,7 @@ test.describe("escritorio", () => {
     const folder = testFolder(info, "teclado", { "a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n" });
     mkdirSync(join(folder.dir, "sub"), { recursive: true });
     writeFileSync(join(folder.dir, "sub", "dentro.txt"), "d\n");
-    await page.goto(explorerUrl(await shareId(), folder.name));
+    await page.goto(explorerUrl(await shareId(), folder.path));
     const [sub, a, b, c] = ["sub", "a.txt", "b.txt", "c.txt"].map((name) => row(page, name));
     await expect(a!).toBeVisible();
 
@@ -259,7 +259,7 @@ test.describe("móvil", () => {
     const deep = join(folder.dir, "n1", "n2", "n3");
     mkdirSync(deep, { recursive: true });
     for (let i = 0; i < 30; i++) writeFileSync(join(deep, `f-${String(i).padStart(2, "0")}.txt`), "x\n");
-    await page.goto(explorerUrl(await shareId(), `${folder.name}/n1/n2/n3`));
+    await page.goto(explorerUrl(await shareId(), `${folder.path}/n1/n2/n3`));
     await expect(row(page, "f-00.txt")).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("n3");
     await expect(page.getByText("30 elementos")).toBeVisible();
@@ -273,9 +273,9 @@ test.describe("móvil", () => {
     )) {
       expect(box).toBeGreaterThanOrEqual(44);
     }
-    await nav.getByRole("button", { name: "Carpetas intermedias (2)" }).click();
+    await nav.getByRole("button", { name: "Carpetas intermedias (3)" }).click();
     const levels = nav.getByRole("list", { name: "Carpetas intermedias" });
-    await expect(levels.getByRole("link")).toHaveText([folder.name, "n1"]);
+    await expect(levels.getByRole("link")).toHaveText(["Proyectos", folder.name, "n1"]);
     await page.keyboard.press("Escape");
     await expect(levels).toBeHidden();
     // axe con la lista cerrada: abierta tapa a propósito los controles de debajo
@@ -313,7 +313,7 @@ test.describe("móvil", () => {
       "b.txt": "b\n",
       "borrar.txt": "x\n",
     });
-    await page.goto(explorerUrl(await shareId(), folder.name));
+    await page.goto(explorerUrl(await shareId(), folder.path));
     await expect(row(page, "a.txt")).toBeVisible();
 
     await page.getByRole("checkbox", { name: "Seleccionar a.txt" }).tap();

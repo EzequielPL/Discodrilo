@@ -12,7 +12,7 @@ test("móvil: lista compacta, menú por elemento, pulsación larga y botón flot
   page,
 }, info) => {
   const folder = testFolder(info, "movil", { "uno.txt": "1\n", "dos.txt": "2\n" });
-  await page.goto(explorerUrl(await shareId(), folder.name));
+  await page.goto(explorerUrl(await shareId(), folder.path));
   await expect(row(page, "uno.txt")).toBeVisible();
 
   // Lista compacta: sin cabeceras de columna y con ordenación aparte.

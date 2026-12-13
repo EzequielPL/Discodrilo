@@ -40,16 +40,24 @@ export function explorerUrl(id: string, path = ""): string {
 }
 
 /**
- * Carpeta propia de una prueba dentro de Documentos, creada directamente en
- * disco (el servidor lista el disco en cada petición). El nombre incluye el
- * proyecto para que «escritorio» y «móvil» no se pisen.
+ * Carpeta propia de una prueba dentro de `Documentos/Proyectos`, creada
+ * directamente en disco (el servidor lista el disco en cada petición). El nombre
+ * incluye el proyecto para que «escritorio» y «móvil» no se pisen.
+ *
+ * Nunca en la raíz de Documentos: las carpetas se listan antes que los archivos
+ * y, en móvil, cada carpeta nueva allí empuja `notas.txt` fuera de la parte
+ * visible de la lista virtualizada, que otras pruebas buscan.
+ *
+ * `name` es el nombre de la carpeta (títulos, migas); `path`, su ruta en el
+ * share (URLs, API).
  */
 export function testFolder(info: TestInfo, base: string, files: Record<string, string | Buffer> = {}) {
   const name = `${base}-${info.project.name === "móvil" ? "movil" : info.project.name}-${info.retry}`;
-  const dir = join(SHARES_DIR, SHARES.documentos, name);
+  const path = `Proyectos/${name}`;
+  const dir = join(SHARES_DIR, SHARES.documentos, path);
   mkdirSync(dir, { recursive: true });
   for (const [file, content] of Object.entries(files)) writeFileSync(join(dir, file), content);
-  return { name, dir };
+  return { name, path, dir };
 }
 
 /** Fila del listado (rejilla) por nombre exacto del archivo o carpeta. */

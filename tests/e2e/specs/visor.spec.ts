@@ -151,7 +151,7 @@ test.describe("visor: PDF de varias páginas y cabecera", () => {
   }
 
   test("ajuste al ancho limitado, ir a página y barra en una fila", async ({ page }, info) => {
-    const { name: folder } = testFolder(info, "visor-pdf", { [MANUAL]: pdfPages(12) });
+    const { path: folder } = testFolder(info, "visor-pdf", { [MANUAL]: pdfPages(12) });
     const mobile = isMobile(info);
     await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
     await openFile(page, folder, MANUAL);
@@ -233,7 +233,7 @@ test.describe("visor: PDF de varias páginas y cabecera", () => {
   test("nombre largo en dos líneas en móvil, ajustar líneas y «No encontrado» sin Descargar", async ({
     page,
   }, info) => {
-    const { name: folder } = testFolder(info, "visor-cabecera", { [LONG]: "texto\n" });
+    const { path: folder } = testFolder(info, "visor-cabecera", { [LONG]: "texto\n" });
     const mobile = isMobile(info);
     if (mobile) await page.setViewportSize({ width: 390, height: 844 });
     await openFile(page, folder, LONG);

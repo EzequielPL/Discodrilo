@@ -1,10 +1,25 @@
 // axe en las pantallas principales, en tema claro y oscuro (ADR 0027 §10):
 // sin infracciones `serious` ni `critical`.
 
-import { expect, test } from "@playwright/test";
-import { apiAs, explorerUrl, row, shareId } from "../support/api";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { type TestInfo, expect, test } from "@playwright/test";
+import { apiAs, explorerUrl, row, shareId, testFolder } from "../support/api";
 import { expectNoSeriousViolations } from "../support/axe";
 import { USERS, authFile } from "../support/entorno";
+
+/**
+ * Carpeta con `notas.txt` dentro de una sola carpeta de pruebas por proyecto:
+ * en la raíz de Documentos otras pruebas crean carpetas y, en móvil, `notas.txt`
+ * quedaba fuera de la parte visible de la lista virtualizada (fallo en la CI).
+ */
+function notesFolder(info: TestInfo, name: string): string {
+  const base = testFolder(info, "a11y");
+  const dir = join(base.dir, name);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "notas.txt"), "notas\n");
+  return `${base.name}/${name}`;
+}
 
 for (const colorScheme of ["light", "dark"] as const) {
   test.describe(`accesibilidad (${colorScheme === "light" ? "claro" : "oscuro"})`, () => {
@@ -26,12 +41,12 @@ for (const colorScheme of ["light", "dark"] as const) {
     test.describe("admin", () => {
       test.use({ storageState: authFile("admin") });
 
-      test("inicio, explorador, visor y panel de subidas", async ({ page }) => {
+      test("inicio, explorador, visor y panel de subidas", async ({ page }, info) => {
         await page.goto("/");
         await expect(page.getByRole("heading", { name: `Hola, ${USERS.admin.username}`, level: 1 })).toBeVisible();
         await expectNoSeriousViolations(page, "inicio");
 
-        await page.goto(explorerUrl(await shareId()));
+        await page.goto(explorerUrl(await shareId(), notesFolder(info, `explorador-${colorScheme}`)));
         await expect(row(page, "notas.txt")).toBeVisible();
         await expectNoSeriousViolations(page, "explorador");
 
@@ -89,8 +104,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     test.describe("editora", () => {
       test.use({ storageState: authFile("editora") });
 
-      test("diálogo de borrado", async ({ page }) => {
-        await page.goto(explorerUrl(await shareId()));
+      test("diálogo de borrado", async ({ page }, info) => {
+        await page.goto(explorerUrl(await shareId(), notesFolder(info, `borrado-${colorScheme}`)));
         await expect(row(page, "notas.txt")).toBeVisible();
         if (await page.getByRole("button", { name: "Acciones de notas.txt" }).count()) {
           await page.getByRole("button", { name: "Acciones de notas.txt" }).click();

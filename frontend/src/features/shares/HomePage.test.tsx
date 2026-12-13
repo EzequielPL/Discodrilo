@@ -18,6 +18,12 @@ function stats(): Record<string, string> {
   );
 }
 
+/** La ilustración de la franja lleva la flecha de subir (trazo `accent`). */
+function uploadArrow(): Element | null {
+  const welcome = screen.getByRole("region", { name: /^Hola, / });
+  return welcome.querySelector("svg .stroke-accent");
+}
+
 describe("Inicio", () => {
   test("saludo, cifras y tarjetas con permiso, solo lectura y espacio libre", async () => {
     mockApi({
@@ -44,6 +50,8 @@ describe("Inicio", () => {
       "con permiso de editar": "1",
       "libres para subir": "1,5 GB",
     });
+    // Puede subir a algún share: la ilustración lleva la flecha de subir.
+    expect(uploadArrow()).not.toBeNull();
 
     const [first, second, third] = within(list).getAllByRole("listitem");
     expect(first).toHaveTextContent("Permiso: Editar");
@@ -91,6 +99,8 @@ describe("Inicio", () => {
     renderApp("/");
     const list = await screen.findByRole("list", { name: "Carpetas compartidas" });
     expect(stats()).toEqual({ "carpeta compartida": "1", "con permiso de editar": "0" });
+    // No puede subir a ningún sitio: ilustración sin flecha de subir (ADR 0027 §60).
+    expect(uploadArrow()).toBeNull();
     // La tarjeta sí dice el espacio libre del share.
     expect(within(list).getByRole("listitem")).toHaveTextContent("5 GB libres");
   });
@@ -99,19 +109,51 @@ describe("Inicio", () => {
     mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: { shares: [] } } });
     renderApp("/");
     expect(
-      await screen.findByRole("heading", { name: "No tienes carpetas asignadas" }),
+      await screen.findByRole("heading", { name: "Todavía no tienes acceso a ninguna carpeta" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Pide a un administrador que te dé acceso a alguna carpeta.")).toBeVisible();
-    // Saludo sin cifras.
+    expect(screen.getByText("Pide al administrador que te dé acceso.")).toBeVisible();
+    // Nada de montajes: eso solo lo puede hacer el admin.
+    expect(screen.queryByText(/\/shares/)).not.toBeInTheDocument();
+    // Solo el saludo como título: sin franja, cifras ni ilustración de subir (ADR 0027 §60).
     expect(screen.getByRole("heading", { level: 1, name: "Hola, luis" })).toBeInTheDocument();
-    expect(stats()).toEqual({});
+    expect(screen.queryByRole("region", { name: /^Hola, / })).not.toBeInTheDocument();
+    expect(screen.queryByRole("term")).not.toBeInTheDocument();
+    expect(document.querySelector("svg .stroke-accent")).toBeNull();
   });
 
-  test("vacío para el admin sin montajes", async () => {
+  test("vacío para el admin sin montajes: cómo añadir carpetas, con rutas de ejemplo", async () => {
     mockApi({ "GET /me": { body: adminMe }, "GET /shares": { body: { shares: [] } } });
     renderApp("/");
-    expect(await screen.findByRole("heading", { name: "No hay carpetas montadas" })).toBeInTheDocument();
-    expect(screen.getByText("/shares")).toBeVisible();
+    const heading = await screen.findByRole("heading", { name: "No hay carpetas montadas" });
+    const empty = heading.parentElement!;
+    expect(empty).toHaveTextContent(
+      "Para añadir carpetas, móntalas en /shares y reinicia el contenedor. Por ejemplo:",
+    );
+    expect(within(empty).getByText("-v /media/fotos:/shares/fotos")).toBeVisible();
+    expect(empty).toHaveTextContent("dáselo desde «Usuarios»");
+    // Sin enlace a documentación: no hay una URL pública fiable.
+    expect(within(empty).queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.queryByText(/¿Más carpetas\?/)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Hola, ana" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /^Hola, / })).not.toBeInTheDocument();
+  });
+
+  test("con carpetas, solo el admin ve cómo añadir más", async () => {
+    const shares = { shares: [share({ id: "s1", name: "fotos" })] };
+    mockApi({ "GET /me": { body: adminMe }, "GET /shares": { body: shares } });
+    const { unmount } = renderApp("/");
+    await screen.findByRole("list", { name: "Carpetas compartidas" });
+    const hint = screen.getByText(/¿Más carpetas\?/);
+    expect(hint).toHaveTextContent("¿Más carpetas? Móntalas en /shares y reinicia el contenedor.");
+    // Línea discreta, no un aviso.
+    expect(hint).toHaveClass("text-muted");
+    expect(hint.closest("[role=status], [role=alert]")).toBeNull();
+    unmount();
+
+    mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: shares } });
+    renderApp("/");
+    await screen.findByRole("list", { name: "Carpetas compartidas" });
+    expect(screen.queryByText(/¿Más carpetas\?/)).not.toBeInTheDocument();
   });
 });
 

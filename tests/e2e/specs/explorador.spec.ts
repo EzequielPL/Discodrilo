@@ -28,7 +28,8 @@ for (const role of ["admin", "editora"] as const satisfies Role[]) {
         await page.keyboard.press("Escape");
         await expect(menu).toBeHidden();
       } else {
-        // «Subir» (único primario) agrupa Archivos, Carpeta y Nueva carpeta.
+        // «Subir» (único primario) con Archivos y Carpeta; «Nueva carpeta» es un
+        // botón secundario aparte, en la misma línea (ADR 0027 §62).
         const toolbar = page.getByRole("toolbar", { name: "Acciones" });
         const upload = toolbar.getByRole("button", { name: "Subir" });
         await expect(upload).toBeEnabled();
@@ -36,11 +37,20 @@ for (const role of ["admin", "editora"] as const satisfies Role[]) {
         await expect(page.getByRole("menu", { name: "Subir" }).getByRole("menuitem")).toHaveText([
           "Archivos",
           "Carpeta",
-          "Nueva carpeta",
         ]);
         await page.keyboard.press("Escape");
+        const newFolder = toolbar.getByRole("button", { name: "Nueva carpeta" });
+        const download = toolbar.getByRole("button", { name: "Descargar carpeta" });
+        const tops = await Promise.all(
+          [upload, newFolder, download].map(async (button) => (await button.boundingBox())!.y),
+        );
+        expect(new Set(tops.map(Math.round)).size).toBe(1);
+        await newFolder.click();
+        await expect(page.getByRole("dialog", { name: "Nueva carpeta" })).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(newFolder).toBeFocused();
         // Las acciones de selección solo aparecen con algo seleccionado.
-        for (const name of ["Descargar", ...EDIT_ACTIONS]) {
+        for (const name of ["Descargar", "Renombrar", "Mover", "Eliminar"]) {
           await expect(toolbar.getByRole("button", { name, exact: true })).toHaveCount(0);
         }
         await row(page, "notas.txt").click();
@@ -49,6 +59,10 @@ for (const role of ["admin", "editora"] as const satisfies Role[]) {
         for (const name of ["Descargar", "Renombrar", "Mover", "Eliminar"]) {
           await expect(selection.getByRole("button", { name, exact: true })).toBeEnabled();
         }
+        // Con selección, «Nueva carpeta» se oculta para dejar sitio a la barra
+        // contextual; «Descargar carpeta» se queda, como antes.
+        await expect(newFolder).toHaveCount(0);
+        await expect(download).toBeVisible();
       }
     });
   });

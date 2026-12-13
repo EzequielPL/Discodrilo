@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { adminMe, apiError, mockApi, renderApp } from "../../../tests/utils";
 
 const shares = {
@@ -57,6 +57,61 @@ describe("Admin › Usuario", () => {
         { share_id: "s1", level: "view" },
         { share_id: "s2", level: "edit" },
       ],
+    });
+  });
+
+  describe("aviso «No se puede degradar al último administrador»", () => {
+    const LAST_ADMIN_HINT = "No se puede degradar al último administrador.";
+    const summary = (id: string, username: string, role: "admin" | "user") => ({
+      id,
+      username,
+      role,
+      created_at: "2026-12-01T10:00:00Z",
+      permissions: { view: 0, edit: 0 },
+    });
+
+    test("solo en la ficha del único administrador", async () => {
+      mockApi({
+        "GET /me": { body: adminMe },
+        "GET /admin/users/u1": {
+          body: { ...baseUser, id: "u1", username: "ana", role: "admin", permissions: [] },
+        },
+        "GET /admin/users": { body: { users: [summary("u1", "ana", "admin"), summary("u2", "luis", "user")] } },
+        "GET /admin/shares": { body: shares },
+      });
+      renderApp("/admin/usuarios/u1");
+      expect(await screen.findByText(LAST_ADMIN_HINT)).toBeInTheDocument();
+      expect(screen.getByLabelText("Rol")).toHaveAccessibleDescription(LAST_ADMIN_HINT);
+    });
+
+    test("no en un usuario normal (ni se piden los usuarios)", async () => {
+      const { calls } = mockApi({
+        "GET /me": { body: adminMe },
+        "GET /admin/users/u2": { body: baseUser },
+        "GET /admin/users": { body: { users: [summary("u1", "ana", "admin"), summary("u2", "luis", "user")] } },
+        "GET /admin/shares": { body: shares },
+      });
+      renderApp("/admin/usuarios/u2");
+      await screen.findByRole("radiogroup", { name: "peliculas" });
+      expect(screen.queryByText(LAST_ADMIN_HINT)).not.toBeInTheDocument();
+      expect(calls.some((call) => call.path === "/admin/users")).toBe(false);
+    });
+
+    test("no en un administrador si hay otros", async () => {
+      mockApi({
+        "GET /me": { body: adminMe },
+        "GET /admin/users/u1": {
+          body: { ...baseUser, id: "u1", username: "ana", role: "admin", permissions: [] },
+        },
+        "GET /admin/users": {
+          body: { users: [summary("u1", "ana", "admin"), summary("u3", "eva", "admin")] },
+        },
+        "GET /admin/shares": { body: shares },
+      });
+      const { client } = renderApp("/admin/usuarios/u1");
+      await screen.findByRole("heading", { name: "ana", level: 1 });
+      await waitFor(() => expect(client.getQueryState(["admin", "users"])?.status).toBe("success"));
+      expect(screen.queryByText(LAST_ADMIN_HINT)).not.toBeInTheDocument();
     });
   });
 

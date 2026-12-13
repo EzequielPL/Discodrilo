@@ -172,7 +172,6 @@ describe("Explorador › listado", () => {
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "Archivos",
       "Carpeta",
-      "Nueva carpeta",
     ]);
     fireEvent.keyDown(within(menu).getAllByRole("menuitem")[0]!, { key: "Escape" });
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
@@ -491,8 +490,14 @@ describe("Explorador › permisos", () => {
     expect(upload).toHaveAttribute("aria-haspopup", "menu");
     expect(upload).toHaveClass("bg-accent");
     expect(within(toolbar).getByRole("button", { name: "Descargar carpeta" })).not.toHaveClass("bg-accent");
-    // «Nueva carpeta» está dentro del menú «Subir».
-    expect(screen.queryByRole("button", { name: "Nueva carpeta" })).not.toBeInTheDocument();
+    // «Nueva carpeta» es un botón secundario de la barra, tras «Subir» (ADR 0027 §62).
+    const newFolder = within(toolbar).getByRole("button", { name: "Nueva carpeta" });
+    expect(newFolder).not.toHaveClass("bg-accent");
+    expect(within(toolbar).getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Subir",
+      "Nueva carpeta",
+      "Descargar carpeta",
+    ]);
     for (const name of ["Descargar", "Renombrar", "Mover", "Eliminar"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
@@ -509,10 +514,15 @@ describe("Explorador › permisos", () => {
     expect(within(group).queryByRole("button", { name: "Renombrar" })).not.toBeInTheDocument();
     expect(within(group).getByRole("button", { name: "Mover" })).toBeEnabled();
     expect(within(group).getByRole("button", { name: "Descargar" })).not.toHaveClass("bg-accent");
+    // Con selección, «Nueva carpeta» se oculta (deja sitio a la barra contextual) y
+    // «Descargar carpeta» se queda, como antes.
+    expect(within(toolbar).queryByRole("button", { name: "Nueva carpeta" })).not.toBeInTheDocument();
+    expect(within(toolbar).getByRole("button", { name: "Descargar carpeta" })).toBeVisible();
 
     // Quitar selección: la barra contextual desaparece y el foco vuelve a la lista.
     fireEvent.click(within(group).getByRole("button", { name: "Quitar selección" }));
     expect(screen.queryByRole("group", { name: "Selección" })).not.toBeInTheDocument();
+    expect(within(toolbar).getByRole("button", { name: "Nueva carpeta" })).toBeVisible();
     expect(await row("Fotos")).toHaveFocus();
     // El menú lateral marca otras carpetas de solo lectura: se mira solo el contenido.
     expect(within(screen.getByRole("main")).queryByText(/solo lectura/)).not.toBeInTheDocument();

@@ -57,26 +57,41 @@ export function HomePage() {
   const shares = useQuery({ queryKey: ["shares"], queryFn: api.shares });
   useDocumentTitle("Inicio");
   const list = shares.isSuccess ? shares.data.shares : null;
+  const admin = me.role === "admin";
 
   return (
     <>
-      <Welcome username={me.username} summary={list?.length ? homeSummary(list) : null} />
+      {list?.length === 0 ? (
+        // Sin carpetas, la franja quedaba casi vacía (sin cifras) y su flecha de
+        // subir no venía a cuento: solo el saludo, y el estado vacío (ADR 0027 §60).
+        <PageTitle username={me.username} />
+      ) : (
+        <Welcome username={me.username} summary={list?.length ? homeSummary(list) : null} />
+      )}
       {shares.isPending && <Loading />}
       {shares.isError && <QueryError error={shares.error} onRetry={() => void shares.refetch()} />}
       {list &&
         (list.length === 0 ? (
-          <EmptyShares admin={me.role === "admin"} />
+          <EmptyShares admin={admin} />
         ) : (
-          <ul
-            className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]"
-            aria-label="Carpetas compartidas"
-          >
-            {list.map((share) => (
-              <li key={share.id}>
-                <ShareCard share={share} />
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul
+              className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]"
+              aria-label="Carpetas compartidas"
+            >
+              {list.map((share) => (
+                <li key={share.id}>
+                  <ShareCard share={share} />
+                </li>
+              ))}
+            </ul>
+            {/* Solo el admin puede añadir carpetas, y no desde aquí (ADR 0027 §52). */}
+            {admin && (
+              <p className="mt-6 text-sm text-muted">
+                ¿Más carpetas? Móntalas en <code>/shares</code> y reinicia el contenedor.
+              </p>
+            )}
+          </>
         ))}
     </>
   );
@@ -94,7 +109,11 @@ function Welcome({ username, summary }: { username: string; summary: HomeSummary
       aria-labelledby={titleId}
       className="mb-6 flex items-center gap-6 rounded-lg border border-line bg-surface p-4 sm:p-6"
     >
-      <FolderIllustration className="hidden w-36 shrink-0 sm:block lg:w-44" />
+      {/* La flecha de subir, solo si hay algún share donde escribir (§60). */}
+      <FolderIllustration
+        upload={(summary?.writable ?? 0) > 0}
+        className="hidden w-36 shrink-0 sm:block lg:w-44"
+      />
       <div className="min-w-0">
         <h1 id={titleId} className="break-words text-2xl font-bold">
           Hola, {username}
@@ -117,6 +136,11 @@ function Welcome({ username, summary }: { username: string; summary: HomeSummary
       </div>
     </section>
   );
+}
+
+/** Saludo como título de página, sin franja (Inicio sin carpetas). */
+function PageTitle({ username }: { username: string }) {
+  return <h1 className="mb-6 break-words text-2xl font-bold">Hola, {username}</h1>;
 }
 
 function Stat({ value, label }: { value: string; label: string }) {
@@ -161,24 +185,34 @@ function ShareCard({ share }: { share: Share }) {
   );
 }
 
-// Vacíos de §7: sin carpetas asignadas (usuario) y sin montajes (admin).
+// Vacíos de §7: sin carpetas asignadas (usuario) y sin montajes (admin). Al
+// admin se le explica cómo añadirlas (ADR 0027 §52), con rutas de ejemplo
+// genéricas: la interfaz no muestra rutas reales del host.
 function EmptyShares({ admin }: { admin: boolean }) {
   return admin ? (
     <EmptyState
       icon={HardDrive}
       title="No hay carpetas montadas"
       description={
-        <p>
-          Monta cada carpeta como subcarpeta de <code>/shares</code> en el contenedor y reinicia
-          Discodrilo para que aparezca aquí.
-        </p>
+        <>
+          <p>
+            Para añadir carpetas, móntalas en <code>/shares</code> y reinicia el contenedor. Por
+            ejemplo:
+          </p>
+          <p className="mx-auto mt-3 w-fit max-w-full rounded-md border border-line bg-sidebar px-3 py-2 text-left text-fg">
+            <code className="break-all">-v /media/fotos:/shares/fotos</code>
+          </p>
+          <p className="mt-3">
+            Cada carpeta nueva empieza sin acceso para los demás usuarios: dáselo desde «Usuarios».
+          </p>
+        </>
       }
     />
   ) : (
     <EmptyState
       icon={FolderLock}
-      title="No tienes carpetas asignadas"
-      description="Pide a un administrador que te dé acceso a alguna carpeta."
+      title="Todavía no tienes acceso a ninguna carpeta"
+      description="Pide al administrador que te dé acceso."
     />
   );
 }

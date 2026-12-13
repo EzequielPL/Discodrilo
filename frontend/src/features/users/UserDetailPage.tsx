@@ -79,8 +79,21 @@ function useRefreshUser(userId: string) {
   };
 }
 
+/**
+ * El usuario es el único administrador (RF-3: no se puede degradar ni borrar).
+ * Con la lista de `/admin/users` (la de «Usuarios», ya en caché casi siempre);
+ * mientras no llega, no se afirma nada.
+ */
+function useIsLastAdmin(user: Pick<UserDetail, "id" | "role">): boolean {
+  const users = useQuery({ queryKey: usersKey, queryFn: api.users, enabled: user.role === "admin" });
+  if (user.role !== "admin" || !users.isSuccess) return false;
+  const admins = users.data.users.filter((item) => item.role === "admin");
+  return admins.length === 1 && admins[0]?.id === user.id;
+}
+
 function ProfileForm({ user }: { user: UserDetail }) {
   const refresh = useRefreshUser(user.id);
+  const lastAdmin = useIsLastAdmin(user);
   const [username, setUsername] = useState(user.username);
   const [role, setRole] = useState<Role>(user.role);
   const [usernameError, setUsernameError] = useState<string | null>(null);
@@ -113,7 +126,7 @@ function ProfileForm({ user }: { user: UserDetail }) {
   return (
     <Section title="Datos">
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
           <TextField
             label="Usuario"
             autoComplete="off"
@@ -128,7 +141,8 @@ function ProfileForm({ user }: { user: UserDetail }) {
             label="Rol"
             value={role}
             onChange={(e) => setRole(e.target.value as Role)}
-            hint="No se puede degradar al último administrador."
+            // Solo cuando aplica (ADR 0027 §61): en los demás era ruido.
+            hint={lastAdmin ? "No se puede degradar al último administrador." : undefined}
           >
             <option value="user">{ROLE_LABELS.user}</option>
             <option value="admin">{ROLE_LABELS.admin}</option>

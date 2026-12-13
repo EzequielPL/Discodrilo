@@ -1,6 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { explorerUrl, row, shareId, testFolder } from "../support/api";
 import { authFile } from "../support/entorno";
 
@@ -88,4 +88,107 @@ test("las subidas continúan al navegar entre pantallas", async ({ page }, info)
   await expect(row(page, "grande.bin")).toBeVisible();
   expect(existsSync(join(folder.dir, "grande.bin"))).toBe(true);
   expect(readFileSync(join(folder.dir, "grande.bin")).length).toBe(size);
+});
+
+/**
+ * Arrastra y suelta un archivo real del disco en el centro de la ventana con el
+ * protocolo de Chromium (`Input.dispatchDragEvent`): a diferencia de un
+ * `DragEvent` sintético, el navegador decide de verdad (efecto, si hay `drop`…).
+ * Devuelve lo que vio un manejador en `window` registrado después de los de la
+ * app: si `dragover` quedó cancelado, con qué efecto, y si llegó el `drop`.
+ */
+interface DropLog {
+  /** `defaultPrevented` de cada `dragover`. */
+  over: boolean[];
+  /** `dropEffect` de cada `dragover`. */
+  effect: string[];
+  drop: boolean;
+}
+
+async function dropRealFile(page: Page, file: string): Promise<DropLog> {
+  await page.evaluate(() => {
+    const log: DropLog = { over: [], effect: [], drop: false };
+    (window as unknown as { __soltar: DropLog }).__soltar = log;
+    addEventListener("dragover", (event) => {
+      log.over.push(event.defaultPrevented);
+      log.effect.push(event.dataTransfer?.dropEffect ?? "");
+    });
+    addEventListener("drop", () => (log.drop = true));
+  });
+  const size = page.viewportSize()!;
+  const point = { x: Math.round(size.width / 2), y: Math.round(size.height / 2) };
+  const cdp = await page.context().newCDPSession(page);
+  const data = { items: [], files: [file], dragOperationsMask: 1 };
+  for (const type of ["dragEnter", "dragOver", "drop"] as const) {
+    await cdp.send("Input.dispatchDragEvent", { type, ...point, data });
+  }
+  await cdp.detach();
+  return page.evaluate(() => (window as unknown as { __soltar: DropLog }).__soltar);
+}
+
+/** Registra las peticiones de subida (plan y tus) que haga la página. */
+function uploadRequests(page: Page) {
+  const seen: string[] = [];
+  page.on("request", (request) => {
+    if (/\/upload-plan|\/uploads/.test(request.url())) seen.push(`${request.method()} ${request.url()}`);
+  });
+  return seen;
+}
+
+/** Archivo del sistema para soltar, en la carpeta de resultados de la prueba. */
+function localFile(info: TestInfo, name: string) {
+  const path = info.outputPath(name);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, "soltado\n");
+  return path;
+}
+
+test.describe("soltar archivos sin permiso de editar (ADR 0027 §54)", () => {
+  test.use({ storageState: authFile("lector") });
+
+  test("con «ver» no hay overlay, no se sube nada y no se sale de la app", async ({ page }, info) => {
+    const uploads = uploadRequests(page);
+    const url = explorerUrl(await shareId());
+    await page.goto(url);
+    // La rejilla y no una fila concreta: en móvil, las carpetas que crean otras
+    // pruebas en la raíz pueden dejar cualquier archivo fuera de la lista virtual.
+    const grid = page.getByRole("grid");
+    await expect(grid.getByRole("row").nth(1)).toBeVisible();
+    const log = await dropRealFile(page, localFile(info, "soltado.txt"));
+    // Cancelado (el navegador no abre el archivo) con el efecto «none»: el cursor
+    // indica que no se puede soltar y el `drop` ni siquiera llega.
+    expect(log.drop).toBe(false);
+    expect(log.over.length).toBeGreaterThan(0);
+    expect(log.over).not.toContain(false);
+    expect(log.effect).not.toContain("copy");
+    expect(log.effect).toContain("none");
+    await expect(page.getByTestId("overlay-arrastre")).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe(url);
+    await expect(grid).toBeVisible();
+    expect(uploads).toEqual([]);
+  });
+
+  test("tampoco fuera del explorador (Inicio)", async ({ page }, info) => {
+    const uploads = uploadRequests(page);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: /^Hola, / })).toBeVisible();
+    const log = await dropRealFile(page, localFile(info, "soltado.txt"));
+    expect(log.drop).toBe(false);
+    expect(log.over.length).toBeGreaterThan(0);
+    expect(log.over).not.toContain(false);
+    expect(new URL(page.url()).pathname).toBe("/");
+    expect(uploads).toEqual([]);
+  });
+});
+
+test("con «editar», soltar un archivo sigue subiéndolo", async ({ page }, info) => {
+  const folder = testFolder(info, "soltar-editar", { "a.txt": "a\n" });
+  await page.goto(explorerUrl(await shareId(), folder.name));
+  await expect(row(page, "a.txt")).toBeVisible();
+  const log = await dropRealFile(page, localFile(info, "soltado.txt"));
+  expect(log.drop).toBe(true);
+  expect(log.effect).toContain("copy");
+  await expect(panel(page).getByText("Completado", { exact: true })).toBeVisible();
+  await expect(row(page, "soltado.txt")).toBeVisible();
+  expect(readFileSync(join(folder.dir, "soltado.txt"), "utf8")).toBe("soltado\n");
 });

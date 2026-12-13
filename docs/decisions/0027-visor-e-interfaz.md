@@ -320,3 +320,125 @@ maqueta «C · Bienvenida + mosaico»:
     permiso (§38, sin estirarse) y «X libres». Los estados de carga, error y vacío
     no cambian; la franja muestra el saludo sin cifras mientras tanto. No se
     añaden datos al backend.
+
+## Precisiones (2026-12-13, bloque 8)
+Ayuda para añadir carpetas, soltar sin permiso y repaso visual (no cambia lo
+anterior; lo completa; solo frontend):
+52. **Cómo se añaden carpetas** (RF-3, §4 de los requisitos): las carpetas son
+    subdirectorios montados en `/shares` y se detectan al arrancar, así que la
+    interfaz no las crea; lo explica. Inicio sin carpetas, admin: «Para añadir
+    carpetas, móntalas en `/shares` y reinicia el contenedor. Por ejemplo:» con
+    `-v /media/fotos:/shares/fotos` en un bloque de código (rutas de ejemplo
+    genéricas, nunca rutas reales del host) y «Cada carpeta nueva empieza sin
+    acceso para los demás usuarios: dáselo desde «Usuarios»». Sin enlace a la
+    documentación: el repositorio de GitHub no es público y no hay otra URL
+    fiable. Inicio sin carpetas, usuario: «Todavía no tienes acceso a ninguna
+    carpeta» / «Pide al administrador que te dé acceso.». Inicio con carpetas,
+    solo admin: bajo el mosaico, una línea `text-sm text-muted` (no un aviso)
+    «¿Más carpetas? Móntalas en `/shares` y reinicia el contenedor.».
+53. **Aviso de carpetas sin acceso en «Usuarios»**: `Alert` informativo «Nadie más
+    tiene acceso a: fotos, películas. Asigna permisos desde cada usuario.» con
+    los shares presentes (`available`) que ningún usuario no admin tiene en
+    `ver` o `editar`. `GET /admin/users` solo da contadores por usuario (que
+    además cuentan shares ausentes), así que se pide `GET /admin/users/{id}` de
+    cada usuario no admin con algún permiso (los que no tienen ninguno no
+    aportan nada); son consultas baratas, pocas en un servidor doméstico, y
+    quedan en la caché que usa la ficha del usuario. Sin usuarios no admin no se
+    pide nada ni se avisa; mientras falte un dato o si alguno falla, tampoco (no
+    se avisa a medias). El backend no cambia.
+54. **Soltar archivos donde no se puede subir**: `blockStrayFileDrops`
+    (`features/transfers/fileDrop.ts`), instalado una vez en `App`, escucha
+    `dragover` y `drop` en `window`: si el arrastre trae archivos (`Files`) y nadie
+    lo ha aceptado antes (`defaultPrevented`, que pone el overlay de §47 en
+    `document`), cancela el comportamiento por defecto con `dropEffect = "none"`.
+    Así el navegador no abre el archivo (sacando al usuario de la app) sin
+    permiso, con montaje `ro` ni fuera del explorador, el cursor indica que no se
+    puede soltar y el `drop` ni siquiera llega. No muestra nada ni sube nada (§7:
+    overlay solo con `editar`); texto y enlaces arrastrados no se tocan. La E2E
+    usa arrastres reales de Chromium (`Input.dispatchDragEvent`): en un
+    `DataTransfer` sintético `dropEffect` no se puede escribir.
+55. **Repaso visual** (390×844, 1280×720 y 1920×1080, claro y oscuro): sin scroll
+    horizontal en ninguna pantalla. Se corrigen tres defectos: en móvil, con solo
+    «share › actual», la miga del share se recortaba al 24 % («Document…») y pasa
+    a un tope del 60 % (con «…» intermedio sigue el 24 %); en la barra de
+    selección móvil «Renombrar» se cortaba («Renombr…») y se reducen sus rellenos
+    (`px-0.5`, `gap-0.5`, `ml-1`); en «Usuarios», la región `aria-live` vacía
+    sumaba un `gap-6` de más bajo el título y queda fuera del flujo mientras está
+    vacía (`empty:absolute`, no `hidden`, para seguir anunciando).
+
+## Precisiones (2026-12-13, bloque 9)
+Repaso visual de disposición (no cambia lo anterior salvo donde se indica; solo
+frontend, sin cambios de API):
+56. **Bienvenida y login sin scroll en portátiles**: con la escala de 112,5 %
+    (§50) la bienvenida medía 819 px de alto y a 1280×720 dejaba «Crear
+    administrador» fuera de la pantalla. Desde `lg` se reducen los márgenes
+    verticales (columna `py-6` en vez de `py-8`; formulario `py-4` en vez de
+    `py-12`, ya centrado en el alto) y el bloque del formulario pasa de
+    `max-w-sm` a `max-w-md`, así que «Te damos la bienvenida» cabe en una línea y
+    el texto en dos; los campos empiezan `mt-6`. Cabe sin scroll a 1280×720,
+    1366×768 y 1920×1080 (también el login, que ya cabía); móvil y tableta no
+    cambian. Con errores de validación puede aparecer scroll, como antes.
+57. **«Usuarios» en móvil**: por debajo de `sm` (el mismo corte compacto del
+    explorador, `useCompactLayout`) la tabla se sustituye por una lista
+    (`<ul aria-label="Usuarios">`) de filas apiladas: nombre (enlace a la ficha,
+    con «(tú)»), «Rol · resumen de permisos» en `text-sm muted` y «Borrar»
+    (`danger`, 44 px) siempre visible a la derecha. Desde `sm`, la tabla de
+    siempre. Se renderiza una sola de las dos (no ambas ocultando una con CSS),
+    para no duplicar nombres accesibles. Sin scroll horizontal a 390 px.
+58. **Panel de subidas en escritorio**: pasa de abajo a la izquierda (tapaba el
+    menú lateral) a **abajo a la derecha** (`right-4 bottom-4`, 26rem de ancho,
+    alto máximo 45dvh en vez de 60dvh para que quede sitio para la lista a
+    1280×720), dentro del área de contenido: no se cruza con el menú lateral
+    desde `md` (a 768 px empieza en x = 336 px; el menú acaba en 240). En móvil
+    sigue siendo la hoja inferior a ancho completo. El panel mide lo que ocupa
+    abajo (`features/transfers/panelSpace.ts`: de su borde superior al pie de
+    la ventana, con `ResizeObserver`; 0 sin panel) y lo publica como
+    `useUploadPanelSpace()` y como `--upload-panel-space` en `html`. Con eso se
+    reserva el hueco: en la lista del explorador de escritorio, `paddingEnd` del
+    virtualizador (lo que tapa el panel más 0,5rem, menos el margen inferior de
+    la caja) solo si las filas llegarían bajo el panel, de modo que al final de
+    la lista la última fila queda encima y se puede pulsar (abierto o
+    minimizado) sin scroll de página; en las demás páginas, `padding-bottom` de
+    `main` (al menos el `p-6` de siempre); en el explorador móvil, el
+    espaciador final mide lo mismo (antes, `h-14` fijo, que solo cubría el
+    panel minimizado). Los avisos de escritorio (abajo a la derecha, §27) suben
+    por encima del panel (`bottom: calc(var(--upload-panel-space) + 1rem)`).
+59. **Mismo contenedor en todas las páginas**: Papelera, Mi cuenta, Usuarios, la
+    ficha de usuario y el 404 usan el contenedor del explorador y el Inicio
+    (`max-w-7xl`, `mx-auto`, mismo relleno), en lugar de la columna `max-w-4xl`
+    centrada (sustituye la segunda mitad del §20), para que el contenido no
+    salte al cambiar de página; a 1280 y 1920 px el título de cada página
+    empieza en el mismo x. Solo el explorador y el Inicio ocupan además el alto
+    restante (flex). Los formularios conservan un ancho de lectura dentro de su
+    tarjeta, alineados a la izquierda: contraseñas `max-w-sm` (como antes), datos
+    del usuario y alta de usuario `max-w-2xl`, matriz de permisos `max-w-3xl`.
+60. **Inicio sin carpetas**: no se muestra la franja de bienvenida (§51), que
+    quedaba casi vacía (sin cifras) y con una flecha de subir para quien no
+    puede subir nada. Queda «Hola, <usuario>» como `h1` de página (`text-2xl`
+    en negrita, como el resto de títulos) y debajo el estado vacío del bloque 8
+    (§52, admin o usuario), cuyo icono Lucide en círculo (`HardDrive` o
+    `FolderLock`) ya es la ilustración neutra. Con carpetas, la franja sigue
+    igual, pero la ilustración (`FolderIllustration`, nueva prop `upload`) solo
+    lleva la flecha de subir si hay algún share donde se puede escribir
+    (`editar` y no `ro`, la misma regla de las cifras); si no, la ventana con
+    carpetas sin flecha. Mientras carga, la franja sin cifras ni flecha.
+61. **Aviso del último administrador**: «No se puede degradar al último
+    administrador.» (pista del campo «Rol» de la ficha) solo aparece si el
+    usuario de la ficha es admin y es el único admin, según `GET /admin/users`
+    (la misma consulta y caché de «Usuarios»; solo se pide si el usuario es
+    admin). En usuarios normales, o mientras no se sabe, no se muestra. El
+    servidor sigue rechazando con 409 la degradación (RF-3).
+62. **«Nueva carpeta» como botón de la barra** (sustituye, en escritorio, a
+    «Nueva carpeta» dentro de «Subir» del §22 y del §44): desde `sm` (el mismo
+    corte que el resto de la barra de escritorio; a 768 px con menú lateral
+    caben «Subir», «Nueva carpeta» y «Descargar carpeta» en una línea) es un
+    botón `secondary` con `FolderPlus`, entre «Subir» y «Descargar carpeta»,
+    solo con `editar` en un share que no es `ro`. El menú «Subir» queda con
+    Archivos y Carpeta (también el «Subir ▾» de la carpeta vacía, que solo
+    existe en escritorio y ya ofrece «Crear carpeta»). «Subir» sigue siendo el
+    único botón primario. Con selección, «Nueva carpeta» se oculta (no actúa
+    sobre la selección) y «Descargar carpeta» se queda, como antes: si se
+    quedaran las dos, la barra contextual dejaría de caber en la misma línea a
+    1440 px (§22; se comprobó: saltaba a una segunda línea); a 1280 px salta,
+    como ya pasaba. En móvil (compacto) no cambia: «Nueva carpeta» sigue dentro
+    del botón flotante «Subir».

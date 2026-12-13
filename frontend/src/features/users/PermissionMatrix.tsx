@@ -37,7 +37,7 @@ export function PermissionMatrix({ shares, value, onChange, disabled }: Permissi
     return <p className="text-sm text-muted">No hay carpetas compartidas detectadas.</p>;
   }
   return (
-    <ul className="divide-y divide-line rounded-md border border-line" aria-label="Permisos por carpeta">
+    <ul className="max-w-3xl divide-y divide-line rounded-md border border-line" aria-label="Permisos por carpeta">
       {shares.map((share) => {
         const current = value[share.id] ?? "none";
         const labelId = `${groupName}-${share.id}-label`;

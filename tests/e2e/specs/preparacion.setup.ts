@@ -11,6 +11,25 @@ setup("bienvenida: validación y creación del primer administrador", async ({ p
   await expect(page.getByRole("heading", { name: "Te damos la bienvenida", level: 1 })).toBeVisible();
   await expect(page).toHaveTitle("Bienvenida — Discodrilo");
 
+  // Cabe sin scroll a 1280×720 y 1366×768 (escala de 112,5 %), y también a
+  // 1920×1080 y en móvil, sin desbordar en horizontal (ADR 0027 §56).
+  const submit = page.getByRole("button", { name: "Crear administrador" });
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 1366, height: 768 },
+    { width: 1920, height: 1080 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(submit).toBeInViewport({ ratio: 1 });
+    const scroll = await page.evaluate(() => ({
+      y: document.documentElement.scrollHeight - window.innerHeight,
+      x: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    }));
+    expect(scroll, `bienvenida a ${viewport.width}×${viewport.height}`).toEqual({ y: 0, x: 0 });
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+
   // Errores de validación antes de enviar.
   await page.getByRole("button", { name: "Crear administrador" }).click();
   await expect(page.getByText("Escribe un nombre de usuario.")).toBeVisible();

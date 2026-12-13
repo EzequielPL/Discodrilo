@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { stubCompactScreen } from "../../../tests/explorer";
 import { adminMe, apiError, mockApi, renderApp } from "../../../tests/utils";
 
 const users = {
@@ -18,6 +19,122 @@ describe("Admin › Usuarios", () => {
     expect(rows[1]).toHaveTextContent("Acceso total");
     expect(rows[2]).toHaveTextContent("Ver: 2 · Editar: 1");
     await waitFor(() => expect(document.title).toBe("Usuarios — Discodrilo"));
+  });
+
+  describe("móvil", () => {
+    stubCompactScreen();
+
+    test("lista de filas apiladas en lugar de tabla, con «Borrar» en cada una", async () => {
+      mockApi({ "GET /me": { body: adminMe }, "GET /admin/users": { body: users } });
+      renderApp("/admin/usuarios");
+      // Lista y no tabla (ADR 0027 §57): sin columnas que obliguen a desplazarse.
+      const list = await screen.findByRole("list", { name: "Usuarios" });
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+      const [ana, luis] = within(list).getAllByRole("listitem");
+      expect(ana).toHaveTextContent("ana(tú)");
+      expect(ana).toHaveTextContent("Administrador · Acceso total");
+      expect(luis).toHaveTextContent("Usuario · Ver: 2 · Editar: 1");
+      expect(within(luis!).getByRole("link", { name: "luis" })).toHaveAttribute(
+        "href",
+        "/admin/usuarios/u2",
+      );
+      fireEvent.click(within(luis!).getByRole("button", { name: "Borrar el usuario luis" }));
+      expect(screen.getByRole("dialog", { name: "Borrar usuario" })).toHaveTextContent("¿Borrar a «luis»?");
+    });
+  });
+
+  describe("aviso de carpetas sin acceso", () => {
+    const share = (id: string, name: string, available = true) => ({
+      id,
+      name,
+      available,
+      read_only: false,
+      last_seen_at: "2026-12-06T10:00:00Z",
+    });
+    const shares = {
+      shares: [share("s1", "documentos"), share("s2", "fotos"), share("s3", "películas"), share("s4", "viejo", false)],
+    };
+    const summary = (id: string, username: string, view: number, edit: number) => ({
+      id,
+      username,
+      role: "user",
+      created_at: "2026-12-02T10:00:00Z",
+      permissions: { view, edit },
+    });
+    /** Deja terminar las peticiones simuladas pendientes (shares y detalles). */
+    const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    const detail = (id: string, permissions: { share_id: string; level: string }[]) => ({
+      body: { id, username: id, role: "user", created_at: "", updated_at: "", permissions },
+    });
+
+    test("nombra los shares presentes que ningún otro usuario puede abrir", async () => {
+      const { calls } = mockApi({
+        "GET /me": { body: adminMe },
+        "GET /admin/users": {
+          body: {
+            users: [users.users[0], summary("u2", "luis", 1, 1), summary("u3", "eva", 0, 0)],
+          },
+        },
+        "GET /admin/shares": { body: shares },
+        // El ausente («viejo») no cuenta, y «none» tampoco da acceso.
+        "GET /admin/users/u2": detail("u2", [
+          { share_id: "s1", level: "view" },
+          { share_id: "s4", level: "edit" },
+          { share_id: "s2", level: "none" },
+        ]),
+      });
+      renderApp("/admin/usuarios");
+      const alert = await screen.findByText(/Nadie más tiene acceso a/);
+      expect(alert.closest("[role=status]")).toHaveTextContent(
+        "Aviso: Nadie más tiene acceso a: fotos, películas. Asigna permisos desde cada usuario.",
+      );
+      // Solo se pide el detalle de quien tiene algún permiso.
+      expect(calls.filter((call) => call.path.startsWith("/admin/users/")).map((call) => call.path)).toEqual([
+        "/admin/users/u2",
+      ]);
+    });
+
+    test("sin aviso si todos los shares tienen a alguien", async () => {
+      mockApi({
+        "GET /me": { body: adminMe },
+        "GET /admin/users": { body: { users: [users.users[0], summary("u2", "luis", 3, 0)] } },
+        "GET /admin/shares": { body: shares },
+        "GET /admin/users/u2": detail("u2", [
+          { share_id: "s1", level: "view" },
+          { share_id: "s2", level: "view" },
+          { share_id: "s3", level: "view" },
+        ]),
+      });
+      renderApp("/admin/usuarios");
+      await screen.findByRole("table");
+      await settle();
+      expect(screen.queryByText(/Nadie más/)).not.toBeInTheDocument();
+    });
+
+    test("sin aviso si el admin es el único usuario", async () => {
+      mockApi({
+        "GET /me": { body: adminMe },
+        "GET /admin/users": { body: { users: [users.users[0]] } },
+        "GET /admin/shares": { body: shares },
+      });
+      renderApp("/admin/usuarios");
+      await screen.findByRole("table");
+      await settle();
+      expect(screen.queryByText(/Nadie más/)).not.toBeInTheDocument();
+    });
+
+    test("sin aviso a medias si falla el detalle de algún usuario", async () => {
+      mockApi({
+        "GET /me": { body: adminMe },
+        "GET /admin/users": { body: { users: [users.users[0], summary("u2", "luis", 1, 0)] } },
+        "GET /admin/shares": { body: shares },
+        "GET /admin/users/u2": apiError(500, "INTERNAL", "Fallo"),
+      });
+      renderApp("/admin/usuarios");
+      await screen.findByRole("table");
+      await settle();
+      expect(screen.queryByText(/Nadie más/)).not.toBeInTheDocument();
+    });
   });
 
   test("borrar muestra el error 409 del último admin", async () => {

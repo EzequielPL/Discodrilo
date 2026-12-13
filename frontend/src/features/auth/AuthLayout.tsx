@@ -22,15 +22,15 @@ export function AuthLayout({ title, pageTitle, description, children }: AuthLayo
   useDocumentTitle(pageTitle ?? title);
   return (
     <div className="grid min-h-dvh bg-bg text-fg lg:grid-cols-[minmax(0,1fr)_minmax(0,38%)]">
-      <div className="flex min-w-0 flex-col px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
+      <div className="flex min-w-0 flex-col px-4 py-6 sm:px-8 lg:px-12">
         <header>
           <Brand />
         </header>
-        <main className="flex flex-1 items-center justify-center py-10 sm:py-12">
-          <div className="w-full max-w-sm">
+        <main className="flex flex-1 items-center justify-center py-10 sm:py-12 lg:py-4">
+          <div className="w-full max-w-sm lg:max-w-md">
             <h1 className="text-3xl font-bold tracking-tight text-balance sm:text-4xl">{title}</h1>
             {description && <p className="mt-2 text-base text-muted">{description}</p>}
-            <div className="mt-8">{children}</div>
+            <div className="mt-8 lg:mt-6">{children}</div>
           </div>
         </main>
       </div>

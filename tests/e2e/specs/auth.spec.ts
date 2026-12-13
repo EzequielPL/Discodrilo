@@ -35,6 +35,24 @@ test("login: marca, formulario y panel decorativo solo en escritorio", async ({ 
   expect(button!.height).toBeGreaterThanOrEqual(44);
 });
 
+test("login: cabe sin scroll a 1280×720, 1366×768 y 1920×1080 (ADR 0027 §56)", async ({ page }, info) => {
+  test.skip(isMobile(info), "Solo en el proyecto «escritorio»");
+  await page.goto("/login");
+  const submit = page.getByRole("button", { name: "Entrar" });
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 1366, height: 768 },
+    { width: 1920, height: 1080 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(submit).toBeInViewport({ ratio: 1 });
+    const scroll = await page.evaluate(
+      () => document.documentElement.scrollHeight - window.innerHeight,
+    );
+    expect(scroll, `login a ${viewport.width}×${viewport.height}`).toBeLessThanOrEqual(0);
+  }
+});
+
 test("login: error de credenciales y retorno a la ruta original", async ({ page }) => {
   const target = explorerUrl(await shareId(), "Proyectos");
   await page.goto(target);

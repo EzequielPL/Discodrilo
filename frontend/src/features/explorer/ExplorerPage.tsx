@@ -15,6 +15,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useCurrentUser } from "@/features/auth/session";
 import { PermissionBadge } from "@/features/shares/PermissionBadge";
 import { DropOverlay } from "@/features/transfers/DropOverlay";
+import { useUploadPanelSpace } from "@/features/transfers/panelSpace";
 import { UploadMenu } from "@/features/transfers/UploadMenu";
 import { useUploads } from "@/features/transfers/UploadsProvider";
 import { useUploadFlow } from "@/features/transfers/useUploadFlow";
@@ -300,6 +301,7 @@ function FolderView({
   const uploadFlow = useUploadFlow({ shareId, shareName, folder: path });
   // En móvil, el panel de subidas ocupa la franja inferior: lo flotante se eleva.
   const panelShown = useUploads().state.items.length > 0;
+  const panelSpace = useUploadPanelSpace();
 
   const { fetchNextPage } = listing;
   const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage]);
@@ -493,11 +495,12 @@ function FolderView({
         onDownloadFolder={() => downloads.downloadFolder(path)}
         onClear={clearSelection}
         edit={edit}
+        // En escritorio «Nueva carpeta» es un botón de la barra (§62): el menú
+        // queda con Archivos y Carpeta.
         upload={
           <UploadMenu
             onPicked={(picked) => void uploadFlow.start(picked)}
             pending={uploadFlow.pending}
-            onNewFolder={edit.onNewFolder}
           />
         }
       />
@@ -524,7 +527,6 @@ function FolderView({
               variant="link"
               onPicked={(picked) => void uploadFlow.start(picked)}
               pending={uploadFlow.pending}
-              onNewFolder={edit.onNewFolder}
             />
           }
         />
@@ -572,7 +574,11 @@ function FolderView({
       )}
       {/* Móvil: la lista se desplaza con la página; el panel de subidas y la
           barra o el botón flotante no deben tapar la última fila. */}
-      {compact && panelShown && <div aria-hidden="true" className="h-14" />}
+      {compact && panelShown && (
+        // Lo que mide el panel (minimizado o desplegado, §58), al menos la franja
+        // del panel minimizado.
+        <div aria-hidden="true" className="min-h-14" style={{ height: panelSpace }} />
+      )}
       {canEdit && (
         <DropOverlay
           destination={[shareName, ...splitPath(path)].join(" › ")}

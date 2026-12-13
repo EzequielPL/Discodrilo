@@ -57,7 +57,7 @@ export function CreateUserForm({ onCreated }: { onCreated: (username: string) =>
   return (
     <Section title="Nuevo usuario">
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
           <TextField
             label="Usuario"
             autoComplete="off"

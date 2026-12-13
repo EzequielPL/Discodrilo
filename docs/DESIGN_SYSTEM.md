@@ -85,11 +85,13 @@ sistema, como exige §6.
 
 ## Disposición (ADR 0027, precisiones de 2026-12-10)
 
-- Ancho del contenido: `max-w-7xl` en el explorador y el Inicio (§51) y
-  `max-w-4xl` en el resto.
+- Ancho del contenido: `max-w-7xl` en todas las páginas (§59; antes, solo el
+  explorador y el Inicio, §51, y `max-w-4xl` en el resto); los formularios
+  limitan su ancho dentro, alineados a la izquierda.
 - Un solo botón primario por barra («Subir» en el explorador); las acciones sobre
   la selección solo aparecen cuando hay selección.
-- Avisos (toasts): arriba en móvil (`top-20`), abajo a la derecha desde `sm`.
+- Avisos (toasts): arriba en móvil (`top-20`), abajo a la derecha desde `sm`
+  (por encima del panel de subidas si está abierto, §58).
 - Áreas táctiles de 44 px en móvil (migas, barra de selección, menús, casillas,
   que ocupan toda su celda). Sin colores nuevos: se usan los tokens de arriba.
 
@@ -163,3 +165,40 @@ sistema, como exige §6.
   icono `size-12 rounded-md`: `accent` sobre `selection` (4.97 / 7.55) si se puede
   escribir, `muted` sobre `sidebar` (AA, fase 5) si solo ver o montaje `ro`
   (decorativo en ambos casos: el permiso lo dice la insignia).
+
+## Precisiones (2026-12-13, bloque 8)
+
+- **Ayuda en el Inicio** (ADR 0027 §52): el ejemplo de montaje va en un bloque
+  `bg-sidebar` con borde `line`, `rounded-md` y texto `fg` en Geist Mono (`fg` sobre
+  `sidebar`: 13.10–14.73 / ≥ 11); la línea «¿Más carpetas?» del admin es texto
+  `text-sm text-muted` sobre `bg` (5.60 / 6.90), no un aviso.
+- **Aviso de carpetas sin acceso** (§53): `Alert tone="info"` (ver «Aviso
+  informativo»).
+- **Regiones vivas en columnas con `gap`**: si están vacías casi siempre, se sacan
+  del flujo con `empty:absolute` (no `hidden`, que las quitaría del árbol de
+  accesibilidad), para no sumar un hueco (§55).
+
+## Precisiones (2026-12-13, bloque 9)
+
+- **Bienvenida y login** (ADR 0027 §56): desde `lg`, columna `py-6`, formulario
+  `py-4` y `max-w-md`, campos a `mt-6`; caben sin scroll a 1280×720 y 1366×768.
+- **Listas en móvil** (§57): una tabla que no cabe a 390 px se sustituye por
+  una lista de filas apiladas (`ul` con `aria-label`, fondo `surface`, borde
+  `line`, `divide-y`): enlace `accent` (5.58 / 8.79), línea secundaria `text-sm
+  muted` (5.88 / 5.81) y la acción a la derecha con 44 px. Se renderiza una u
+  otra según `useCompactLayout`, nunca ambas.
+- **Panel de subidas** (§58): abajo a la derecha del contenido desde `sm`
+  (`right-4 bottom-4`, `w-[26rem]`, `max-h-[45dvh]`); lo que tapa se publica
+  como `--upload-panel-space` (px) en `html` y `useUploadPanelSpace()`, y se
+  reserva al final de la lista o de la página. Sin colores nuevos.
+- **Contenedor** (§59): `mx-auto w-full max-w-7xl` y el relleno de `main` en
+  todas las páginas. Anchos de lectura dentro: `max-w-sm` (contraseñas),
+  `max-w-2xl` (datos y alta de usuario), `max-w-3xl` (matriz de permisos).
+- **Inicio sin carpetas** (§60): `h1` «Hola, <usuario>» `text-2xl font-bold` sin
+  franja, y el `EmptyState` (icono `accent` sobre `selection`: 4.97 / 7.55).
+  `FolderIllustration upload={false}` quita la flecha de subir (trazo `accent`)
+  cuando no se puede escribir en ningún share.
+- **Barra del explorador** (§62): desde `sm`, «Subir» (`primary`), «Nueva
+  carpeta» (`secondary`, `FolderPlus`) y «Descargar carpeta» (`secondary`); el
+  menú «Subir» con Archivos y Carpeta; con selección, «Nueva carpeta» se oculta.
+  En móvil, «Nueva carpeta» sigue en el botón flotante.

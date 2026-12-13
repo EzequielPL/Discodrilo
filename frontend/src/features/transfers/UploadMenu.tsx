@@ -22,15 +22,16 @@ interface UploadMenuProps {
   variant?: "toolbar" | "fab" | "link";
   /** Desplaza el botón flotante para no tapar el panel de subidas minimizado. */
   raised?: boolean;
-  /** Añade «Nueva carpeta» al final del menú (el explorador con permiso de edición). */
+  /** Añade «Nueva carpeta» al final del menú (botón flotante del explorador móvil). */
   onNewFolder?: () => void;
 }
 
 /**
  * Menú «Subir» con «Archivos» y «Carpeta» (§7). Cada opción abre un selector
  * nativo: `multiple` para archivos y `webkitdirectory` para una carpeta completa.
- * En el explorador incluye además «Nueva carpeta»: todo lo que añade contenido
- * está en el único botón primario.
+ * En el botón flotante del explorador móvil incluye además «Nueva carpeta»: todo
+ * lo que añade contenido está en el único botón primario. En escritorio «Nueva
+ * carpeta» es un botón aparte de la barra (ADR 0027 §62).
  */
 export function UploadMenu({
   onPicked,

@@ -1,16 +1,14 @@
 import { Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { hasFiles } from "./fileDrop";
 import { collectDropped, entriesFromDataTransfer, type Picked } from "./files";
-
-function hasFiles(event: DragEvent): boolean {
-  return Array.from(event.dataTransfer?.types ?? []).includes("Files");
-}
 
 /**
  * Overlay de arrastrar y soltar (§7). Solo se monta con permiso `editar` en un
- * share escribible: sin él, arrastrar archivos no muestra nada. Acepta archivos y
- * carpetas (se recorren con `webkitGetAsEntry`).
+ * share escribible: sin él, arrastrar archivos no muestra nada (y
+ * `blockStrayFileDrops` impide que el navegador abra lo soltado). Acepta archivos
+ * y carpetas (se recorren con `webkitGetAsEntry`).
  */
 export function DropOverlay({
   destination,

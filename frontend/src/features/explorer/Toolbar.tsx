@@ -1,4 +1,13 @@
-import { Download, FolderDown, FolderInput, Pencil, Trash2, X, type LucideIcon } from "lucide-react";
+import {
+  Download,
+  FolderDown,
+  FolderInput,
+  FolderPlus,
+  Pencil,
+  Trash2,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 
@@ -26,12 +35,14 @@ interface ToolbarProps {
   onDownloadFolder: () => void;
   onClear: () => void;
   edit: EditHandlers;
-  /** Menú «Subir» con «Nueva carpeta» (solo con editar; en móvil es el botón flotante). */
+  /** Menú «Subir» (solo con editar; en móvil es el botón flotante). */
   upload?: ReactNode;
 }
 
 /**
- * Barra del explorador: «Subir» (único botón primario) y «Descargar carpeta».
+ * Barra del explorador: «Subir» (único botón primario), «Nueva carpeta» (solo
+ * con editar; en móvil sigue dentro del botón flotante «Subir», ADR 0027 §62) y
+ * «Descargar carpeta».
  * Las acciones sobre la selección solo aparecen cuando hay algo seleccionado:
  * en escritorio, a continuación, como barra contextual; en móvil, en la barra
  * inferior (SelectionBar). El recuento se anuncia desde una región viva que
@@ -52,7 +63,19 @@ export function Toolbar({
   const inline = !compact && selected > 0;
   return (
     <div role="toolbar" aria-label="Acciones" className="flex min-h-10 flex-wrap items-center gap-2 sm:min-h-12">
-      {canEdit && !compact && upload}
+      {canEdit && !compact && (
+        <>
+          {upload}
+          {/* Con selección se oculta: deja sitio a la barra contextual, que así
+              sigue en la misma línea a 1440 px (§22, §62). */}
+          {selected === 0 && (
+            <Button variant="secondary" onClick={edit.onNewFolder}>
+              <FolderPlus aria-hidden="true" className="size-4" />
+              Nueva carpeta
+            </Button>
+          )}
+        </>
+      )}
       <Button
         variant="secondary"
         onClick={onDownloadFolder}
@@ -185,7 +208,7 @@ export function SelectionBar({
         {selected}
         <span className="sr-only"> {selected === 1 ? "seleccionado" : "seleccionados"}</span>
       </p>
-      <div className="ml-2 flex min-w-0 flex-1 justify-end gap-1">
+      <div className="ml-1 flex min-w-0 flex-1 justify-end gap-0.5">
         <BarButton
           icon={Download}
           label={archivePending ? "Preparando…" : "Descargar"}
@@ -221,7 +244,7 @@ function BarButton({
       onClick={onClick}
       disabled={busy}
       aria-busy={busy || undefined}
-      className="inline-flex min-h-12 min-w-11 max-w-20 flex-1 flex-col items-center justify-center gap-0.5 rounded-sm px-1 text-xs font-medium text-fg hover:bg-selection disabled:cursor-not-allowed disabled:opacity-60"
+      className="inline-flex min-h-12 min-w-11 max-w-20 flex-1 flex-col items-center justify-center gap-0.5 rounded-sm px-0.5 text-xs font-medium text-fg hover:bg-selection disabled:cursor-not-allowed disabled:opacity-60"
     >
       <Icon aria-hidden="true" className="size-5 shrink-0" />
       <span className="max-w-full truncate">{label}</span>

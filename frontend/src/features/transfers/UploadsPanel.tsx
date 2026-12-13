@@ -16,6 +16,7 @@ import { useEffect, useId, useRef } from "react";
 import { formatBytes } from "@/lib/format";
 import type { UploadConflict, UploadPolicy } from "@/types/api";
 import { CONFLICT_MESSAGES } from "./errors";
+import { usePublishPanelSpace } from "./panelSpace";
 import { remainingSeconds, summarize, type ItemStatus, type UploadItem } from "./state";
 import { useUploads } from "./UploadsProvider";
 
@@ -154,6 +155,7 @@ export function UploadsPanel() {
   const listId = useId();
   const panelRef = useRef<HTMLElement>(null);
   const visibleNow = items.length > 0 || shown;
+  usePublishPanelSpace(panelRef, visibleNow);
 
   // Abierto desde el menú: el foco pasa al panel para que el teclado llegue a él.
   useEffect(() => {
@@ -190,7 +192,7 @@ export function UploadsPanel() {
       tabIndex={-1}
       aria-labelledby={titleId}
       data-upload-panel=""
-      className="fixed inset-x-0 bottom-0 z-30 flex max-h-[70dvh] flex-col rounded-t-lg border border-line bg-surface text-fg shadow-lg sm:inset-x-auto sm:bottom-4 sm:left-4 sm:max-h-[60dvh] sm:w-[26rem] sm:rounded-lg"
+      className="fixed inset-x-0 bottom-0 z-30 flex max-h-[70dvh] flex-col rounded-t-lg border border-line bg-surface text-fg shadow-lg sm:inset-x-auto sm:bottom-4 sm:right-4 sm:max-h-[45dvh] sm:w-[26rem] sm:max-w-[calc(100vw-2rem)] sm:rounded-lg"
     >
       <p aria-live="polite" className="sr-only">
         {liveText(items)}

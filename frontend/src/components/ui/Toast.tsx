@@ -84,7 +84,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className="pointer-events-none fixed inset-x-4 top-20 z-50 flex flex-col items-stretch gap-2 sm:inset-x-auto sm:top-auto sm:bottom-4 sm:right-4 sm:w-96">
+      <div className="pointer-events-none fixed inset-x-4 top-20 z-50 flex flex-col items-stretch gap-2 sm:inset-x-auto sm:top-auto sm:bottom-[calc(var(--upload-panel-space,0px)+1rem)] sm:right-4 sm:w-96">
         <ToastRegion
           live="polite"
           items={items.filter((item) => item.tone === "success")}

@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { Outlet, useMatch, useNavigate } from "react-router";
 import { Brand } from "@/components/ui/Brand";
 import { Button } from "@/components/ui/Button";
@@ -15,12 +15,13 @@ export function AppShell() {
   const me = useCurrentUser();
   const navigate = useNavigate();
   const uploads = useUploads();
-  // El explorador (tabla de cuatro columnas) y el Inicio (mosaico de carpetas,
-  // ADR 0027 §51) aprovechan el ancho; el resto de páginas (formularios, listas)
-  // conserva una medida de lectura cómoda.
+  // Todas las páginas usan el mismo contenedor (`max-w-7xl`, ADR 0027 §59), para
+  // que el contenido no salte al cambiar de página; los formularios limitan su
+  // propio ancho de lectura, alineados a la izquierda. El explorador y el Inicio
+  // además ocupan el alto restante (la carpeta vacía llega al pie, §44).
   const explorer = useMatch("/s/:shareId/*") !== null;
   const home = useMatch({ path: "/", end: true }) !== null;
-  const wide = explorer || home;
+  const fill = explorer || home;
   // Hueco de la barra superior para el buscador del explorador (ADR 0027 §46).
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
 
@@ -66,10 +67,16 @@ export function AppShell() {
             <Sidebar />
             {/* En columna para que el explorador pueda ocupar el alto que queda
                 (la carpeta vacía de escritorio llega al pie de la ventana, §44). */}
-            <main id="contenido" tabIndex={-1} className="flex min-w-0 flex-1 flex-col p-4 sm:p-6">
-              <div
-                className={`mx-auto w-full ${wide ? "flex max-w-7xl flex-1 flex-col" : "max-w-4xl"}`}
-              >
+            <main
+              id="contenido"
+              tabIndex={-1}
+              className="flex min-w-0 flex-1 flex-col p-4 sm:p-6 sm:pb-[max(1.5rem,calc(var(--upload-panel-space,0px)+0.5rem))]"
+              // Lo que tapa el panel de subidas (abajo a la derecha en escritorio,
+              // §58) se reserva al final de la página; el explorador lo reserva
+              // al final de su propia lista.
+              style={explorer ? ({ "--upload-panel-space": "0px" } as CSSProperties) : undefined}
+            >
+              <div className={`mx-auto w-full max-w-7xl ${fill ? "flex flex-1 flex-col" : ""}`}>
                 <Outlet />
               </div>
             </main>

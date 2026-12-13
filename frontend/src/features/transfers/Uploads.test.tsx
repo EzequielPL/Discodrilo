@@ -168,7 +168,7 @@ function panel() {
 }
 
 describe("Subir › visibilidad por permiso", () => {
-  test("menú Subir con Archivos, Carpeta y Nueva carpeta solo con editar en un share escribible", async () => {
+  test("menú Subir con Archivos y Carpeta solo con editar en un share escribible", async () => {
     setup();
     await dataRows();
     const button = screen.getByRole("button", { name: "Subir" });
@@ -176,12 +176,14 @@ describe("Subir › visibilidad por permiso", () => {
     fireEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
     const items = within(screen.getByRole("menu")).getAllByRole("menuitem");
-    expect(items.map((item) => item.textContent)).toEqual(["Archivos", "Carpeta", "Nueva carpeta"]);
+    // En escritorio «Nueva carpeta» es un botón aparte de la barra (ADR 0027 §62).
+    expect(items.map((item) => item.textContent)).toEqual(["Archivos", "Carpeta"]);
     fireEvent.keyDown(items[0]!, { key: "ArrowDown" });
     expect(items[1]).toHaveFocus();
     fireEvent.keyDown(items[1]!, { key: "ArrowDown" });
-    expect(items[2]).toHaveFocus();
-    fireEvent.keyDown(items[2]!, { key: "ArrowUp" });
+    expect(items[0]).toHaveFocus();
+    fireEvent.keyDown(items[0]!, { key: "ArrowUp" });
+    expect(items[1]).toHaveFocus();
     fireEvent.keyDown(items[1]!, { key: "Escape" });
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(button).toHaveFocus();
@@ -217,6 +219,8 @@ describe("Subir › visibilidad por permiso", () => {
     test("botón flotante de subida solo con editar, también con Nueva carpeta", async () => {
       setup();
       await dataRows();
+      // En móvil «Nueva carpeta» sigue dentro de «Subir», no en la barra (ADR 0027 §62).
+      expect(screen.queryByRole("button", { name: "Nueva carpeta" })).not.toBeInTheDocument();
       const fab = screen.getByRole("button", { name: "Subir" });
       fireEvent.click(fab);
       const items = within(screen.getByRole("menu")).getAllByRole("menuitem");

@@ -35,13 +35,14 @@ function dialog() {
   return screen.getByRole("dialog");
 }
 
-/** «Nueva carpeta» está dentro del menú «Subir». */
+/** En escritorio, «Nueva carpeta» es un botón de la barra, junto a «Subir» (ADR 0027 §62). */
 function openNewFolder() {
-  const upload = screen.getByRole("button", { name: "Subir" });
-  upload.focus();
-  fireEvent.click(upload);
-  fireEvent.click(within(screen.getByRole("menu", { name: "Subir" })).getByRole("menuitem", { name: "Nueva carpeta" }));
-  return upload;
+  const button = within(screen.getByRole("toolbar", { name: "Acciones" })).getByRole("button", {
+    name: "Nueva carpeta",
+  });
+  button.focus();
+  fireEvent.click(button);
+  return button;
 }
 
 function posts(calls: ReturnType<typeof mockApi>["calls"], path: string) {
@@ -112,11 +113,10 @@ describe("Explorador › Nueva carpeta", () => {
     expect(nueva).toHaveAttribute("aria-selected", "true");
   });
 
-  test("Cancelar cierra y devuelve el foco al botón Subir", async () => {
+  test("Cancelar cierra y devuelve el foco al botón Nueva carpeta", async () => {
     setup({}, { route: "/s/s1/Documentos" });
     await dataRows();
     const opener = openNewFolder();
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     fireEvent.click(within(dialog()).getByRole("button", { name: "Cancelar" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(opener).toHaveFocus();

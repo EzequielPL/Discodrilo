@@ -64,12 +64,12 @@ test.describe("con `editar`", () => {
       const style = await zone.evaluate((el) => getComputedStyle(el).borderStyle);
       expect(style).toBe("dashed");
 
-      // «Subir ▾» abre el mismo menú que la barra.
+      // «Subir ▾» abre el mismo menú que la barra (en escritorio, sin «Nueva
+      // carpeta», que es un botón aparte, §62).
       await zone.getByRole("button", { name: "Subir archivos o carpetas" }).click();
       await expect(page.getByRole("menu", { name: "Subir" }).getByRole("menuitem")).toHaveText([
         "Archivos",
         "Carpeta",
-        "Nueva carpeta",
       ]);
       await page.keyboard.press("Escape");
       await expect(page.getByRole("menu")).toHaveCount(0);

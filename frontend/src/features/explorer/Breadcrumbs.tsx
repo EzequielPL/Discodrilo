@@ -21,6 +21,9 @@ export function Breadcrumbs({ shareId, shareName, path, compact }: BreadcrumbsPr
   const hidden = compact && items.length > 3 ? items.slice(1, -2) : [];
   const visible = hidden.length > 0 ? [items[0]!, ...items.slice(-2)] : items;
   const height = compact ? "min-h-11" : "min-h-8";
+  // Móvil: tope de cada miga anterior a la actual. Con solo «share › actual» hay
+  // sitio para más (con el 24 % «Documentos» se recortaba sin necesidad).
+  const parentWidth = visible.length === 2 ? "max-w-[60%]" : "max-w-[24%]";
 
   return (
     <nav aria-label="Ruta">
@@ -50,7 +53,7 @@ export function Breadcrumbs({ shareId, shareName, path, compact }: BreadcrumbsPr
             <li
               key={item.path || "/"}
               className={`flex min-w-0 items-center gap-1 ${
-                compact ? (last ? "flex-1" : "max-w-[24%] shrink-0") : ""
+                compact ? (last ? "flex-1" : `${parentWidth} shrink-0`) : ""
               }`}
             >
               {!(compact && first) && <Separator />}

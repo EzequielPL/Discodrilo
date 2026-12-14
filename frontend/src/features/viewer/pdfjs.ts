@@ -8,7 +8,7 @@ import {
   type PDFDocumentProxy,
 } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { canvasSize, clampScale } from "./pdfScale";
+import { canvasSize, clampRenderScale } from "./pdfScale";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -19,7 +19,8 @@ export interface PdfDocument {
   numPages: number;
   /**
    * Pinta la página `number` (desde 1) en `canvas` a `scale` (CSS, acotada a
-   * 0,25–4) × devicePixelRatio, con el canvas limitado a 2^24 píxeles.
+   * 0,0625–16: ajustar por zoom) × devicePixelRatio, con el canvas limitado a 2^24
+   * píxeles. Solo cambia el canvas al terminar; su tamaño en pantalla, el del hueco.
    */
   renderPage(number: number, canvas: HTMLCanvasElement, scale: ScaleRequest): PdfRender;
   /** Tamaño de la página `number` a escala 1 (px CSS, ya rotada). */
@@ -93,26 +94,38 @@ function wrap(doc: PDFDocumentProxy): PdfDocument {
       const promise = doc.getPage(number).then(async (page) => {
         if (cancelled) throw new DOMException("Cancelado", "AbortError");
         const base = page.getViewport({ scale: 1 });
-        const scale = clampScale(
+        const scale = clampRenderScale(
           "scale" in request ? request.scale : request.fitWidth / base.width,
         );
         const viewport = page.getViewport({ scale });
         const size = canvasSize(viewport.width, viewport.height, window.devicePixelRatio || 1);
-        canvas.width = size.width;
-        canvas.height = size.height;
-        canvas.style.width = `${size.cssWidth}px`;
-        canvas.style.height = `${size.cssHeight}px`;
+        // Se pinta en un canvas aparte y se copia al terminar: al cambiar el zoom
+        // la página no se queda en blanco mientras tanto (ADR 0027 §65). El
+        // tamaño en pantalla lo pone el hueco de la página (el canvas lo ocupa).
+        const buffer = document.createElement("canvas");
+        buffer.width = size.width;
+        buffer.height = size.height;
         const { ratio } = size;
-        const task = page.render({
-          canvas,
-          viewport,
-          transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0],
-          // Las anotaciones se pintan en el canvas con su apariencia (sellos,
-          // campos rellenos…), pero sin capa HTML ni formularios interactivos.
-          annotationMode: AnnotationMode.ENABLE,
-        });
-        cancelTask = () => task.cancel();
-        await task.promise;
+        try {
+          const task = page.render({
+            canvas: buffer,
+            viewport,
+            transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0],
+            // Las anotaciones se pintan en el canvas con su apariencia (sellos,
+            // campos rellenos…), pero sin capa HTML ni formularios interactivos.
+            annotationMode: AnnotationMode.ENABLE,
+          });
+          cancelTask = () => task.cancel();
+          await task.promise;
+          if (cancelled) throw new DOMException("Cancelado", "AbortError");
+          canvas.width = size.width;
+          canvas.height = size.height;
+          canvas.getContext("2d")?.drawImage(buffer, 0, 0);
+        } finally {
+          // El navegador suelta la memoria del canvas auxiliar.
+          buffer.width = 0;
+          buffer.height = 0;
+        }
         return scale;
       });
       return {

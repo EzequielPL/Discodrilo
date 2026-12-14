@@ -509,3 +509,45 @@ frontend, sin cambios de API; sustituyen lo que se indica):
     de icono (`LogOut`, `secondary`, 44 × 44 px) con nombre accesible y `title`
     «Cerrar sesión» («Saliendo…» mientras sale); en escritorio, el botón con
     texto de siempre.
+## Precisiones (2026-12-14, zoom del visor)
+
+65. **Zoom con gestos en la previsualización** (imágenes y PDF; el texto no
+    tiene zoom): Ctrl (o ⌘) + rueda, el pellizco del trackpad (que el navegador
+    envía como Ctrl + rueda; en Safari, eventos `gesture*`) y el pellizco de dos
+    dedos amplían **solo la previsualización**: dentro del contenedor
+    desplazable se cancela el zoom de la página (oyentes no pasivos de `wheel`,
+    `touchmove` y `gesture*`, hook `useZoomGestures`), y fuera de él (cabecera,
+    barras) el navegador hace lo de siempre. El contenedor lleva
+    `touch-action: pan-x pan-y`: un dedo desplaza de forma nativa y el
+    navegador no pellizca. Un clic de rueda equivale a ×1,25; el trackpad
+    sigue al gesto con suavidad. El punto bajo el cursor (o entre los dedos)
+    se queda fijo. Doble clic o doble toque alterna entre el ajuste y un zoom
+    mayor. Al cambiar de archivo el zoom vuelve al ajuste.
+    - **Imagen**: barra «Controles de la imagen» (como la del PDF): Reducir,
+      porcentaje editable, Ampliar y «Ajustar a la ventana» (`Maximize`). El 100 %
+      es el tamaño real; ajustar es como antes (nunca agranda una imagen que
+      cabe); de ahí a 800 %, con botones ×1,25. El tamaño se aplica a la propia
+      `<img>` (el navegador la escala desde la imagen ya decodificada, sin
+      volver a cargarla). Ampliada, se desplaza con un dedo, la rueda, las
+      barras, ← → (§18) y, con ratón, arrastrando (cursor de mano). Doble clic:
+      del ajuste al 100 % (al 200 % si ya cabía a tamaño real) y de cualquier
+      otro zoom al ajuste. Un SVG sin tamaño propio no tiene zoom (controles
+      deshabilitados).
+    - **PDF**: mientras dura el gesto solo cambia el hueco de cada página y lo
+      ya pintado se estira (borroso, como el visor del navegador); 150 ms
+      después del último evento se vuelven a pintar nítidas las visibles ± 1.
+      Cada página se pinta en un canvas auxiliar y se copia al terminar, así que
+      al cambiar el zoom (también con los botones) no se queda en blanco.
+      Doble clic: de cualquier zoom al 100 % y del 100 % al 200 %.
+66. **El 100 % del PDF es «Ajustar al ancho»** (sustituye el porcentaje de §15 y
+    §32, que era la escala del documento): el PDF siempre se abre al 100 %, en
+    cualquier pantalla (900 px como mucho en escritorio, §32 y §50; el ancho
+    disponible en móvil). El zoom va de 25 a 400 % de ese ajuste; si cambia el
+    ancho, el zoom se conserva. Ampliar y Reducir suman o restan 10 puntos,
+    como el navegador (110, 120…; desde 115, 120 o 110). El porcentaje es un
+    campo editable (nombre «Zoom (%)», mismo tamaño que el de página, 44 px en
+    móvil): admite «125», «125 %» o «62,5» y se aplica con Intro o al salir;
+    fuera de 25–400 se acota y lo que no es un número vuelve en silencio al
+    actual. «Ajustar al ancho» vuelve al 100 % y queda pulsado mientras lo está.
+    La escala de pintado (ajuste × zoom) se acota a 0,0625–16 y el canvas sigue
+    limitado a 2^24 píxeles (§15): a mucho zoom se pinta con menos resolución.

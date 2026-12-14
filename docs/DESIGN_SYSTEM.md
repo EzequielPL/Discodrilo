@@ -219,3 +219,15 @@ sistema, como exige §6.
   superior derecha del icono. Sin degradado ni desplazamiento: cabe a 360 px.
 - **Cerrar sesión en móvil** (§64): `Button` `secondary` de icono (`LogOut`
   `size-5`), `size-11` (44 × 44 px), `aria-label` y `title`; en escritorio, con texto.
+
+## Precisiones (2026-12-14, zoom del visor)
+
+- **Controles de zoom** (ADR 0027 §65–66): la misma barra en PDF e imagen
+  (`border-b border-line`, botones de 44 px en móvil y 40 px desde `sm`):
+  Reducir (`ZoomOut`), campo del porcentaje (como el de página: `border-control`
+  sobre `surface`, `h-11 w-11` en móvil, `h-8 w-12` desde `sm`, `tabular-nums`)
+  seguido de «%», Ampliar (`ZoomIn`) y el ajuste: «Ajustar al ancho»
+  (`MoveHorizontal`) en el PDF y «Ajustar a la ventana» (`Maximize`) en la
+  imagen, pulsado (`selection` + `accent`) mientras está ajustado. Sin zoom
+  posible (SVG sin tamaño), todo `opacity-40` deshabilitado.
+- **Imagen ampliada**: cursor `grab` (`grabbing` al arrastrar) solo si no cabe.

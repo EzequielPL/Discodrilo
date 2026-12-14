@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { API, explorerUrl, isMobile, remPx, row, shareId, testFolder } from "../support/api";
-import { SVG_PWNED_GLOBAL, SVG_PWNED_TITLE, TEXT_CONTENT, pdfPages } from "../support/archivos";
+import { SVG_PWNED_GLOBAL, SVG_PWNED_TITLE, TEXT_CONTENT, pdfPages, pngImage } from "../support/archivos";
 import { expectNoSeriousViolations } from "../support/axe";
 import { authFile } from "../support/entorno";
 
@@ -165,8 +165,9 @@ test.describe("visor: PDF de varias páginas y cabecera", () => {
     const canvasWidth = async () => (await pages.locator("canvas").first().boundingBox())?.width ?? 0;
 
     if (mobile) {
-      // En móvil sigue ajustando al ancho disponible (390 − 32 de margen = 358 px, A4 al 60 %).
-      await expect(toolbar.getByText("60 %", { exact: true })).toBeVisible();
+      // En móvil sigue ajustando al ancho disponible (390 − 32 de margen = 358 px),
+      // que es el 100 % del zoom (§66).
+      await expect(toolbar.getByRole("textbox", { name: "Zoom (%)" })).toHaveValue("100");
       await expect.poll(canvasWidth).toBeGreaterThan(340);
       expect(await canvasWidth()).toBeLessThanOrEqual(358);
       // Toda la barra en una sola fila, con áreas táctiles de 44 px y sin desbordar.
@@ -192,9 +193,9 @@ test.describe("visor: PDF de varias páginas y cabecera", () => {
       }
     } else {
       // A 1440 px la página no pasa de 56,25rem: 900 px a escala 1, 1012,5 px con
-      // la escala de escritorio de 112,5 % (§50; A4 al 170 %, antes 237 % sin tope).
+      // la escala de escritorio de 112,5 % (§50), que es el 100 % del zoom (§66).
       expect(await remPx(page)).toBe(18);
-      await expect(toolbar.getByText("170 %", { exact: true })).toBeVisible();
+      await expect(toolbar.getByRole("textbox", { name: "Zoom (%)" })).toHaveValue("100");
       await expect.poll(canvasWidth).toBeGreaterThan(1000);
       expect(await canvasWidth()).toBeLessThanOrEqual(1013);
     }
@@ -325,4 +326,77 @@ test.describe("visor: PDF de varias páginas y cabecera", () => {
     await expect(viewer(page).getByRole("button", { name: "Cerrar visor" })).toBeVisible();
     await axeBothThemes(page, "visor (no encontrado)");
   });
+});
+
+// ADR 0027 §65–66: el zoom amplía solo la previsualización (Ctrl + rueda en
+// escritorio, pellizco en móvil), nunca la página; el PDF va de 10 en 10.
+test("zoom de la previsualización sin ampliar la página", async ({ page }, info) => {
+  const { path: folder } = testFolder(info, "visor-zoom", {
+    "grande.png": pngImage(2400, 1200, (x, y) => [x % 256, y % 256, 120]),
+    "manual.pdf": pdfPages(2),
+  });
+  const mobile = isMobile(info);
+  const pageScale = () => page.evaluate(() => window.visualViewport?.scale ?? 1);
+  await page.goto(`${explorerUrl(await shareId(), folder)}?ver=grande.png`);
+  await expectImageLoaded(page, "grande.png");
+  const image = viewer(page).getByRole("img", { name: "grande.png" });
+  const region = viewer(page).getByRole("region", { name: "Imagen" });
+  const percent = viewer(page)
+    .getByRole("toolbar", { name: "Controles de la imagen" })
+    .getByRole("textbox", { name: "Zoom (%)" });
+  // Ajustada a la ventana: menos del 100 % (la imagen es más grande).
+  await expect.poll(async () => Number(await percent.inputValue())).toBeLessThan(100);
+  const fitted = Number(await percent.inputValue());
+  const width = async () => (await image.boundingBox())!.width;
+  const before = await width();
+  const box = (await region.boundingBox())!;
+  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+
+  if (mobile) {
+    // Pellizco real de dos dedos (CDP): amplía la imagen, no la página.
+    const cdp = await page.context().newCDPSession(page);
+    const fingers = (gap: number) => [
+      { x: center.x - gap, y: center.y, id: 1 },
+      { x: center.x + gap, y: center.y, id: 2 },
+    ];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: fingers(40) });
+    for (const gap of [60, 80, 100, 120]) {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: fingers(gap) });
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  } else {
+    await page.mouse.move(center.x, center.y);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -100);
+    await page.mouse.wheel(0, -100);
+    await page.keyboard.up("Control");
+  }
+  await expect.poll(async () => Number(await percent.inputValue())).toBeGreaterThan(fitted * 1.4);
+  expect(await width()).toBeGreaterThan(before * 1.4);
+  expect(await pageScale()).toBe(1);
+  // La cabecera del visor no cambia de tamaño.
+  expect((await viewer(page).getByRole("button", { name: "Cerrar visor" }).boundingBox())!.width).toBeLessThan(
+    60,
+  );
+
+  // Doble clic (o doble toque) vuelve a ajustar.
+  await region.dblclick({ position: { x: 20, y: 20 } });
+  await expect(percent).toHaveValue(String(fitted));
+
+  // PDF: se abre al 100 % y los botones van de 10 en 10.
+  await page.goto(`${explorerUrl(await shareId(), folder)}?ver=manual.pdf`);
+  const pdfBar = viewer(page).getByRole("toolbar", { name: "Controles del PDF" });
+  const pdfPercent = pdfBar.getByRole("textbox", { name: "Zoom (%)" });
+  const firstPage = viewer(page).getByRole("img", { name: "Página 1 de 2" });
+  await expect(pdfPercent).toHaveValue("100");
+  const pageWidth = async () => (await firstPage.boundingBox())!.width;
+  const base = await pageWidth();
+  await pdfBar.getByRole("button", { name: "Ampliar" }).click();
+  await expect(pdfPercent).toHaveValue("110");
+  // Los huecos se redondean a px enteros (como el canvas): margen de 2 px.
+  await expect.poll(async () => Math.abs((await pageWidth()) - base * 1.1)).toBeLessThan(2);
+  await pdfPercent.fill("50");
+  await pdfPercent.press("Enter");
+  await expect.poll(async () => Math.abs((await pageWidth()) - base * 0.5)).toBeLessThan(2);
+  expect(await pageScale()).toBe(1);
 });

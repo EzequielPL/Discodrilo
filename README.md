@@ -38,7 +38,8 @@ y oscuro según el sistema y usable en el móvil.
   generado al vuelo (sin compresión).
 - Crear carpetas, renombrar, mover dentro de la misma carpeta compartida y borrar
   a la papelera.
-- Previsualización de PDF, texto (hasta 1 MiB) e imágenes, con anterior/siguiente.
+- Previsualización de PDF, texto (hasta 1 MiB) e imágenes, con anterior/siguiente y zoom
+  (botones, Ctrl + rueda, pellizco o doble clic) en PDF e imágenes.
 - Búsqueda por nombre sin distinguir mayúsculas ni acentos.
 - Usuarios y permisos por carpeta (`ninguno`, `ver`, `editar`) gestionados desde
   la web.

@@ -48,6 +48,19 @@ export function clampScale(scale: number): number {
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
 }
 
+/**
+ * Zoom del visor relativo a «ajustar al ancho», que es el 100 % (ADR 0027 §66):
+ * de 25 a 400 %. La escala de pintado es la de ajustar por este zoom.
+ */
+export const MIN_ZOOM = 0.25;
+export const MAX_ZOOM = 4;
+
+/** Acota una escala de pintado: la de ajustar (25–400 %) por el zoom (25–400 %). */
+export function clampRenderScale(scale: number): number {
+  if (!Number.isFinite(scale)) return 1;
+  return Math.min(MAX_SCALE * MAX_ZOOM, Math.max(MIN_SCALE * MIN_ZOOM, scale));
+}
+
 export interface CanvasSize {
   /** Tamaño del canvas en píxeles del dispositivo. */
   width: number;

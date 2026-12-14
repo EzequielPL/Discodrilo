@@ -12,7 +12,7 @@ Fuente normativa: sección 7 de REQUIREMENTS.md. Navegación: Inicio, carpetas m
 | Conflicto | Reemplazar, renombrar, omitir, aplicar a todos; fusionar carpetas |
 | Gestión | Crear/renombrar con validación; mover dentro del share con selector y destinos inválidos deshabilitados |
 | Borrado | Confirmación papelera; definitivo solo admin |
-| Visor | PDF, texto <=1 MB, imagen, anterior/siguiente, descarga alternativa |
+| Visor | PDF, texto <=1 MB, imagen, anterior/siguiente, zoom de PDF e imagen (botones, porcentaje, Ctrl + rueda, pellizco, doble clic), descarga alternativa |
 | Búsqueda | Nombre sin acentos/caso, rutas, carga/vacío/límite 200 y 10s |
 | Papelera | Ruta original, autor, días restantes, restaurar; vaciar solo admin |
 | Usuarios | Lista, rol, crear/editar/borrar/reset; último admin protegido |

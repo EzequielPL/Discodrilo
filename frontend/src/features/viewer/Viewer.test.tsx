@@ -596,14 +596,36 @@ describe("Visor › PDF", () => {
     await waitFor(() => expect(painted(region)).toEqual([1, 2]));
     await waitFor(() => expect(renderPage.mock.calls.at(-1)?.[2]).toEqual({ scale: 1.5 }));
     expect(new Set(renderPage.mock.calls.map(([n]) => n))).toEqual(new Set([1, 2]));
-    expect(within(dialog).getByText("150 %")).toBeInTheDocument();
+    // «Ajustar al ancho» es el 100 % (§66).
+    const percent = within(dialog).getByRole("textbox", { name: "Zoom (%)" });
+    expect(percent).toHaveValue("100");
 
+    // Los botones suman o restan 10 puntos.
     fireEvent.click(within(dialog).getByRole("button", { name: "Ampliar" }));
-    await waitFor(() => expect(renderPage.mock.calls.at(-1)?.[2]).toEqual({ scale: 1.875 }));
-    expect(await within(dialog).findByText("188 %")).toBeInTheDocument();
-    expect(pages[0]).toHaveStyle({ width: "1125px", height: "1500px" });
+    await waitFor(() => expect(renderPage.mock.calls.at(-1)?.[2]).toEqual({ scale: expect.closeTo(1.65) }));
+    expect(percent).toHaveValue("110");
+    expect(pages[0]).toHaveStyle({ width: "990px", height: "1320px" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reducir" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reducir" }));
+    await waitFor(() => expect(percent).toHaveValue("90"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Ajustar al ancho" }));
     await waitFor(() => expect(renderPage.mock.calls.at(-1)?.[2]).toEqual({ scale: 1.5 }));
+    expect(percent).toHaveValue("100");
+
+    // El porcentaje se escribe (Intro), acotado a 25–400 %; lo que no es un número se descarta.
+    fireEvent.change(percent, { target: { value: "150 %" } });
+    fireEvent.keyDown(percent, { key: "Enter" });
+    await waitFor(() => expect(pages[0]).toHaveStyle({ width: "1350px" }));
+    expect(percent).toHaveValue("150");
+    fireEvent.change(percent, { target: { value: "9000" } });
+    fireEvent.blur(percent);
+    await waitFor(() => expect(percent).toHaveValue("400"));
+    expect(within(dialog).getByRole("button", { name: "Ampliar" })).toBeDisabled();
+    fireEvent.change(percent, { target: { value: "abc" } });
+    fireEvent.blur(percent);
+    expect(percent).toHaveValue("400");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ajustar al ancho" }));
+    await waitFor(() => expect(percent).toHaveValue("100"));
 
     // Cambiar de archivo destruye el documento.
     fireEvent.keyDown(dialog, { key: "ArrowLeft" });
@@ -759,7 +781,7 @@ describe("Visor › PDF", () => {
   test("con una sola página no hay navegación de páginas ni campo", async () => {
     const { dialog } = await openPdf(1);
     const toolbar = within(dialog).getByRole("toolbar", { name: "Controles del PDF" });
-    expect(within(toolbar).queryByRole("textbox")).toBeNull();
+    expect(within(toolbar).queryByRole("textbox", { name: "Página" })).toBeNull();
     expect(within(toolbar).queryByRole("button", { name: /^Página/ })).toBeNull();
     expect(within(toolbar).queryByText(/de 1/)).toBeNull();
     // El zoom sigue y la página conserva su nombre accesible.
@@ -780,5 +802,123 @@ describe("Visor › PDF", () => {
       expect(button).toHaveClass("size-11", "sm:size-10");
     }
     expect(within(toolbar).getByRole("textbox", { name: "Página" })).toHaveClass("h-11", "w-11");
+    expect(within(toolbar).getByRole("textbox", { name: "Zoom (%)" })).toHaveClass("h-11", "w-11");
+  });
+
+  test("Ctrl + rueda y doble clic amplían solo el documento; se pinta al terminar el gesto", async () => {
+    const { dialog, region, renderPage } = await openPdf(3);
+    const percent = within(dialog).getByRole("textbox", { name: "Zoom (%)" });
+    const pages = within(region).getAllByRole("img");
+    await waitFor(() => expect(renderPage.mock.calls.at(-1)?.[2]).toEqual({ scale: 1.5 }));
+    const rendered = renderPage.mock.calls.length;
+
+    vi.useFakeTimers();
+    try {
+      // Rueda sin Ctrl: desplazamiento normal (no se cancela).
+      expect(fireEvent.wheel(region, { deltaY: -100 })).toBe(true);
+      // Ctrl + rueda: cancelada (sin zoom de la página) y ×1,25 por clic de rueda.
+      expect(fireEvent.wheel(region, { deltaY: -100, ctrlKey: true })).toBe(false);
+      expect(percent).toHaveValue("125");
+      expect(pages[0]).toHaveStyle({ width: "1125px" });
+      // Mientras dura el gesto, los canvas no se vuelven a pintar.
+      expect(renderPage.mock.calls.length).toBe(rendered);
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    await waitFor(() => expect(renderPage.mock.calls.at(-1)?.[2]).toEqual({ scale: 1.875 }));
+
+    // Doble clic: a 100 % y, desde ahí, a 200 %.
+    fireEvent.doubleClick(region, { clientX: 10, clientY: 10 });
+    await waitFor(() => expect(percent).toHaveValue("100"));
+    fireEvent.doubleClick(region, { clientX: 10, clientY: 10 });
+    await waitFor(() => expect(percent).toHaveValue("200"));
+  });
+
+  test("pellizco con dos dedos: amplía y cancela el zoom de la página", async () => {
+    const { dialog, region } = await openPdf(2);
+    const percent = within(dialog).getByRole("textbox", { name: "Zoom (%)" });
+    const touches = (gap: number) => [
+      { identifier: 1, clientX: 100, clientY: 100 },
+      { identifier: 2, clientX: 100 + gap, clientY: 100 },
+    ];
+    fireEvent.touchStart(region, { touches: touches(100) });
+    expect(fireEvent.touchMove(region, { touches: touches(150) })).toBe(false);
+    expect(percent).toHaveValue("150");
+    fireEvent.touchEnd(region, { touches: [] });
+    // Un solo dedo desplaza: no se cancela.
+    fireEvent.touchStart(region, { touches: touches(0).slice(0, 1) });
+    expect(fireEvent.touchMove(region, { touches: touches(0).slice(0, 1) })).toBe(true);
+  });
+});
+
+describe("Visor › zoom de la imagen", () => {
+  // Contenedor de 1000 × 800 (beforeAll) sin margen en jsdom; foto de 4000 × 2000.
+  async function openImage(width = 4000, height = 2000) {
+    setup("/s/s1/?ver=b.png");
+    const dialog = await viewer("b.png");
+    const img = within(dialog).getByRole("img", { name: "b.png" });
+    Object.defineProperty(img, "naturalWidth", { configurable: true, value: width });
+    Object.defineProperty(img, "naturalHeight", { configurable: true, value: height });
+    fireEvent.load(img);
+    const percent = within(dialog).getByRole("textbox", { name: "Zoom (%)" });
+    return { dialog, img, percent, region: within(dialog).getByRole("region", { name: "Imagen" }) };
+  }
+
+  test("ajustada a la ventana; botones ×1,25, porcentaje escrito y doble clic al 100 %", async () => {
+    const { dialog, img, percent, region } = await openImage();
+    // 1000 / 4000 = 25 %.
+    await waitFor(() => expect(percent).toHaveValue("25"));
+    expect(img).toHaveStyle({ width: "1000px", height: "500px" });
+    expect(within(dialog).getByRole("button", { name: "Reducir" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Ajustar a la ventana" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ampliar" }));
+    await waitFor(() => expect(img).toHaveStyle({ width: "1250px" }));
+    expect(percent).toHaveValue("31");
+
+    fireEvent.change(percent, { target: { value: "100" } });
+    fireEvent.keyDown(percent, { key: "Enter" });
+    await waitFor(() => expect(img).toHaveStyle({ width: "4000px", height: "2000px" }));
+    // Tope: 800 %.
+    fireEvent.change(percent, { target: { value: "5000" } });
+    fireEvent.blur(percent);
+    await waitFor(() => expect(percent).toHaveValue("800"));
+
+    fireEvent.doubleClick(region, { clientX: 500, clientY: 400 });
+    await waitFor(() => expect(percent).toHaveValue("25"));
+    fireEvent.doubleClick(region, { clientX: 500, clientY: 400 });
+    await waitFor(() => expect(percent).toHaveValue("100"));
+  });
+
+  test("Ctrl + rueda amplía solo la imagen y no baja del ajuste", async () => {
+    const { percent, region } = await openImage();
+    await waitFor(() => expect(percent).toHaveValue("25"));
+    expect(fireEvent.wheel(region, { deltaY: -100, ctrlKey: true })).toBe(false);
+    await waitFor(() => expect(percent).toHaveValue("31"));
+    fireEvent.wheel(region, { deltaY: 300, ctrlKey: true });
+    fireEvent.wheel(region, { deltaY: 300, ctrlKey: true });
+    await waitFor(() => expect(percent).toHaveValue("25"));
+  });
+
+  test("una imagen más pequeña que la ventana se ve a tamaño real; doble clic la dobla", async () => {
+    const { img, percent, region } = await openImage(200, 100);
+    await waitFor(() => expect(percent).toHaveValue("100"));
+    expect(img).toHaveStyle({ width: "200px", height: "100px" });
+    fireEvent.doubleClick(region, { clientX: 500, clientY: 400 });
+    await waitFor(() => expect(img).toHaveStyle({ width: "400px" }));
+  });
+
+  test("sin tamaño propio (SVG sin dimensiones): sin zoom", async () => {
+    setup("/s/s1/?ver=c.svg");
+    const dialog = await viewer("c.svg");
+    fireEvent.load(within(dialog).getByRole("img", { name: "c.svg" }));
+    expect(within(dialog).getByRole("button", { name: "Ampliar" })).toBeDisabled();
+    expect(within(dialog).getByRole("textbox", { name: "Zoom (%)" })).toBeDisabled();
   });
 });

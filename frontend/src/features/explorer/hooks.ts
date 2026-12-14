@@ -19,6 +19,15 @@ export function useCompactLayout(): boolean {
   return useMediaQuery("(max-width: 639px)");
 }
 
+/**
+ * Pantallas por debajo del breakpoint `md` de Tailwind (48rem, medido con la
+ * base del navegador como el CSS): menú principal en franja de iconos y
+ * «Cerrar sesión» como botón de icono (ADR 0027 §64).
+ */
+export function useMobileNavigation(): boolean {
+  return useMediaQuery("not all and (min-width: 48rem)");
+}
+
 /** Devuelve `value` cuando lleva `delay` ms sin cambiar. */
 export function useDebouncedValue<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = useState(value);

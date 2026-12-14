@@ -1,10 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
+import { LogOut } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 import { Outlet, useMatch, useNavigate } from "react-router";
 import { Brand } from "@/components/ui/Brand";
 import { Button } from "@/components/ui/Button";
 import { ToastProvider } from "@/components/ui/Toast";
 import { useCurrentUser } from "@/features/auth/session";
+import { useMobileNavigation } from "@/features/explorer/hooks";
 import { UploadsPanel } from "@/features/transfers/UploadsPanel";
 import { useUploads } from "@/features/transfers/UploadsProvider";
 import { api } from "@/lib/api";
@@ -15,6 +17,7 @@ export function AppShell() {
   const me = useCurrentUser();
   const navigate = useNavigate();
   const uploads = useUploads();
+  const mobile = useMobileNavigation();
   // Todas las páginas usan el mismo contenedor (`max-w-7xl`, ADR 0027 §59), para
   // que el contenido no salte al cambiar de página; los formularios limitan su
   // propio ancho de lectura, alineados a la izquierda. El explorador y el Inicio
@@ -53,14 +56,29 @@ export function AppShell() {
                 {me.username}
                 {me.role === "admin" && " · Administrador"}
               </span>
-              <Button
-                variant="secondary"
-                onClick={() => logout.mutate()}
-                pending={logout.isPending}
-                pendingLabel="Saliendo…"
-              >
-                Cerrar sesión
-              </Button>
+              {mobile ? (
+                // Móvil: botón de icono de 44 × 44 px (ADR 0027 §64); en escritorio, con texto.
+                <Button
+                  variant="secondary"
+                  onClick={() => logout.mutate()}
+                  disabled={logout.isPending}
+                  aria-busy={logout.isPending || undefined}
+                  aria-label={logout.isPending ? "Saliendo…" : "Cerrar sesión"}
+                  title="Cerrar sesión"
+                  className="size-11 shrink-0 px-0!"
+                >
+                  <LogOut aria-hidden="true" className="size-5" />
+                </Button>
+              ) : (
+                <Button
+                  variant="secondary"
+                  onClick={() => logout.mutate()}
+                  pending={logout.isPending}
+                  pendingLabel="Saliendo…"
+                >
+                  Cerrar sesión
+                </Button>
+              )}
             </div>
           </header>
           <div className="flex flex-1 flex-col md:flex-row">

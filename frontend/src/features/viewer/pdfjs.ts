@@ -22,6 +22,19 @@ export interface PdfDocument {
    * 0,25–4) × devicePixelRatio, con el canvas limitado a 2^24 píxeles.
    */
   renderPage(number: number, canvas: HTMLCanvasElement, scale: ScaleRequest): PdfRender;
+  /** Tamaño de la página `number` a escala 1 (px CSS, ya rotada). */
+  pageSize(number: number): Promise<PageSize>;
+  /**
+   * Libera lo que pdf.js guarda de una página ya pintada (lista de operaciones,
+   * imágenes decodificadas) cuando su canvas deja de mostrarse. No hace nada si
+   * aún se está pintando.
+   */
+  releasePage(number: number): void;
+}
+
+export interface PageSize {
+  width: number;
+  height: number;
 }
 
 /** Escala fija o «ajustar al ancho» del contenedor (en px CSS). */
@@ -61,6 +74,19 @@ export function loadPdf(url: string): PdfLoad {
 function wrap(doc: PDFDocumentProxy): PdfDocument {
   return {
     numPages: doc.numPages,
+    pageSize(number) {
+      // pdf.js guarda cada página pedida: pintarla después no repite el trabajo.
+      return doc.getPage(number).then((page) => {
+        const { width, height } = page.getViewport({ scale: 1 });
+        return { width, height };
+      });
+    },
+    releasePage(number) {
+      doc
+        .getPage(number)
+        .then((page) => page.cleanup())
+        .catch(() => {});
+    },
     renderPage(number, canvas, request) {
       let cancelled = false;
       let cancelTask: (() => void) | null = null;

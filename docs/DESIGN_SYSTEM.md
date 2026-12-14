@@ -110,7 +110,7 @@ sistema, como exige §6.
   lleva icono propio, así que el estado no depende del color.
 - **Papelera**: el borrado definitivo es un botón de icono `muted` (5.88 / 5.81 sobre
   `surface`) que pasa a `danger` sobre `danger-soft` al pasar el ratón.
-- **Visor** (ADR 0027 §32–36): «Ajustar líneas» es un interruptor; apagado, pista con
+- **Visor** (ADR 0027 §32–36; páginas continuas en §63, ver bloque 10): «Ajustar líneas» es un interruptor; apagado, pista con
   borde y botón `control` sobre `surface` (3.24 / 3.15); encendido, pista `accent` y
   botón `on-accent` (5.58 / 9.07). El campo «Página» usa el borde `control` de los
   formularios. Botones de la barra del PDF de 44 px en móvil y 40 px desde `sm`.
@@ -127,9 +127,8 @@ sistema, como exige §6.
   (5.88 / 5.81); acento: `accent` sobre `selection` (4.97 / 7.55); aviso: `warning`
   sobre `warning-soft` (≥ 5.37 / ≥ 8.32). Permiso: «Ver» neutro con ojo, «Editar»
   acento con lápiz, «Editar (montaje de solo lectura)» aviso con candado.
-- **Degradado de la franja móvil** (ADR 0027 §43): `from-sidebar` a transparente,
-  40 px, en el borde con contenido oculto; decorativo y sin transición con
-  movimiento reducido.
+- **Degradado de la franja móvil** (ADR 0027 §43): retirado en el bloque 10
+  (§64): la franja móvil ya no se desplaza.
 
 ## Precisiones (2026-12-12, bloque 7)
 
@@ -202,3 +201,21 @@ sistema, como exige §6.
   carpeta» (`secondary`, `FolderPlus`) y «Descargar carpeta» (`secondary`); el
   menú «Subir» con Archivos y Carpeta; con selección, «Nueva carpeta» se oculta.
   En móvil, «Nueva carpeta» sigue en el botón flotante.
+
+## Precisiones (2026-12-14, bloque 10)
+
+- **Visor PDF continuo** (ADR 0027 §63): páginas una debajo de otra en el
+  contenedor del visor (`bg-bg`, `p-4`, `gap-3`), centradas. Página pintada:
+  fondo blanco (el del papel, no un token) con `shadow`; mientras se pinta o
+  fuera del entorno visible, hueco del mismo tamaño `bg-surface` con `ring-1
+  ring-line` y «Cargando página n…» en `text-sm text-muted` (5.88 / 5.81). Solo
+  las visibles ± 1 tienen canvas. La barra del PDF no cambia (§32–36).
+- **Franja móvil de iconos** (§64): por debajo de `md`, una fila `justify-around`
+  sobre `sidebar` con borde inferior `line`; iconos Lucide `size-5` en `fg`
+  (≥ 13 / ≥ 11 sobre `sidebar`), áreas `min-h-11 min-w-11` (44 px). Activo:
+  píldora `bg-selection` con icono y texto `accent` (4.97 / 7.55), con el nombre
+  visible; los demás, nombre solo para lectores de pantalla. El contador de
+  Transferencias (`on-accent` sobre `accent`: 5.58 / 9.07) va en la esquina
+  superior derecha del icono. Sin degradado ni desplazamiento: cabe a 360 px.
+- **Cerrar sesión en móvil** (§64): `Button` `secondary` de icono (`LogOut`
+  `size-5`), `size-11` (44 × 44 px), `aria-label` y `title`; en escritorio, con texto.

@@ -131,8 +131,10 @@ test("el SVG abierto directamente tampoco ejecuta scripts (CSP sandbox)", async 
   expect(dialogs).toEqual([]);
 });
 
-// ADR 0027, precisiones 32–36: ajuste al ancho limitado, ir a página, barra del
-// PDF en una fila en móvil, sin navegación con una sola página (arriba) y cabecera.
+// ADR 0027, precisiones 32–36 y 63: ajuste al ancho limitado, páginas continuas
+// (solo se pintan las cercanas), el campo sigue al desplazamiento, ir a página
+// desplaza, barra del PDF en una fila en móvil, sin navegación con una sola
+// página (arriba) y cabecera.
 test.describe("visor: PDF de varias páginas y cabecera", () => {
   const MANUAL = "manual-largo.pdf";
   const LONG =
@@ -150,14 +152,17 @@ test.describe("visor: PDF de varias páginas y cabecera", () => {
     }
   }
 
-  test("ajuste al ancho limitado, ir a página y barra en una fila", async ({ page }, info) => {
+  test("ajuste al ancho limitado, páginas continuas, ir a página y barra en una fila", async ({
+    page,
+  }, info) => {
     const { path: folder } = testFolder(info, "visor-pdf", { [MANUAL]: pdfPages(12) });
     const mobile = isMobile(info);
     await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
     await openFile(page, folder, MANUAL);
     const toolbar = viewer(page).getByRole("toolbar", { name: "Controles del PDF" });
-    const canvasWidth = async () =>
-      (await viewer(page).getByRole("img", { name: /^Página \d+ de 12$/ }).boundingBox())?.width ?? 0;
+    const pages = viewer(page).getByRole("region", { name: "Páginas del PDF" });
+    const pageImg = (n: number) => pages.getByRole("img", { name: `Página ${n} de 12`, exact: true });
+    const canvasWidth = async () => (await pages.locator("canvas").first().boundingBox())?.width ?? 0;
 
     if (mobile) {
       // En móvil sigue ajustando al ancho disponible (390 − 32 de margen = 358 px, A4 al 60 %).
@@ -194,14 +199,70 @@ test.describe("visor: PDF de varias páginas y cabecera", () => {
       expect(await canvasWidth()).toBeLessThanOrEqual(1013);
     }
 
-    // Ir a página: Intro salta y el foco sigue en el campo.
+    // Páginas continuas: las 12 en el DOM, una debajo de otra y centradas; solo
+    // las visibles y sus vecinas tienen canvas (nunca 12 pintados a la vez).
+    await expect(pages.getByRole("img")).toHaveCount(12);
+    const [one, two] = [(await pageImg(1).boundingBox())!, (await pageImg(2).boundingBox())!];
+    expect(two.y).toBeGreaterThan(one.y + one.height);
+    expect(Math.abs(two.x - one.x)).toBeLessThan(1);
+    const canvases = () => pages.locator("canvas").count();
+    expect(await canvases()).toBeLessThanOrEqual(4);
+    // Un solo desplazable: el contenedor de las páginas (el diálogo no se desplaza).
+    expect(await pages.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    expect(await viewer(page).evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+
+    // Desplazarse actualiza el campo (la página que más ocupa la ventana).
     const field = toolbar.getByRole("textbox", { name: "Página" });
     await expect(field).toHaveValue("1");
     await expect(field).toHaveAttribute("inputmode", "numeric");
+    await pages.evaluate((el) => el.scrollTo({ top: el.scrollHeight / 2 }));
+    await expect(field).not.toHaveValue("1");
+    const middle = Number(await field.inputValue());
+    expect(middle).toBeGreaterThanOrEqual(6);
+    expect(middle).toBeLessThanOrEqual(7);
+    await expect(pageImg(middle)).toBeInViewport();
+    expect(await canvases()).toBeLessThanOrEqual(4);
+    // La primera ya no tiene canvas: se liberó al salir.
+    await expect(pageImg(1).locator("canvas")).toHaveCount(0);
+    // Teclado nativo con el foco en las páginas: Fin, Inicio y Av Pág desplazan.
+    await pages.focus();
+    await page.keyboard.press("End");
+    await expect(field).toHaveValue("12");
+    await page.keyboard.press("Home");
+    await expect(field).toHaveValue("1");
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => pages.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
+    await expect(page).toHaveURL(/\?ver=manual-largo\.pdf$/);
+
+    // Ir a página: Intro desplaza hasta ella (arriba, con el hueco encima) y el
+    // foco sigue en el campo; la página se pinta.
     await field.fill("7");
     await field.press("Enter");
-    await expect(viewer(page).getByRole("img", { name: "Página 7 de 12" })).toBeAttached();
     await expect(field).toBeFocused();
+    await expect(field).toHaveValue("7");
+    await expect(pageImg(7)).toBeInViewport({ ratio: 0.3 });
+    const offset = (await pageImg(7).boundingBox())!.y - (await pages.boundingBox())!.y;
+    expect(offset).toBeGreaterThanOrEqual(0);
+    expect(offset).toBeLessThan(24);
+    await expect
+      .poll(
+        () =>
+          pageImg(7)
+            .locator("canvas")
+            .evaluate((element: HTMLCanvasElement) => {
+              const context = element.getContext("2d");
+              if (!context || element.width === 0) return 0;
+              const { data } = context.getImageData(0, 0, element.width, element.height);
+              let painted = 0;
+              for (let i = 0; i < data.length; i += 4) {
+                if (data[i]! < 200 || data[i + 1]! < 200 || data[i + 2]! < 200) painted++;
+              }
+              return painted;
+            }),
+        { timeout: 20_000 },
+      )
+      .toBeGreaterThan(100);
+    expect(await canvases()).toBeLessThanOrEqual(4);
     // ← → dentro del campo no cambian de archivo.
     await field.press("ArrowLeft");
     await field.press("ArrowRight");
@@ -217,10 +278,12 @@ test.describe("visor: PDF de varias páginas y cabecera", () => {
     // Al salir del campo con un valor válido, también salta.
     await field.fill("3");
     await field.blur();
-    await expect(viewer(page).getByRole("img", { name: "Página 3 de 12" })).toBeAttached();
-    // Las flechas de página siguen funcionando.
+    await expect(field).toHaveValue("3");
+    await expect(pageImg(3)).toBeInViewport({ ratio: 0.3 });
+    // Las flechas de página llevan a la anterior/siguiente.
     await toolbar.getByRole("button", { name: "Página siguiente" }).click();
     await expect(field).toHaveValue("4");
+    await expect(pageImg(4)).toBeInViewport({ ratio: 0.3 });
 
     await axeBothThemes(page, "visor (PDF de varias páginas)");
 

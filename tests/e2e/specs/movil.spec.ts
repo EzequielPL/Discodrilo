@@ -64,20 +64,31 @@ test("móvil: lista compacta, menú por elemento, pulsación larga y botón flot
   await expect(target).toHaveAttribute("aria-selected", "false");
 });
 
-test("móvil: el menú principal es una franja usable con las carpetas", async ({ page }) => {
+test("móvil: el menú principal es una franja de iconos sin carpetas (ADR 0027 §64)", async ({ page }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Principal" });
-  await expect(nav).toBeVisible();
-  const box = (await nav.boundingBox())!;
+  await expect(nav.getByRole("link", { name: "Papelera" })).toBeVisible();
   const viewport = page.viewportSize()!;
-  expect(box.width).toBeLessThanOrEqual(viewport.width);
-  // La página no se desborda en horizontal.
+  // Sin desplazamiento propio ni de página: todo cabe en una fila.
+  expect(await nav.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     viewport.width,
   );
-  const link = nav.getByRole("link", { name: SHARES.fotos });
-  await link.scrollIntoViewIfNeeded();
-  await link.click();
+  // Las carpetas no están en la franja: se llega a ellas desde el mosaico del Inicio.
+  await expect(nav.getByRole("link", { name: SHARES.fotos })).toHaveCount(0);
+  const home = nav.getByRole("link", { name: "Inicio" });
+  await expect(home).toHaveAttribute("aria-current", "page");
+  await page
+    .getByRole("list", { name: "Carpetas compartidas" })
+    .getByRole("link", { name: SHARES.fotos })
+    .click();
+  // Dentro de la carpeta: título y migas dicen dónde se está; Inicio marca la sección.
   await expect(page.getByRole("heading", { name: SHARES.fotos, level: 1 })).toBeVisible();
-  await expect(link).toHaveAttribute("aria-current", "page");
+  await expect(
+    page.getByRole("navigation", { name: "Ruta" }).getByRole("link", { name: SHARES.fotos }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(home).toHaveAttribute("aria-current", "true");
+  await expect(home.getByText("Inicio")).toBeVisible();
+  await home.click();
+  await expect(page).toHaveURL(/\/$/);
 });

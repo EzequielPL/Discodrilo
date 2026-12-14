@@ -27,7 +27,7 @@
    `Cross-Origin-Resource-Policy: same-origin`, `Referrer-Policy: no-referrer`.
 4. **SVG sin scripts**: la interfaz lo muestra con `<img>` y el servidor añade la
    CSP `sandbox`, por si se abre directamente.
-5. **PDF**: `pdfjs-dist` (versión reciente, worker local, cargado bajo demanda),
+5. **PDF** (páginas continuas desde §63): `pdfjs-dist` (versión reciente, worker local, cargado bajo demanda),
    con `isEvalSupported: false`, `enableScripting: false` y sin formularios
    interactivos; se renderiza en `<canvas>` página a página.
 6. **Texto**: la interfaz lo decodifica como UTF-8 sustituyendo bytes inválidos y lo
@@ -171,14 +171,14 @@ Revisión de la interfaz del visor (no cambia lo anterior; lo completa):
     se acota igual a 25–400 % y el canvas a 2^24 píxeles (§15). El modo inicial
     sigue siendo «Ajustar al ancho» (ya limitado): no se añade «ajustar a la
     página», que en PDF verticales dejaría la letra demasiado pequeña.
-33. **Ir a página**: campo «Página [n] de N» (`<label>` visible desde `sm`, solo
+33. **Ir a página** (con páginas continuas, ver §63): campo «Página [n] de N» (`<label>` visible desde `sm`, solo
     para lectores de pantalla en móvil; `inputmode="numeric"`; «de N» como
     descripción). Salta con Intro (el foco sigue en el campo) o al salir de él; un
     valor fuera de 1..N o no numérico vuelve en silencio a la página actual, sin
     error. ← → dentro del campo mueven el cursor y no cambian de archivo (§18: el
     visor ignora esas teclas en un `input`); Escape sigue cerrando el visor. El
     anuncio «Página n de N» queda en una región `aria-live` oculta.
-34. **Flechas distintas y barra compacta**: las de página son ↑ ↓ (`ChevronUp`/
+34. **Flechas distintas y barra compacta** (ver §63): las de página son ↑ ↓ (`ChevronUp`/
     `ChevronDown`, «Página anterior/siguiente»); las de archivo, en la cabecera,
     siguen siendo ← → (`ChevronLeft`/`ChevronRight`, como las teclas). La barra del
     PDF cabe en una fila a 390 px (separadores y huecos menores, zoom en `text-xs`);
@@ -228,7 +228,7 @@ Pulido de la interfaz (no cambia lo anterior; lo completa):
     `Capability::Restore` del backend y que el selector de la página). Mientras
     cargan los shares no se muestra. La ruta `/papelera` sigue existiendo y su
     estado vacío «No hay papeleras disponibles» cubre el acceso directo.
-43. **Franja móvil**: el menú principal desplazable lleva un degradado de 40 px
+43. **Franja móvil** (sustituida por §64): el menú principal desplazable lleva un degradado de 40 px
     (de `sidebar` a transparente) en el borde que aún tiene contenido: a la
     derecha al principio, a la izquierda al desplazarse, ninguno si cabe todo. Es
     decorativo (`aria-hidden`, sin eventos de puntero); su opacidad cambia en
@@ -442,3 +442,70 @@ frontend, sin cambios de API):
     1440 px (§22; se comprobó: saltaba a una segunda línea); a 1280 px salta,
     como ya pasaba. En móvil (compacto) no cambia: «Nueva carpeta» sigue dentro
     del botón flotante «Subir».
+
+## Precisiones (2026-12-14, bloque 10)
+Visor PDF continuo y menú móvil de iconos (aprobadas por el usuario; solo
+frontend, sin cambios de API; sustituyen lo que se indica):
+63. **PDF en páginas continuas** (sustituye en §5 «página a página», en §33 que el
+    campo cambie la página mostrada, en §34 que ↑ ↓ cambien de página y en §35
+    el canvas único; §32, §15 y §18 siguen igual): todas las páginas una debajo
+    de otra (hueco `gap-3`, márgenes `p-4`), centradas, en un único contenedor
+    desplazable del visor (`region` «Páginas del PDF», enfocable; el diálogo no
+    se desplaza, sin doble scroll; en móvil, una columna a ancho completo con
+    scroll táctil nativo). Una sola escala para todo el documento: «Ajustar al
+    ancho» (§32, con la escala de escritorio §50) se calcula con el ancho de la
+    página 1; el zoom (25–400 %) y su barra no cambian.
+    - **Alto reservado**: cada página es un hueco `role="img"` «Página n de N»
+      del tamaño que tendrá (redondeado como el canvas). Hasta conocer el suyo se
+      usa el de la página 1; los tamaños reales se piden a pdf.js
+      (`getPage().getViewport`) en segundo plano, por tandas de 25 (como el visor
+      de pdf.js), y antes para las que se van a pintar. Al corregirse un alto, o
+      al cambiar zoom o ancho, se conserva el punto de lectura (página y fracción
+      en el borde superior), sin saltos.
+    - **Solo se pintan las visibles ± 1**: la página visible (cálculo con las
+      posiciones reservadas en cada desplazamiento, como mucho una vez por
+      fotograma; no hace falta `IntersectionObserver`) y una más por cada lado
+      tienen `<canvas>`; las demás, ninguno. La que sale cancela su render,
+      vacía el canvas (ancho y alto 0, para que el navegador suelte la memoria),
+      lo retira del DOM y pide a pdf.js que libere la página (`cleanup`). Un PDF
+      de 300 páginas tiene 300 huecos y 2–4 canvas. El límite de 2^24 px por
+      canvas (§15) se mantiene. Mientras se pinta, el hueco muestra «Cargando
+      página n…» (`muted` sobre `surface`, `aria-busy`); pintada, fondo blanco y
+      sombra. Un error de carga o de render muestra el error de siempre con
+      Descargar.
+    - **Campo «Página [n] de N»** (mismo campo y validación de §33): indica la
+      página que ocupa más alto de la ventana (empate: la de arriba) y, al final
+      del documento, la última; se actualiza al desplazarse. Escribir un número
+      (Intro o salir del campo) desplaza hasta esa página, arriba con el hueco
+      entre páginas encima (la 1, desde el principio), también si es la actual
+      (vuelve a su principio). Tras un salto, el campo mantiene la página pedida
+      mientras no se desplace (al final del documento no se puede subir más). Las
+      flechas ↑ ↓ de la barra (§34) siguen: saltan a la anterior/siguiente. La
+      región `aria-live` anuncia solo los saltos pedidos (campo y flechas), no
+      cada página al desplazarse. Con N = 1, sin flechas, campo ni anuncio (§35).
+    - **Teclado**: ↑ ↓, Av Pág, Re Pág, Inicio y Fin no se interceptan: con el
+      foco en las páginas (Tab o clic) desplazan el contenedor de forma nativa.
+      ← → siguen cambiando de archivo (salvo dentro del campo o mientras quede
+      desplazamiento horizontal con zoom, §18) y Escape cierra.
+64. **Menú principal en móvil con iconos** (sustituye §43 y, en móvil, la lista de
+    carpetas del §8; en escritorio el menú lateral no cambia): por debajo de `md`
+    (48rem, `useMobileNavigation`; se renderiza una sola de las dos variantes) la
+    franja es una fila sin desplazamiento ni degradado, repartida con
+    `justify-around`, que solo lleva las secciones como iconos Lucide: Inicio
+    (`House`), Transferencias (`ArrowUpDown`, botón que abre el panel; el
+    contador de subidas activas va sobre la esquina del icono, con «N activa(s)»
+    para lectores de pantalla), Papelera (`Trash2`, con la regla de §42),
+    Usuarios (`Users`, solo admin) y Mi cuenta (`UserRound`), en el orden del
+    escritorio. Cada uno mide al menos 44 × 44 px y su nombre va en texto
+    `sr-only`; el activo (`aria-current`) es una píldora `selection` con texto
+    `accent` (4.97 / 7.55) y muestra su nombre al lado del icono. Cabe en una
+    fila a 360 px con los cinco (admin) y el texto más largo activo. Las
+    carpetas no están en la franja: el mosaico del Inicio (§51) las lista.
+    Dentro de una carpeta, Inicio queda marcado como sección con
+    `aria-current="true"` (no `page`: la página es la carpeta), porque las
+    carpetas cuelgan de él y una barra de pestañas siempre indica su sección;
+    dónde se está exactamente lo dicen las migas (§24, con la carpeta actual
+    como `aria-current="page"`) y el `h1`. «Cerrar sesión» en móvil es un botón
+    de icono (`LogOut`, `secondary`, 44 × 44 px) con nombre accesible y `title`
+    «Cerrar sesión» («Saliendo…» mientras sale); en escritorio, el botón con
+    texto de siempre.

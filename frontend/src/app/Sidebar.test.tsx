@@ -73,25 +73,119 @@ describe("«Papelera» según el acceso (RF-8)", () => {
   });
 });
 
-test("franja móvil: degradado en el borde con contenido oculto", async () => {
+test("escritorio: «Cerrar sesión» con texto", async () => {
   mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: shares } });
-  const { container } = renderApp("/cuenta");
-  const nav = await screen.findByRole("navigation", { name: "Principal" });
-  const fade = (edge: string) => container.querySelector(`[data-fade="${edge}"]`)!;
-  expect(fade("start")).toHaveAttribute("aria-hidden", "true");
-  expect(fade("end")).toHaveAttribute("data-visible", "false");
+  renderApp("/cuenta");
+  const logout = await screen.findByRole("button", { name: "Cerrar sesión" });
+  expect(logout).toHaveTextContent("Cerrar sesión");
+  expect(logout.querySelector("svg")).toBeNull();
+});
 
-  // jsdom no maqueta: se simula una franja de 300 px con 900 px de contenido.
-  Object.defineProperty(nav, "clientWidth", { configurable: true, value: 300 });
-  Object.defineProperty(nav, "scrollWidth", { configurable: true, value: 900 });
-  fireEvent.scroll(nav);
-  expect(fade("start")).toHaveAttribute("data-visible", "false");
-  expect(fade("end")).toHaveAttribute("data-visible", "true");
-  expect(fade("end")).toHaveClass("opacity-100", "md:hidden");
+describe("móvil: franja de iconos (ADR 0027 §64)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "not all and (min-width: 48rem)",
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  });
 
-  nav.scrollLeft = 600;
-  fireEvent.scroll(nav);
-  expect(fade("start")).toHaveAttribute("data-visible", "true");
-  expect(fade("end")).toHaveAttribute("data-visible", "false");
-  expect(fade("end")).toHaveClass("opacity-0");
+  async function franja(route: string, me = adminMe) {
+    mockApi({
+      "GET /me": { body: me },
+      "GET /shares": { body: shares },
+      "GET /shares/s1/entries": { body: { path: "", entries: [], next_cursor: null, total: 0 } },
+    });
+    renderApp(route);
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+    // Espera a las carpetas (la Papelera depende de ellas).
+    if (me.role === "admin") await within(nav).findByRole("link", { name: "Papelera" });
+    return nav;
+  }
+
+  const icon = (element: HTMLElement) => element.querySelector("svg")?.getAttribute("class") ?? "";
+  const label = (element: HTMLElement, text: string) => within(element).getByText(text);
+
+  test("solo las secciones como iconos, sin carpetas, con nombre accesible y 44 px", async () => {
+    const nav = await franja("/");
+    expect(within(nav).queryByRole("list", { name: "Carpetas" })).toBeNull();
+    expect(within(nav).queryByRole("link", { name: /Películas|Archivo/ })).toBeNull();
+    const items = [
+      within(nav).getByRole("link", { name: "Inicio" }),
+      within(nav).getByRole("button", { name: "Transferencias" }),
+      within(nav).getByRole("link", { name: "Papelera" }),
+      within(nav).getByRole("link", { name: "Usuarios" }),
+      within(nav).getByRole("link", { name: "Mi cuenta" }),
+    ];
+    expect(within(nav).getAllByRole("listitem")).toHaveLength(5);
+    expect(items.map(icon)).toEqual([
+      expect.stringContaining("lucide-house"),
+      expect.stringContaining("lucide-arrow-up-down"),
+      expect.stringContaining("lucide-trash-2"),
+      expect.stringContaining("lucide-users"),
+      expect.stringContaining("lucide-user-round"),
+    ]);
+    for (const item of items) expect(item).toHaveClass("min-h-11", "min-w-11");
+    // Activo: Inicio, con su texto visible; los demás, solo para lectores de pantalla.
+    const [home, transfers, trash, users, account] = items as [HTMLElement, ...HTMLElement[]];
+    expect(home).toHaveAttribute("aria-current", "page");
+    expect(label(home, "Inicio")).not.toHaveClass("sr-only");
+    expect(label(transfers!, "Transferencias")).toHaveClass("sr-only");
+    expect(label(trash!, "Papelera")).toHaveClass("sr-only");
+    expect(label(users!, "Usuarios")).toHaveClass("sr-only");
+    expect(label(account!, "Mi cuenta")).toHaveClass("sr-only");
+    for (const item of [trash, users, account]) expect(item).not.toHaveAttribute("aria-current");
+    // Sin degradado ni desplazamiento: la fila reparte el ancho.
+    expect(document.querySelector("[data-fade]")).toBeNull();
+    expect(nav).not.toHaveClass("overflow-x-auto");
+    expect(within(nav).getByRole("list")).toHaveClass("justify-around");
+  });
+
+  test("la página activa muestra su texto; Inicio no", async () => {
+    const nav = await franja("/papelera");
+    const trash = within(nav).getByRole("link", { name: "Papelera" });
+    expect(trash).toHaveAttribute("aria-current", "page");
+    expect(label(trash, "Papelera")).not.toHaveClass("sr-only");
+    const home = within(nav).getByRole("link", { name: "Inicio" });
+    expect(home).not.toHaveAttribute("aria-current");
+    expect(label(home, "Inicio")).toHaveClass("sr-only");
+  });
+
+  test("dentro de una carpeta, Inicio marca la sección (aria-current=true) y las migas dicen dónde", async () => {
+    const nav = await franja("/s/s1/");
+    const home = within(nav).getByRole("link", { name: "Inicio" });
+    expect(home).toHaveAttribute("aria-current", "true");
+    expect(label(home, "Inicio")).not.toHaveClass("sr-only");
+    expect(await screen.findByRole("heading", { level: 1, name: "Películas" })).toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Ruta" })).getByRole("link", { name: "Películas" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  test("lector: sin Papelera ni Usuarios", async () => {
+    const view = {
+      shares: [{ id: "s1", name: "Películas", access: "view", read_only: false, free_bytes: null }],
+    };
+    mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: view } });
+    renderApp("/cuenta");
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+    await screen.findByRole("heading", { level: 1, name: "Mi cuenta" });
+    expect(within(nav).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(nav).queryByRole("link", { name: "Papelera" })).toBeNull();
+    expect(within(nav).queryByRole("link", { name: "Usuarios" })).toBeNull();
+    const account = within(nav).getByRole("link", { name: "Mi cuenta" });
+    expect(account).toHaveAttribute("aria-current", "page");
+    expect(label(account, "Mi cuenta")).not.toHaveClass("sr-only");
+  });
+
+  test("«Cerrar sesión» es un botón de icono de 44 px", async () => {
+    await franja("/cuenta");
+    const logout = screen.getByRole("button", { name: "Cerrar sesión" });
+    expect(logout).toHaveAttribute("title", "Cerrar sesión");
+    expect(icon(logout)).toContain("lucide-log-out");
+    expect(logout).toHaveClass("size-11");
+    expect(logout).not.toHaveTextContent("Cerrar sesión");
+  });
 });

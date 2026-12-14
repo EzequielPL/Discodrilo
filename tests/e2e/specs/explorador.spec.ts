@@ -102,10 +102,15 @@ test.describe("explorador como lector (`ver`)", () => {
     ).toBeVisible();
 
     // Sin otras carpetas: el menú lateral solo ofrece Documentos y no hay Usuarios.
+    // En móvil la franja no lista carpetas (ADR 0027 §64).
     const nav = page.getByRole("navigation", { name: "Principal" });
-    await expect(nav.getByRole("list", { name: "Carpetas" }).getByRole("link")).toHaveText([
-      SHARES.documentos,
-    ]);
+    if (isMobile(info)) {
+      await expect(nav.getByRole("list", { name: "Carpetas" })).toHaveCount(0);
+    } else {
+      await expect(nav.getByRole("list", { name: "Carpetas" }).getByRole("link")).toHaveText([
+        SHARES.documentos,
+      ]);
+    }
     await expect(nav.getByRole("link", { name: "Usuarios" })).toHaveCount(0);
   });
 

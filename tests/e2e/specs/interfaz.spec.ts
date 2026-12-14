@@ -3,8 +3,8 @@
 // foco al navegar en escritorio; un solo scroll, migas compactas, casilla
 // táctil, sin selección al crear y aviso sin solapar la barra en móvil.
 // Detalles (precisiones de 2026-12-11, §37–43): áreas de 44 px, insignias de
-// permiso, borrado múltiple con nombres, «Renombrar», Papelera según acceso y
-// degradado de la franja móvil.
+// permiso, borrado múltiple con nombres, «Renombrar» y Papelera según acceso.
+// Bloque 10 (§64): franja móvil de iconos y «Cerrar sesión» como icono.
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -445,12 +445,13 @@ test.describe("detalles", () => {
   test.describe("lector (`ver`)", () => {
     test.use({ storageState: authFile("lector") });
 
-    test("insignia «Ver» en otro tono y sin Papelera en el menú", async ({ page }) => {
+    test("insignia «Ver» en otro tono y sin Papelera en el menú", async ({ page }, info) => {
       await page.goto("/");
       const badge = page.getByText("Permiso: Ver", { exact: true });
       await expect(badge).toBeVisible();
       const nav = page.getByRole("navigation", { name: "Principal" });
-      await expect(nav.getByRole("link", { name: SHARES.documentos })).toBeVisible();
+      // En móvil la franja no lista carpetas (§64).
+      await expect(nav.getByRole("link", { name: SHARES.documentos })).toHaveCount(isMobile(info) ? 0 : 1);
       await expect(nav.getByRole("link", { name: "Papelera" })).toHaveCount(0);
       await expect(nav.getByRole("link", { name: "Mi cuenta" })).toBeVisible();
       // Tono neutro (texto `muted`), distinto del acento de «Editar».
@@ -468,30 +469,60 @@ test.describe("detalles", () => {
   test.describe("admin", () => {
     test.use({ storageState: authFile("admin") });
 
-    test("móvil: degradado en la franja mientras queda contenido", async ({ page }, info) => {
-      test.skip(!isMobile(info), "Solo en el proyecto «móvil»");
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.goto("/");
-      const nav = page.getByRole("navigation", { name: "Principal" });
-      await expect(nav.getByRole("link", { name: "Usuarios" })).toBeAttached();
-      const start = page.locator('[data-fade="start"]');
-      const end = page.locator('[data-fade="end"]');
-      // La franja desborda: degradado a la derecha, no a la izquierda.
-      expect(await nav.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-      await expect(end).toHaveAttribute("data-visible", "true");
-      await expect(end).toHaveCSS("opacity", "1");
-      await expect(start).toHaveCSS("opacity", "0");
-      // Movimiento reducido: sin transición.
-      expect(await end.evaluate((el) => getComputedStyle(el).transitionProperty)).toBe("none");
-      // Enlaces de 44 px.
-      for (const size of await sizes(nav.getByRole("link"))) expect(size.height).toBeGreaterThanOrEqual(44);
-
-      await nav.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
-      await expect(start).toHaveCSS("opacity", "1");
-      await expect(end).toHaveCSS("opacity", "0");
-      // El degradado no intercepta toques: el último enlace sigue respondiendo.
-      await nav.getByRole("link", { name: "Mi cuenta" }).tap();
-      await expect(page.getByRole("heading", { name: "Mi cuenta", level: 1 })).toBeVisible();
-    });
+    // §64: secciones como iconos en una fila (sin carpetas ni degradado), el
+    // activo con su texto, 44 px y «Cerrar sesión» como icono; a 360 y 390 px.
+    for (const width of [360, 390]) {
+      test(`móvil: franja de iconos en una fila a ${width} px`, async ({ page }, info) => {
+        test.skip(!isMobile(info), "Solo en el proyecto «móvil»");
+        await page.setViewportSize({ width, height: 740 });
+        await page.goto("/papelera");
+        await expect(page.getByRole("heading", { name: "Papelera", level: 1 })).toBeVisible();
+        const nav = page.getByRole("navigation", { name: "Principal" });
+        const items = nav.getByRole("listitem");
+        await expect(items).toHaveCount(5);
+        await expect(nav.getByRole("list", { name: "Carpetas" })).toHaveCount(0);
+        await expect(page.locator("[data-fade]")).toHaveCount(0);
+        // Una sola fila, sin desplazamiento ni desbordar la página.
+        const boxes = await nav.locator("li > a, li > button").evaluateAll((elements) =>
+          elements.map((el) => {
+            const { x, y, width, height } = el.getBoundingClientRect();
+            return { x, y, width, height };
+          }),
+        );
+        expect(boxes).toHaveLength(5);
+        const tops = boxes.map((box) => Math.round(box.y));
+        expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+        for (const box of boxes) {
+          expect(box.height).toBeGreaterThanOrEqual(44);
+          expect(box.width).toBeGreaterThanOrEqual(44);
+          expect(box.x + box.width).toBeLessThanOrEqual(width);
+        }
+        expect(await nav.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        // Activo: Papelera, con su texto visible; los demás solo con nombre accesible.
+        const trash = nav.getByRole("link", { name: "Papelera" });
+        await expect(trash).toHaveAttribute("aria-current", "page");
+        await expect(trash.getByText("Papelera")).toBeVisible();
+        await expect(nav.getByRole("link", { name: "Inicio" })).not.toHaveAttribute("aria-current");
+        for (const name of ["Inicio", "Usuarios", "Mi cuenta"]) {
+          await expect(nav.getByRole("link", { name }).getByText(name)).toHaveClass(/sr-only/);
+        }
+        await expect(nav.getByRole("button", { name: "Transferencias" })).toBeVisible();
+        // Cerrar sesión: icono de 44 × 44 px con nombre accesible.
+        const logout = page.getByRole("button", { name: "Cerrar sesión" });
+        const [box] = await sizes(logout);
+        expect(Math.round(box!.width)).toBe(44);
+        expect(Math.round(box!.height)).toBe(44);
+        await expect(logout).toHaveText("");
+        for (const colorScheme of ["light", "dark"] as const) {
+          await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+          await expectNoSeriousViolations(page, `franja móvil ${width} (${colorScheme})`);
+        }
+        // Tocar un icono navega.
+        await nav.getByRole("link", { name: "Mi cuenta" }).tap();
+        await expect(page.getByRole("heading", { name: "Mi cuenta", level: 1 })).toBeVisible();
+        await expect(nav.getByRole("link", { name: "Mi cuenta" })).toHaveAttribute("aria-current", "page");
+      });
+    }
   });
 });

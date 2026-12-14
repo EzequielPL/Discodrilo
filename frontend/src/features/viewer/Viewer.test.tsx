@@ -460,7 +460,12 @@ describe("Visor › ← → en contenido desplazable", () => {
   test("el PDF ampliado es enfocable y → lo desplaza", async () => {
     const renderPage = vi.fn(() => ({ promise: Promise.resolve(2), cancel: vi.fn() }));
     pdfMock.loadPdf.mockReturnValue({
-      promise: Promise.resolve({ numPages: 1, renderPage }),
+      promise: Promise.resolve({
+        numPages: 1,
+        renderPage,
+        pageSize: () => Promise.resolve({ width: 600, height: 800 }),
+        releasePage: vi.fn(),
+      }),
       destroy: vi.fn(),
     });
     setup("/s/s1/?ver=d.zip", {
@@ -469,7 +474,7 @@ describe("Visor › ← → en contenido desplazable", () => {
     const dialog = await viewer("d.zip");
     fireEvent.keyDown(dialog, { key: "ArrowRight" });
     await waitFor(() => expect(location()).toBe("/s/s1/?ver=e.pdf"));
-    const region = await within(dialog).findByRole("region", { name: "Página del PDF" });
+    const region = await within(dialog).findByRole("region", { name: "Páginas del PDF" });
     expect(region).toHaveAttribute("tabindex", "0");
     scrollable(region, 2500, 0);
     expect(fireEvent.keyDown(region, { key: "ArrowRight" })).toBe(true);
@@ -541,47 +546,164 @@ describe("Visor › texto", () => {
 });
 
 describe("Visor › PDF", () => {
-  function fakeDocument(numPages: number) {
+  // jsdom no maqueta: contenedor de 1000 × 800 px (beforeAll). Páginas de 600 × 800
+  // ajustadas a 900 px (precisión 32) → 1,5 × = 900 × 1200 px; margen 16 y hueco 12.
+  const TOP = (page: number) => 16 + (page - 1) * 1212;
+
+  function fakeDocument(numPages: number, sizes: Record<number, Promise<{ width: number; height: number }>> = {}) {
     const cancel = vi.fn();
     const renderPage = vi.fn((_n: number, _c: HTMLCanvasElement, request: ScaleRequest) => ({
       promise: Promise.resolve("scale" in request ? request.scale : 1),
       cancel,
     }));
-    const doc: PdfDocument = { numPages, renderPage };
-    return { doc, renderPage, cancel };
+    const pageSize = vi.fn((n: number) => sizes[n] ?? Promise.resolve({ width: 600, height: 800 }));
+    const releasePage = vi.fn();
+    const doc: PdfDocument = { numPages, renderPage, pageSize, releasePage };
+    return { doc, renderPage, cancel, pageSize, releasePage };
   }
 
-  test("carga pdf.js bajo demanda, pinta en canvas, cambia de página y de zoom", async () => {
-    const { doc, renderPage, cancel } = fakeDocument(3);
+  async function openPdf(numPages: number, sizes?: Parameters<typeof fakeDocument>[1]) {
+    const fake = fakeDocument(numPages, sizes);
     const destroy = vi.fn();
-    pdfMock.loadPdf.mockReturnValue({ promise: Promise.resolve(doc), destroy });
+    pdfMock.loadPdf.mockReturnValue({ promise: Promise.resolve(fake.doc), destroy });
     setup("/s/s1/?ver=e.pdf");
     const dialog = await viewer("e.pdf");
-    expect(await within(dialog).findByText("Página 1 de 3")).toBeInTheDocument();
-    expect(pdfMock.loadPdf).toHaveBeenCalledWith("/api/v1/shares/s1/preview?path=e.pdf");
-    // El primer render puede salir antes de medir el ancho: se espera al definitivo
-    // (1000 px de contenedor − 32 de margen = 968, limitado a 900: precisión 32).
-    await waitFor(() => expect(renderPage.mock.calls.at(-1)?.[2]).toEqual({ fitWidth: 900 }));
-    const [number, canvas, request] = renderPage.mock.calls.at(-1)!;
-    expect(number).toBe(1);
-    expect(canvas.tagName).toBe("CANVAS");
-    expect(request).toEqual({ fitWidth: 900 });
+    const region = await within(dialog).findByRole("region", { name: "Páginas del PDF" });
+    return { dialog, region, destroy, ...fake };
+  }
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Página siguiente" }));
-    expect(within(dialog).getByText("Página 2 de 3")).toBeInTheDocument();
-    await waitFor(() => expect(renderPage.mock.calls.at(-1)?.[0]).toBe(2));
-    expect(cancel).toHaveBeenCalled();
+  /** Páginas con canvas (las que se pintan). */
+  function painted(region: HTMLElement) {
+    return Array.from(region.querySelectorAll("canvas")).map((canvas) =>
+      Number(canvas.closest("[data-page]")?.getAttribute("data-page")),
+    );
+  }
+
+  function scrollTo(region: HTMLElement, top: number) {
+    region.scrollTop = top;
+    fireEvent.scroll(region);
+  }
+
+  test("páginas continuas: todas con su hueco, solo las cercanas con canvas, zoom", async () => {
+    const { dialog, region, renderPage, destroy } = await openPdf(12);
+    expect(pdfMock.loadPdf).toHaveBeenCalledWith("/api/v1/shares/s1/preview?path=e.pdf");
+    // Las 12 páginas reservan su tamaño, con nombre accesible.
+    const pages = within(region).getAllByRole("img");
+    expect(pages).toHaveLength(12);
+    expect(pages[11]).toHaveAccessibleName("Página 12 de 12");
+    expect(pages[0]).toHaveStyle({ width: "900px", height: "1200px" });
+    // Visible la 1 y se prepara la siguiente: dos canvas, no doce.
+    await waitFor(() => expect(painted(region)).toEqual([1, 2]));
+    await waitFor(() => expect(renderPage.mock.calls.at(-1)?.[2]).toEqual({ scale: 1.5 }));
+    expect(new Set(renderPage.mock.calls.map(([n]) => n))).toEqual(new Set([1, 2]));
+    expect(within(dialog).getByText("150 %")).toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Ampliar" }));
-    await waitFor(() => expect(renderPage.mock.calls.at(-1)?.[2]).toEqual({ scale: 1.25 }));
-    expect(await within(dialog).findByText("125 %")).toBeInTheDocument();
+    await waitFor(() => expect(renderPage.mock.calls.at(-1)?.[2]).toEqual({ scale: 1.875 }));
+    expect(await within(dialog).findByText("188 %")).toBeInTheDocument();
+    expect(pages[0]).toHaveStyle({ width: "1125px", height: "1500px" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Ajustar al ancho" }));
-    await waitFor(() => expect(renderPage.mock.calls.at(-1)?.[2]).toEqual({ fitWidth: 900 }));
+    await waitFor(() => expect(renderPage.mock.calls.at(-1)?.[2]).toEqual({ scale: 1.5 }));
 
     // Cambiar de archivo destruye el documento.
     fireEvent.keyDown(dialog, { key: "ArrowLeft" });
     await waitFor(() => expect(location()).toBe("/s/s1/?ver=d.zip"));
     expect(destroy).toHaveBeenCalled();
+  });
+
+  test("el campo sigue al desplazamiento y las páginas lejanas se liberan", async () => {
+    const { dialog, region, cancel, releasePage } = await openPdf(12);
+    const field = within(dialog).getByRole("textbox", { name: "Página" });
+    await waitFor(() => expect(painted(region)).toEqual([1, 2]));
+    const first = region.querySelector<HTMLCanvasElement>('[data-page="1"] canvas')!;
+    first.width = 300;
+    first.height = 400;
+
+    // En mitad de la página 6: se pintan la 5, la 6 y la 7.
+    scrollTo(region, TOP(6) + 100);
+    await waitFor(() => expect(field).toHaveValue("6"));
+    await waitFor(() => expect(painted(region)).toEqual([5, 6, 7]));
+    // La 1 sale: render cancelado, canvas vaciado y página liberada en pdf.js.
+    expect(first.width).toBe(0);
+    expect(first.height).toBe(0);
+    expect(cancel).toHaveBeenCalled();
+    expect(releasePage).toHaveBeenCalledWith(1);
+    expect(releasePage).toHaveBeenCalledWith(2);
+
+    // Con dos páginas a la vista, la que ocupa más (la 4: 648 px frente a 140).
+    scrollTo(region, TOP(3) + 1060);
+    await waitFor(() => expect(field).toHaveValue("4"));
+    expect(painted(region)).toEqual([2, 3, 4, 5]);
+
+    // Al final, la última. Desplazarse no se anuncia (solo los saltos pedidos).
+    scrollTo(region, 16 * 2 + 12 * 1200 + 11 * 12 - 800);
+    await waitFor(() => expect(field).toHaveValue("12"));
+    expect(within(dialog).getByRole("button", { name: "Página siguiente" })).toBeDisabled();
+    expect(within(dialog).queryByText(/^Página \d+ de 12$/)).toBeNull();
+  });
+
+  test("ir a página: Intro y salir del campo desplazan; fuera de 1..N vuelve a la actual", async () => {
+    const { dialog, region, renderPage } = await openPdf(12);
+    const field = within(dialog).getByRole("textbox", { name: "Página" });
+    expect(field).toHaveValue("1");
+    expect(field).toHaveAttribute("inputmode", "numeric");
+    expect(field).toHaveAccessibleDescription("de 12");
+
+    // Intro salta (la página arriba, con el hueco entre páginas encima) y el foco sigue en el campo.
+    field.focus();
+    fireEvent.change(field, { target: { value: "7" } });
+    expect(region.scrollTop).toBe(0);
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(region.scrollTop).toBe(TOP(7) - 12);
+    expect(field).toHaveValue("7");
+    expect(field).toHaveFocus();
+    expect(within(dialog).getByText("Página 7 de 12")).toBeInTheDocument();
+    await waitFor(() => expect(painted(region)).toEqual([6, 7, 8]));
+    expect(renderPage.mock.calls.map(([n]) => n)).toContain(7);
+
+    // Salir del campo también salta.
+    fireEvent.change(field, { target: { value: " 12 " } });
+    fireEvent.blur(field);
+    expect(region.scrollTop).toBe(TOP(12) - 12);
+    expect(field).toHaveValue("12");
+    expect(within(dialog).getByRole("button", { name: "Página siguiente" })).toBeDisabled();
+
+    // Valores no válidos: vuelve en silencio a la página actual, sin errores ni desplazamiento.
+    for (const value of ["0", "13", "abc", "", "-2", "3.5", "1e1"]) {
+      fireEvent.change(field, { target: { value } });
+      fireEvent.keyDown(field, { key: "Enter" });
+      expect(field).toHaveValue("12");
+    }
+    fireEvent.change(field, { target: { value: "99" } });
+    fireEvent.blur(field);
+    expect(field).toHaveValue("12");
+    expect(region.scrollTop).toBe(TOP(12) - 12);
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    expect(field).not.toHaveAttribute("aria-invalid");
+
+    // Las flechas de página desplazan a la anterior/siguiente y actualizan el campo.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Página anterior" }));
+    expect(field).toHaveValue("11");
+    expect(region.scrollTop).toBe(TOP(11) - 12);
+    expect(within(dialog).getByText("Página 11 de 12")).toBeInTheDocument();
+  });
+
+  test("el tamaño real de cada página corrige su hueco sin mover el punto de lectura", async () => {
+    let resolve!: (size: { width: number; height: number }) => void;
+    const landscape = new Promise<{ width: number; height: number }>((done) => (resolve = done));
+    const { dialog, region } = await openPdf(12, { 3: landscape });
+    const field = within(dialog).getByRole("textbox", { name: "Página" });
+    fireEvent.change(field, { target: { value: "6" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(region.scrollTop).toBe(TOP(6) - 12);
+
+    // La página 3 resulta apaisada (600 × 400 → 900 × 600): todo lo de debajo sube 600 px.
+    await act(async () => resolve({ width: 600, height: 400 }));
+    await waitFor(() =>
+      expect(region.querySelector('[data-page="3"]')).toHaveStyle({ height: "600px" }),
+    );
+    expect(region.scrollTop).toBe(TOP(6) - 12 - 600);
+    expect(field).toHaveValue("6");
   });
 
   test("PDF cifrado: mensaje y descarga", async () => {
@@ -598,60 +720,18 @@ describe("Visor › PDF", () => {
     expect(downloads).toEqual(["/api/v1/shares/s1/download?path=e.pdf"]);
   });
 
-  async function openPdf(numPages: number) {
-    const fake = fakeDocument(numPages);
+  test("un error al pintar una página muestra el error con descarga", async () => {
+    const fake = fakeDocument(3);
+    fake.renderPage.mockImplementation(() => ({
+      promise: Promise.reject(Object.assign(new Error("x"), { name: "FormatError" })),
+      cancel: vi.fn(),
+    }));
     pdfMock.loadPdf.mockReturnValue({ promise: Promise.resolve(fake.doc), destroy: vi.fn() });
     setup("/s/s1/?ver=e.pdf");
     const dialog = await viewer("e.pdf");
-    await within(dialog).findByRole("region", { name: "Página del PDF" });
-    return { dialog, ...fake };
-  }
-
-  const lastPage = (renderPage: ReturnType<typeof fakeDocument>["renderPage"]) =>
-    renderPage.mock.calls.at(-1)?.[0];
-
-  test("ir a página: Intro y salir del campo saltan; fuera de 1..N vuelve a la actual", async () => {
-    const { dialog, renderPage } = await openPdf(12);
-    const field = within(dialog).getByRole("textbox", { name: "Página" });
-    expect(field).toHaveValue("1");
-    expect(field).toHaveAttribute("inputmode", "numeric");
-    expect(field).toHaveAccessibleDescription("de 12");
-
-    // Intro salta y el campo conserva el foco.
-    field.focus();
-    fireEvent.change(field, { target: { value: "7" } });
-    expect(lastPage(renderPage)).toBe(1);
-    fireEvent.keyDown(field, { key: "Enter" });
-    await waitFor(() => expect(lastPage(renderPage)).toBe(7));
-    expect(field).toHaveValue("7");
-    expect(field).toHaveFocus();
-    expect(within(dialog).getByText("Página 7 de 12")).toBeInTheDocument();
-
-    // Salir del campo también salta.
-    fireEvent.change(field, { target: { value: " 12 " } });
-    fireEvent.blur(field);
-    await waitFor(() => expect(lastPage(renderPage)).toBe(12));
-    expect(field).toHaveValue("12");
-    expect(within(dialog).getByRole("button", { name: "Página siguiente" })).toBeDisabled();
-
-    // Valores no válidos: vuelve en silencio a la página actual, sin errores.
-    const calls = renderPage.mock.calls.length;
-    for (const value of ["0", "13", "abc", "", "-2", "3.5", "1e1"]) {
-      fireEvent.change(field, { target: { value } });
-      fireEvent.keyDown(field, { key: "Enter" });
-      expect(field).toHaveValue("12");
-    }
-    fireEvent.change(field, { target: { value: "99" } });
-    fireEvent.blur(field);
-    expect(field).toHaveValue("12");
-    expect(renderPage.mock.calls.length).toBe(calls);
-    expect(within(dialog).queryByRole("alert")).toBeNull();
-    expect(field).not.toHaveAttribute("aria-invalid");
-
-    // Las flechas siguen funcionando y actualizan el campo.
-    fireEvent.click(within(dialog).getByRole("button", { name: "Página anterior" }));
-    expect(field).toHaveValue("11");
-    await waitFor(() => expect(lastPage(renderPage)).toBe(11));
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("dañado");
+    expect(within(alert).getByRole("button", { name: "Descargar" })).toBeInTheDocument();
   });
 
   test("escribir en el campo de página no dispara los atajos del visor", async () => {
@@ -665,7 +745,13 @@ describe("Visor › PDF", () => {
     for (const key of ["2", "Backspace", "Home", "End"]) fireEvent.keyDown(field, { key });
     expect(location()).toBe("/s/s1/?ver=e.pdf");
     expect(dialog).toBeVisible();
-    // Fuera del campo, ← sigue cambiando de archivo.
+    // Fuera del campo, ← sigue cambiando de archivo; ↑ ↓, Av/Re Pág, Inicio y
+    // Fin en las páginas son del navegador (no se interceptan).
+    const region = within(dialog).getByRole("region", { name: "Páginas del PDF" });
+    for (const key of ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"]) {
+      expect(fireEvent.keyDown(region, { key })).toBe(true);
+    }
+    expect(location()).toBe("/s/s1/?ver=e.pdf");
     fireEvent.keyDown(dialog, { key: "ArrowLeft" });
     await waitFor(() => expect(location()).toBe("/s/s1/?ver=d.zip"));
   });
@@ -676,7 +762,7 @@ describe("Visor › PDF", () => {
     expect(within(toolbar).queryByRole("textbox")).toBeNull();
     expect(within(toolbar).queryByRole("button", { name: /^Página/ })).toBeNull();
     expect(within(toolbar).queryByText(/de 1/)).toBeNull();
-    // El zoom sigue y el canvas conserva su nombre accesible.
+    // El zoom sigue y la página conserva su nombre accesible.
     expect(within(toolbar).getByRole("button", { name: "Ajustar al ancho" })).toBeInTheDocument();
     expect(within(dialog).getByRole("img", { name: "Página 1 de 1" })).toBeInTheDocument();
   });

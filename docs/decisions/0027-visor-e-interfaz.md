@@ -551,3 +551,29 @@ frontend, sin cambios de API; sustituyen lo que se indica):
     actual. «Ajustar al ancho» vuelve al 100 % y queda pulsado mientras lo está.
     La escala de pintado (ajuste × zoom) se acota a 0,0625–16 y el canvas sigue
     limitado a 2^24 píxeles (§15): a mucho zoom se pinta con menos resolución.
+
+## Precisiones (2026-12-15, menú lateral)
+
+67. **Carpetas del menú de escritorio** (complementa §8): la columna se queda a
+    la vista al desplazar la página (`sticky`, alto de la ventana menos la
+    cabecera). Inicio y las secciones (Transferencias, Papelera, Usuarios, Mi
+    cuenta) no se encogen; si las carpetas no caben, solo su lista se desplaza,
+    con un degradado abajo mientras quede más, y deja ver al menos dos. Si ni
+    así cabe (ventana muy baja), se desplaza la columna entera. La carpeta
+    abierta se trae a la vista dentro de la lista.
+    - **Filtro**: con más de 8 carpetas aparece «Filtrar carpetas» (campo de
+      búsqueda bajo el título «Carpetas»). Filtra por nombre sin distinguir
+      mayúsculas ni acentos (mismo plegado que la búsqueda, §49); Escape lo
+      borra; sin coincidencias, «Ninguna carpeta coincide.». Las secciones no
+      se filtran.
+    - **Sin carpetas**: bajo «Carpetas», el mismo caso que el Inicio vacío (§7):
+      «No hay carpetas montadas.» (admin) o «Todavía no tienes acceso a ninguna
+      carpeta.» (usuario). Solo cuando la lista ha llegado, no mientras carga ni
+      si falla.
+    - En móvil no cambia nada: las carpetas no están en la franja (§64).
+68. **Orden de las carpetas compartidas**: por nombre sin distinguir mayúsculas
+    ni acentos y, a igualdad, por el nombre exacto, como el explorador al
+    ordenar por nombre. Lo aplica el servidor (`GET /shares`, `GET
+    /admin/shares` y `list_shares` de MCP), así que el menú, el Inicio y la
+    matriz de permisos coinciden. Antes, «documentos» iba detrás de «Ezequiel»
+    (orden binario: mayúsculas primero).

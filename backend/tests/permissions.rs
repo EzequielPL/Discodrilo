@@ -713,3 +713,35 @@ async fn concurrent_demotions_keep_one_admin() {
         .count();
     assert_eq!(admins, 1);
 }
+
+#[tokio::test]
+async fn shares_are_listed_ignoring_case_and_accents() {
+    // Sin plegar, «Zeta» y «Ébano» irían antes o después de todas las minúsculas.
+    let app = TestApp::new()
+        .await
+        .restart_with(|root| {
+            for name in ["Zeta", "documentos", "Ébano", "Ezequiel"] {
+                std::fs::create_dir(root.join(name)).expect("crea share");
+            }
+        })
+        .await;
+    let admin = app.setup_admin().await;
+    let expected = [
+        "archivos",
+        "documentos",
+        "Ébano",
+        "Ezequiel",
+        "peliculas",
+        "Zeta",
+    ];
+    for uri in ["/api/v1/shares", "/api/v1/admin/shares"] {
+        let resp = app.send(Req::get(uri).session(&admin)).await;
+        let names: Vec<String> = resp.json()["shares"]
+            .as_array()
+            .expect("shares")
+            .iter()
+            .map(|s| s["name"].as_str().expect("nombre").to_owned())
+            .collect();
+        assert_eq!(names, expected, "{uri}");
+    }
+}

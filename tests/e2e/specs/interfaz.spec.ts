@@ -5,6 +5,7 @@
 // Detalles (precisiones de 2026-12-11, §37–43): áreas de 44 px, insignias de
 // permiso, borrado múltiple con nombres, «Renombrar» y Papelera según acceso.
 // Bloque 10 (§64): franja móvil de iconos y «Cerrar sesión» como icono.
+// Menú lateral (§67): con muchas carpetas solo se desplaza su lista; filtro.
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -247,6 +248,67 @@ test.describe("Inicio", () => {
       ).toBeLessThanOrEqual(0);
     });
   }
+});
+
+test.describe("menú lateral", () => {
+  test.beforeEach(({}, info) => {
+    test.skip(isMobile(info), "Solo en el proyecto «escritorio»");
+  });
+
+  // ADR 0027 §67: si las carpetas no caben, solo su lista se desplaza y las
+  // secciones siguen a la vista, también al desplazar la página. La lista de
+  // carpetas se simula (las reales se detectan al arrancar el servidor).
+  test("con muchas carpetas solo se desplaza su lista; filtro", async ({ page }) => {
+    const shares = Array.from({ length: 20 }, (_, index) => ({
+      id: `simulada-${index}`,
+      name: `Carpeta ${String(index + 1).padStart(2, "0")}`,
+      access: "edit",
+      read_only: false,
+      free_bytes: null,
+    }));
+    await page.route("**/api/v1/shares", (route) => route.fulfill({ json: { shares } }));
+    await page.setViewportSize({ width: 1280, height: 560 });
+    await page.goto("/cuenta");
+    const nav = page.getByRole("navigation", { name: "Principal" });
+    const folders = nav.getByRole("list", { name: "Carpetas" });
+    await expect(folders.getByRole("link")).toHaveCount(20);
+    const account = nav.getByRole("link", { name: "Mi cuenta" });
+
+    expect(await folders.evaluate((list) => list.scrollHeight > list.clientHeight)).toBe(true);
+    const fade = nav.getByTestId("carpetas-degradado");
+    await expect(fade).toBeVisible();
+    const bottom = (await account.boundingBox())!;
+    expect(bottom.y + bottom.height).toBeLessThanOrEqual(560);
+    // Se ven al menos dos carpetas.
+    expect((await folders.boundingBox())!.height).toBeGreaterThanOrEqual(80);
+
+    // Al final de la lista ya no hay degradado.
+    await folders.evaluate((list) => list.scrollTo({ top: list.scrollHeight }));
+    await expect(fade).toBeHidden();
+
+    // Con la página desplazada, el menú sigue entero a la vista.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    if (await page.evaluate(() => window.scrollY > 0)) {
+      const home = (await nav.getByRole("link", { name: "Inicio" }).boundingBox())!;
+      const again = (await account.boundingBox())!;
+      expect(home.y).toBeGreaterThanOrEqual(0);
+      expect(again.y + again.height).toBeLessThanOrEqual(560);
+    }
+
+    // Filtro (a partir de 9 carpetas): los resultados, desde el principio.
+    await nav.getByRole("searchbox", { name: "Filtrar carpetas" }).fill("carpeta 1");
+    await expect(folders.getByRole("link")).toHaveCount(10);
+    expect(await folders.evaluate((list) => list.scrollTop)).toBe(0);
+    await expectNoSeriousViolations(page);
+  });
+
+  test("sin carpetas, un aviso en la columna", async ({ page }) => {
+    await page.route("**/api/v1/shares", (route) => route.fulfill({ json: { shares: [] } }));
+    await page.goto("/cuenta");
+    const nav = page.getByRole("navigation", { name: "Principal" });
+    await expect(nav.getByText("Todavía no tienes acceso a ninguna carpeta.")).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Mi cuenta" })).toBeVisible();
+  });
 });
 
 test.describe("móvil", () => {

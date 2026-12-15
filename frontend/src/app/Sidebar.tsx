@@ -1,9 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpDown, Folder, House, Lock, Trash2, UserRound, Users, type LucideIcon } from "lucide-react";
-import { useId, type ReactNode } from "react";
-import { Link, NavLink, useMatch } from "react-router";
+import {
+  ArrowUpDown,
+  Folder,
+  House,
+  Lock,
+  Search,
+  Trash2,
+  UserRound,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Link, NavLink, useLocation, useMatch } from "react-router";
 import { useCurrentUser } from "@/features/auth/session";
 import { useMobileNavigation } from "@/features/explorer/hooks";
+import { fold } from "@/features/explorer/highlight";
 import { explorerHref } from "@/features/explorer/paths";
 import { summarize } from "@/features/transfers/state";
 import { useUploads } from "@/features/transfers/UploadsProvider";
@@ -20,10 +31,11 @@ const MOBILE_ITEM =
 
 /**
  * Menú principal (UI_SPECIFICATION, ADR 0027 §8). En escritorio, columna con
- * Inicio, las carpetas autorizadas, Transferencias, Papelera, Usuarios (admin)
- * y Mi cuenta. En móvil (por debajo de `md`), una franja de una fila con solo
- * las secciones como iconos y sin las carpetas, que ya están en el mosaico del
- * Inicio (§64, sustituye la franja desplazable con degradado de §43).
+ * Inicio, las carpetas autorizadas (con su propio desplazamiento y un filtro
+ * si son muchas, §67), Transferencias, Papelera, Usuarios (admin) y Mi cuenta.
+ * En móvil (por debajo de `md`), una franja de una fila con solo las secciones
+ * como iconos y sin las carpetas, que ya están en el mosaico del Inicio (§64,
+ * sustituye la franja desplazable con degradado de §43).
  * «Papelera» solo aparece si el usuario puede usar alguna (§42).
  */
 export function Sidebar() {
@@ -51,6 +63,7 @@ export function Sidebar() {
   return (
     <DesktopNav
       shares={list}
+      loaded={shares.isSuccess}
       hasTrash={hasTrash}
       admin={admin}
       active={active}
@@ -67,97 +80,202 @@ interface NavProps {
   onTransfers: () => void;
 }
 
+/** A partir de cuántas carpetas aparece «Filtrar carpetas» (ADR 0027 §67). */
+export const FOLDER_FILTER_THRESHOLD = 8;
+
+/**
+ * Columna de escritorio. Se queda a la vista al desplazar la página y, si hay
+ * muchas carpetas, solo su lista se desplaza (con un degradado abajo mientras
+ * quede más): Inicio y las secciones siempre se ven (ADR 0027 §67).
+ */
 function DesktopNav({
   shares,
+  loaded,
   hasTrash,
   admin,
   active,
   onTransfers,
-}: NavProps & { shares: { id: string; name: string; read_only: boolean }[] }) {
+}: NavProps & {
+  shares: { id: string; name: string; read_only: boolean }[];
+  /** La lista ya llegó (sin ella no se dice que no hay carpetas). */
+  loaded: boolean;
+}) {
   const sharesLabelId = useId();
+  const [filter, setFilter] = useState("");
+  const filterable = shares.length > FOLDER_FILTER_THRESHOLD;
+  const needle = filterable ? fold(filter.trim()) : "";
+  const visible = needle ? shares.filter((share) => fold(share.name).includes(needle)) : shares;
+  const { ref: listRef, more } = useMoreBelow<HTMLUListElement>(visible.length);
+  const { pathname } = useLocation();
+  // La carpeta abierta, a la vista dentro de la lista (si quedaba abajo).
+  useEffect(() => {
+    listRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest" });
+  }, [pathname, listRef]);
   return (
-    <nav
-      aria-label="Principal"
-      className="flex w-sidebar shrink-0 flex-col border-r border-line bg-sidebar p-3"
-    >
-      <ul className="flex flex-col gap-1">
-        <li>
-          <NavLink to="/" end className={ITEM}>
-            <Icon>
-              <House className="size-4" />
-            </Icon>
-            Inicio
-          </NavLink>
-        </li>
+    <nav aria-label="Principal" className="w-sidebar shrink-0 border-r border-line bg-sidebar">
+      {/* Si ni con la lista al mínimo cabe (ventana muy baja), se desplaza la columna. */}
+      <div className="sticky top-0 flex max-h-[calc(100dvh-var(--spacing-header))] flex-col gap-1 overflow-y-auto p-3">
+        <ul className="flex shrink-0 flex-col gap-1">
+          <li>
+            <NavLink to="/" end className={ITEM}>
+              <Icon>
+                <House className="size-4" />
+              </Icon>
+              Inicio
+            </NavLink>
+          </li>
+        </ul>
+        {loaded && shares.length === 0 && (
+          // Mismos casos que el Inicio vacío (§7): sin montajes (admin) o sin acceso.
+          <div className="mt-2 mb-2 flex shrink-0 flex-col gap-1">
+            <span className="px-3 pt-1 text-xs font-semibold tracking-wide text-muted uppercase">
+              Carpetas
+            </span>
+            <p className="px-3 py-1 text-sm text-muted">
+              {admin ? "No hay carpetas montadas." : "Todavía no tienes acceso a ninguna carpeta."}
+            </p>
+          </div>
+        )}
         {shares.length > 0 && (
-          <li className="my-2 flex flex-col gap-1">
+          <>
             <span
               id={sharesLabelId}
-              className="px-3 pt-1 text-xs font-semibold tracking-wide text-muted uppercase"
+              className="mt-2 shrink-0 px-3 pt-1 text-xs font-semibold tracking-wide text-muted uppercase"
             >
               Carpetas
             </span>
-            <ul aria-labelledby={sharesLabelId} className="flex flex-col gap-1">
-              {shares.map((share) => (
-                <li key={share.id} className="min-w-0">
-                  <NavLink to={explorerHref(share.id)} className={ITEM} title={share.name}>
-                    <Icon>
-                      <Folder className="size-4" />
-                    </Icon>
-                    <span className="flex-1 truncate">{share.name}</span>
-                    {share.read_only && (
-                      <>
-                        <Lock aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
-                        <span className="sr-only"> (solo lectura)</span>
-                      </>
-                    )}
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
-          </li>
+            {filterable && (
+              <div role="search" className="relative shrink-0 px-1 pb-1">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted"
+                />
+                <input
+                  type="search"
+                  aria-label="Filtrar carpetas"
+                  placeholder="Filtrar carpetas"
+                  value={filter}
+                  onChange={(event) => {
+                    setFilter(event.target.value);
+                    // Los resultados, desde el principio de la lista.
+                    if (listRef.current) listRef.current.scrollTop = 0;
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape" && filter) {
+                      event.preventDefault();
+                      setFilter("");
+                    }
+                  }}
+                  className="min-h-9 w-full rounded-sm border border-control bg-surface pl-8 pr-2 text-sm text-fg"
+                />
+              </div>
+            )}
+            {/* Lo único que se encoge: deja ver al menos dos carpetas (con dos o
+                menos, todas) y el resto se desplaza dentro de la lista. */}
+            <div className={`relative mb-2 flex flex-col ${visible.length > 2 ? "min-h-22" : "shrink-0"}`}>
+              <ul
+                ref={listRef}
+                aria-labelledby={sharesLabelId}
+                className="flex min-h-0 flex-col gap-1 overflow-y-auto"
+              >
+                {visible.map((share) => (
+                  <li key={share.id} className="min-w-0">
+                    <NavLink to={explorerHref(share.id)} className={ITEM} title={share.name}>
+                      <Icon>
+                        <Folder className="size-4" />
+                      </Icon>
+                      <span className="flex-1 truncate">{share.name}</span>
+                      {share.read_only && (
+                        <>
+                          <Lock aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
+                          <span className="sr-only"> (solo lectura)</span>
+                        </>
+                      )}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+              {more && (
+                <span
+                  aria-hidden="true"
+                  data-testid="carpetas-degradado"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-sidebar"
+                />
+              )}
+              {visible.length === 0 && (
+                <p role="status" className="px-3 py-2 text-sm text-muted">
+                  Ninguna carpeta coincide.
+                </p>
+              )}
+            </div>
+          </>
         )}
-        <li>
-          {/* No es una página: abre y despliega el panel de subidas (ADR 0027 §8). */}
-          <button type="button" onClick={onTransfers} className={ITEM}>
-            <Icon>
-              <ArrowUpDown className="size-4" />
-            </Icon>
-            <span className="flex-1">Transferencias</span>
-            <ActiveUploads count={active} />
-          </button>
-        </li>
-        {hasTrash && (
+        <ul className="flex shrink-0 flex-col gap-1">
           <li>
-            <NavLink to="/papelera" className={ITEM}>
+            {/* No es una página: abre y despliega el panel de subidas (ADR 0027 §8). */}
+            <button type="button" onClick={onTransfers} className={ITEM}>
               <Icon>
-                <Trash2 className="size-4" />
+                <ArrowUpDown className="size-4" />
               </Icon>
-              Papelera
+              <span className="flex-1">Transferencias</span>
+              <ActiveUploads count={active} />
+            </button>
+          </li>
+          {hasTrash && (
+            <li>
+              <NavLink to="/papelera" className={ITEM}>
+                <Icon>
+                  <Trash2 className="size-4" />
+                </Icon>
+                Papelera
+              </NavLink>
+            </li>
+          )}
+          {admin && (
+            <li>
+              <NavLink to="/admin/usuarios" className={ITEM}>
+                <Icon>
+                  <Users className="size-4" />
+                </Icon>
+                Usuarios
+              </NavLink>
+            </li>
+          )}
+          <li>
+            <NavLink to="/cuenta" className={ITEM}>
+              <Icon>
+                <UserRound className="size-4" />
+              </Icon>
+              Mi cuenta
             </NavLink>
           </li>
-        )}
-        {admin && (
-          <li>
-            <NavLink to="/admin/usuarios" className={ITEM}>
-              <Icon>
-                <Users className="size-4" />
-              </Icon>
-              Usuarios
-            </NavLink>
-          </li>
-        )}
-        <li>
-          <NavLink to="/cuenta" className={ITEM}>
-            <Icon>
-              <UserRound className="size-4" />
-            </Icon>
-            Mi cuenta
-          </NavLink>
-        </li>
-      </ul>
+        </ul>
+      </div>
     </nav>
   );
+}
+
+/**
+ * Si al elemento le queda contenido por debajo (para el degradado). Se
+ * recalcula al desplazarlo, al cambiar su tamaño y cuando cambia `count`.
+ */
+function useMoreBelow<T extends HTMLElement>(count: number) {
+  const ref = useRef<T>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const update = () => setMore(element.scrollTop + element.clientHeight < element.scrollHeight - 1);
+    update();
+    element.addEventListener("scroll", update, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(element);
+    return () => {
+      element.removeEventListener("scroll", update);
+      observer?.disconnect();
+    };
+  }, [count]);
+  return { ref, more };
 }
 
 /**

@@ -13,6 +13,7 @@ use crate::db::{self, permissions as perms_db, shares as shares_db};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::filesystem::{self, FsResult, ShareRoot};
 use crate::permissions::{check, Capability, Denial, Level, Role};
+use crate::search::fold;
 use crate::AppState;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,7 +61,7 @@ impl Registry {
         let names: Vec<String> = discovered.iter().map(|(s, _)| s.name.clone()).collect();
         let rows = shares_db::sync(db, &names, now).await?;
         let mut roots = HashMap::new();
-        let shares = rows
+        let mut shares = rows
             .into_iter()
             .map(|row| {
                 let found = discovered.iter().find(|(s, _)| s.name == row.name);
@@ -76,6 +77,13 @@ impl Registry {
                 }
             })
             .collect::<Vec<_>>();
+        // Mismo orden que el explorador por nombre: sin distinguir mayúsculas ni
+        // acentos y, a igualdad, por el nombre exacto (ADR 0027 §68).
+        shares.sort_by(|a, b| {
+            fold(&a.name)
+                .cmp(&fold(&b.name))
+                .then_with(|| a.name.cmp(&b.name))
+        });
         tracing::info!(
             available = shares.iter().filter(|s| s.available).count(),
             known = shares.len(),

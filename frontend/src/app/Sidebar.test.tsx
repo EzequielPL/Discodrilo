@@ -189,3 +189,70 @@ describe("móvil: franja de iconos (ADR 0027 §64)", () => {
     expect(logout).not.toHaveTextContent("Cerrar sesión");
   });
 });
+
+describe("carpetas del menú de escritorio (ADR 0027 §67)", () => {
+  const many = (count: number) => ({
+    shares: Array.from({ length: count }, (_, index) => ({
+      id: `s${index}`,
+      name: ["Ezequiel", "Películas", "documentos", "Daniel"][index] ?? `Carpeta ${index}`,
+      access: "edit",
+      read_only: false,
+      free_bytes: null,
+    })),
+  });
+
+  test.each([
+    ["usuario", userMe, "Todavía no tienes acceso a ninguna carpeta."],
+    ["admin", adminMe, "No hay carpetas montadas."],
+  ])("sin carpetas, un aviso (%s)", async (_, me, message) => {
+    mockApi({ "GET /me": { body: me }, "GET /shares": { body: { shares: [] } } });
+    renderApp("/cuenta");
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+    expect(await within(nav).findByText(message)).toBeInTheDocument();
+    expect(within(nav).queryByRole("list", { name: "Carpetas" })).toBeNull();
+  });
+
+  test("sin aviso si la lista no llega", async () => {
+    mockApi({
+      "GET /me": { body: userMe },
+      "GET /shares": { status: 500, body: { code: "INTERNAL", message: "Error" } },
+    });
+    renderApp("/cuenta");
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+    // Sin datos (cargando o con error) no se afirma que no haya carpetas.
+    expect(within(nav).queryByText(/ninguna carpeta|carpetas montadas/)).toBeNull();
+  });
+
+  test("sin filtro con pocas carpetas", async () => {
+    mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: many(8) } });
+    renderApp("/cuenta");
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+    const folders = await within(nav).findByRole("list", { name: "Carpetas" });
+    expect(within(folders).getAllByRole("link")).toHaveLength(8);
+    expect(within(nav).queryByRole("searchbox", { name: "Filtrar carpetas" })).toBeNull();
+  });
+
+  test("con muchas, filtra sin distinguir mayúsculas ni acentos; Escape lo borra", async () => {
+    mockApi({ "GET /me": { body: adminMe }, "GET /shares": { body: many(9) } });
+    renderApp("/cuenta");
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+    const folders = await within(nav).findByRole("list", { name: "Carpetas" });
+    const filter = within(nav).getByRole("searchbox", { name: "Filtrar carpetas" });
+
+    fireEvent.change(filter, { target: { value: "PELICU" } });
+    expect(within(folders).getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "Películas",
+    ]);
+    // Las secciones no se filtran.
+    expect(within(nav).getByRole("link", { name: "Usuarios" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Mi cuenta" })).toBeInTheDocument();
+
+    fireEvent.change(filter, { target: { value: "zzz" } });
+    expect(within(folders).queryAllByRole("link")).toHaveLength(0);
+    expect(within(nav).getByRole("status")).toHaveTextContent("Ninguna carpeta coincide.");
+
+    fireEvent.keyDown(filter, { key: "Escape" });
+    expect(filter).toHaveValue("");
+    expect(within(folders).getAllByRole("link")).toHaveLength(9);
+  });
+});

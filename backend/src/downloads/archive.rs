@@ -262,7 +262,6 @@ fn spawn_writer(
         };
         let handle = Handle::current();
         tokio::task::spawn_blocking(move || {
-            let _permit = permit;
             let writer = ChannelWriter::new(tx.clone(), handle, send_timeout);
             if let Err(error) = write_archive(&root, &paths, writer) {
                 if error.kind() == io::ErrorKind::BrokenPipe {
@@ -272,8 +271,10 @@ fn spawn_writer(
                     *failed.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
                 }
             }
-            // Se suelta después de guardar el error: el cuerpo lo ve al cerrarse el
-            // canal.
+            // El turno se libera antes de cerrar el canal: cuando el cuerpo termina,
+            // ya está libre. El canal se cierra después de guardar el error: el
+            // cuerpo lo ve al cerrarse.
+            drop(permit);
             drop(tx);
         });
     });

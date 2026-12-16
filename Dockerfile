@@ -27,7 +27,9 @@ ARG TARGETARCH
 # Trabajos de compilación en paralelo (vacío: los de cargo). En equipos con poca
 # memoria: --build-arg BUILD_JOBS=2.
 ARG BUILD_JOBS
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
+# El registro de crates es común a las dos arquitecturas, que se construyen a la
+# vez: `sharing=locked` evita que ambas descompriman el mismo crate en paralelo.
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/src/target,id=discodrilo-target-${TARGETARCH} \
     case "${TARGETARCH}" in \
       amd64) TARGET=x86_64-unknown-linux-musl ;; \

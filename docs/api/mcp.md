@@ -1,6 +1,6 @@
 # Contrato MCP
 
-Requisito: RF-11. Decisiones: ADR 0003, 0009, 0022, 0028 y 0029.
+Requisito: RF-11.
 
 - Endpoint `/mcp`, mismo binario, proceso y puerto; transporte Streamable HTTP (`rmcp`
   3.11) **sin estado**: sin sesiones (`Mcp-Session-Id`) y con respuestas
@@ -34,17 +34,17 @@ Los cuerpos son el error común de REST. Los tokens fallidos no se bloquean
 las respuestas de `/mcp`, también estos rechazos, llevan `Cache-Control: no-store`.
 Límite del cuerpo HTTP: 16 MiB, para admitir 10 MB codificados en base64 (≈ 14 MB)
 más el sobre JSON-RPC. El límite de 8 peticiones simultáneas es de todo el servidor
-y solo cuenta las ya autenticadas (ADR 0028 §11).
+y solo cuenta las ya autenticadas.
 
 Errores que genera rmcp antes de las herramientas, en **texto plano** (no el error
 común): 406 si `Accept` no admite `application/json` y `text/event-stream`, 415 si
 `Content-Type` no es `application/json` y 413 si un cuerpo *chunked* (sin
 `Content-Length`) supera 16 MiB. Sin lotes JSON-RPC (*batch*), como en MCP
-2025-06-18. `Host` no se restringe: solo vale el Bearer (ADR 0028 §15).
+2025-06-18. `Host` no se restringe: solo vale el Bearer.
 
 Sin OAuth: `/.well-known/*` (`oauth-protected-resource`, `oauth-authorization-server`,
 `openid-configuration`…), `/register`, `/authorize` y `/token` responden 404
-`NOT_FOUND` con el error común (ADR 0028 §10).
+`NOT_FOUND` con el error común.
 
 ## Herramientas
 
@@ -67,21 +67,21 @@ share, separadas por `/`; `""` es la raíz.
 Todas salvo `read_file` devuelven el JSON como texto y como `structuredContent`, y
 declaran `outputSchema`. Las de lectura llevan `readOnlyHint: true`.
 
-### `read_file` (ADR 0028 §3, 0009, 0022)
+### `read_file`
 
 - Abre el archivo sin seguir symlinks fuera del share, como la descarga.
 - Archivo de más de 1 MB → `PAYLOAD_TOO_LARGE`.
 - PDF = firma `%PDF-` al principio del contenido (no la extensión). La extracción
-  corre en un **subproceso** efímero del mismo binario (ADR 0029): como mucho 10 s,
+  corre en un **subproceso** efímero del mismo binario: como mucho 10 s,
   512 MiB de memoria y 10 s de CPU en Linux, y una sola extracción a la vez en todo
   el servidor (las demás esperan turno). Un PDF que agota el tiempo o la memoria, o
   que hace fallar al extractor, responde `UNSUPPORTED_FILE_TYPE` «No se pudo extraer
   el texto del PDF.» sin afectar al servidor. El texto extraído se **trunca** a 1 MB
-  (ADR 0022 §4) y se avisa; no es un error.
+  y se avisa; no es un error.
 - Texto = UTF-8 válido sin bytes NUL; el BOM inicial se quita. Sin detección de
   otras codificaciones.
 
-### `write_file` (ADR 0028 §4, 0009)
+### `write_file`
 
 - Requiere `editar` y un share escribible. 10 MB decodificados como máximo.
 - `base64` estándar; se ignoran espacios y saltos de línea intermedios (MIME).
@@ -90,7 +90,7 @@ declaran `outputSchema`. Las de lectura llevan `readOnlyHint: true`.
 - Nombres excluidos (`.DS_Store`, `Thumbs.db`, `desktop.ini`, `._*`) u ocultos en
   cualquier componente → `INVALID_INPUT` (en las demás herramientas un componente
   oculto responde `NOT_FOUND`, como en REST). El nombre final sigue las reglas de un
-  nombre nuevo (ADR 0016, 0025).
+  nombre nuevo.
 - Staging en `.discodrilo/uploads`, `fsync` y `rename` atómico. Sin `overwrite`,
   publicación sin reemplazo; con `overwrite: true`, solo se reemplaza un archivo
   regular.
@@ -99,18 +99,18 @@ declaran `outputSchema`. Las de lectura llevan `readOnlyHint: true`.
 
 | Caso | Código |
 |---|---|
-| Share sin acceso | `FORBIDDEN` (ADR 0014); id inexistente → `NOT_FOUND` |
+| Share sin acceso | `FORBIDDEN`; id inexistente → `NOT_FOUND` |
 | Escritura en un share sin `editar` | `FORBIDDEN`; montaje `ro` (también admin) → `SHARE_READ_ONLY` |
 | PDF cifrado (también solo con contraseña de propietario), sin texto extraíble (sin OCR), dañado, o cuya extracción falla, agota el tiempo o la memoria; binario | `UNSUPPORTED_FILE_TYPE`, con mensaje que distingue el caso |
 | Archivo de más de 1 MB en `read_file`; más de 10 MB decodificados en `write_file` | `PAYLOAD_TOO_LARGE` |
 | `write_file` sobre un archivo existente sin `overwrite: true`; sobre una carpeta o symlink aunque haya `overwrite` | `CONFLICT` |
 | `write_file` con la carpeta padre inexistente | `NOT_FOUND` |
 | `write_file` con base64 inválido, nombre excluido u oculto | `INVALID_INPUT` |
-| Nombre nuevo con `\`, `/` o `.` inicial | `INVALID_INPUT` (ADR 0016) |
+| Nombre nuevo con `\`, `/` o `.` inicial | `INVALID_INPUT` |
 
 ## Configuración en clientes
 
-Siempre bajo HTTPS o Tailscale (ADR 0028 §7). Con una URL `http://` que no sea
+Siempre bajo HTTPS o Tailscale. Con una URL `http://` que no sea
 `localhost` (p. ej. la IP de Tailscale), `mcp-remote` exige además `--allow-http`. Guía completa en el
 [README](../../README.md#servidor-mcp).
 

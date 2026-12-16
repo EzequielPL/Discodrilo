@@ -13,11 +13,11 @@ info:
     conserva solo la ruta y el resumen; sus esquemas se completan en la fase que
     la implementa (skill discodrilo-backend-dominio).
 
-    Convenciones (ADR 0011): JSON salvo transferencias; rutas relativas al share
+    Convenciones: JSON salvo transferencias; rutas relativas al share
     separadas por "/", raíz ""; tamaños en bytes; fechas RFC 3339 UTC con
     milisegundos (YYYY-MM-DDTHH:MM:SS.sssZ); ids opacos.
-    Toda mutación autenticada por cookie exige la cabecera X-CSRF-Token (ADR 0018).
-    Un share sin acceso responde 403 y un id de share inexistente, 404 (ADR 0014).
+    Toda mutación autenticada por cookie exige la cabecera X-CSRF-Token.
+    Un share sin acceso responde 403 y un id de share inexistente, 404.
     Las mutaciones sobre un montaje de solo lectura responden
     `403 SHARE_READ_ONLY`, también para el admin.
 
@@ -30,7 +30,7 @@ info:
       `400 INVALID_INPUT`.
     - Cualquier respuesta a una petición con sesión válida puede incluir
       `Set-Cookie` con la cookie renovada (30 días desde el último uso; como mucho
-      una renovación por hora, ADR 0023).
+      una renovación por hora).
     - Cualquier operación puede responder `500 INTERNAL`.
 servers:
   - url: /api/v1
@@ -51,7 +51,7 @@ tags:
     description: Navegación, gestión, búsqueda, descarga y previsualización (RF-4, RF-6, RF-7, RF-9, RF-10).
   - name: trash
     description: |
-      Papelera por share en `<share>/.discodrilo/trash` (RF-8, ADR 0025). Borrar
+      Papelera por share en `<share>/.discodrilo/trash` (RF-8). Borrar
       mueve el elemento con un `rename` atómico; se puede restaurar durante 30
       días. Un proceso de mantenimiento purga automáticamente las entradas cuyo
       `purge_after` ya pasó (30 días desde `deleted_at`); si el share no está
@@ -60,8 +60,7 @@ tags:
       directo (`/purge`), solo admin. Todo exige un montaje escribible.
   - name: uploads
     description: |
-      Subida reanudable tus 1.0, núcleo + `creation` + `termination` (RF-5,
-      ADR 0005, ADR 0026). Flujo: `POST /shares/{id}/upload-plan` para detectar
+      Subida reanudable tus 1.0, núcleo + `creation` + `termination` (RF-5). Flujo: `POST /shares/{id}/upload-plan` para detectar
       conflictos; `POST /uploads` por archivo (con la política elegida);
       `PATCH` en trozos de 8 MiB (`HEAD` para reanudar); tras el último trozo,
       `GET /uploads/{id}` para ver si quedó `completed` o `conflict`, y
@@ -72,8 +71,8 @@ tags:
       (si no, 412 con `Tus-Version`) y todas sus respuestas lo llevan. Las
       subidas sin actividad válida en 24 h se borran; los restos sin registro en
       la carpeta de staging, también tras 24 h. Al arrancar se concilian las
-      subidas interrumpidas (ADR 0026 §9). Cada usuario puede tener como mucho
-      1000 subidas sin completar (ADR 0026 §11). `423 UPLOAD_LOCKED` y
+      subidas interrumpidas. Cada usuario puede tener como mucho
+      1000 subidas sin completar. `423 UPLOAD_LOCKED` y
       `408 TRANSFER_INTERRUPTED` son transitorios: el cliente reintenta (tras
       consultar el offset con `HEAD`).
 
@@ -103,8 +102,8 @@ paths:
       operationId: createFirstAdmin
       summary: Crea el primer admin e inicia sesión; 409 si ya existe.
       description: |
-        Transaccional: dos peticiones simultáneas no crean dos admins (ADR 0010).
-        CSRF previo a la sesión (ADR 0018): `X-CSRF-Token` con cualquier valor no
+        Transaccional: dos peticiones simultáneas no crean dos admins.
+        CSRF previo a la sesión: `X-CSRF-Token` con cualquier valor no
         vacío y, si el navegador los envía, `Sec-Fetch-Site` (`same-origin` o
         `none`) y `Origin` del propio host. El formato del nombre y la contraseña
         se valida antes de comprobar si ya está configurado.
@@ -145,13 +144,13 @@ paths:
     post:
       tags: [auth]
       operationId: login
-      summary: "Login; 429 LOGIN_LOCKED con Retry-After tras 5 fallos por usuario + IP (ADR 0013)."
+      summary: "Login; 429 LOGIN_LOCKED con Retry-After tras 5 fallos por usuario + IP."
       description: |
         El nombre se compara sin mayúsculas; la contraseña, tal cual. No se valida
         el formato: cualquier credencial incorrecta responde 401 sin revelar si el
         usuario existe. El quinto fallo seguido de la pareja (usuario, IP) ya
         responde 429 y bloquea esa pareja 1 minuto. CSRF previo a la sesión como en
-        `/setup` (ADR 0018). Cada login correcto crea una sesión nueva.
+        `/setup`. Cada login correcto crea una sesión nueva.
       security: []
       parameters:
         - $ref: "#/components/parameters/CsrfHeader"
@@ -205,7 +204,7 @@ paths:
             Clear-Site-Data:
               description: |
                 Siempre `"cache"`: el navegador vacía su caché HTTP del origen para
-                que no queden previsualizaciones (ADR 0027 §12). No borra cookies
+                que no queden previsualizaciones. No borra cookies
                 ni almacenamiento.
               schema:
                 type: string
@@ -228,7 +227,7 @@ paths:
     get:
       tags: [me]
       operationId: getMe
-      summary: "Usuario actual, rol, vencimiento de la sesión y token CSRF (ADR 0018)."
+      summary: "Usuario actual, rol, vencimiento de la sesión y token CSRF."
       responses:
         "200":
           description: Datos de la sesión actual.
@@ -254,7 +253,7 @@ paths:
       summary: Cambia la contraseña y cierra las demás sesiones; conserva los tokens MCP.
       description: |
         Conserva la sesión actual. Los fallos de la contraseña actual cuentan para
-        el mismo bloqueo por (usuario, IP) que el login (ADR 0013). La nueva
+        el mismo bloqueo por (usuario, IP) que el login. La nueva
         contraseña se valida antes de comprobar el bloqueo y la actual.
       parameters:
         - $ref: "#/components/parameters/CsrfHeader"
@@ -540,7 +539,7 @@ paths:
     put:
       tags: [admin]
       operationId: resetUserPassword
-      summary: Restablece la contraseña y cierra todas sus sesiones; conserva sus tokens MCP (ADR 0015).
+      summary: Restablece la contraseña y cierra todas sus sesiones; conserva sus tokens MCP.
       description: |
         Solo admin. Cierra todas las sesiones del usuario, incluida la del propio
         admin si se restablece a sí mismo. La contraseña se valida (400) antes de
@@ -646,7 +645,7 @@ paths:
       summary: "Shares con acceso: permiso, solo lectura, disponibilidad y espacio libre."
       description: |
         Solo shares montados en este arranque y con al menos `view` (el admin ve
-        todos con `edit`). Ordenados por nombre (RF-3, ADR 0014).
+        todos con `edit`). Ordenados por nombre (RF-3).
       responses:
         "200":
           description: Shares visibles.
@@ -672,7 +671,7 @@ paths:
       summary: "Listado paginado de una carpeta (path, sort, order, limit, cursor)."
       description: |
         Requiere `view` o `edit` en el share (el admin siempre). El servidor lee y
-        ordena la carpeta completa y devuelve una página (ADR 0024). Las carpetas
+        ordena la carpeta completa y devuelve una página. Las carpetas
         van siempre primero; dentro de cada grupo se ordena por `sort` y `order`.
         Los ocultos (`.*`) no se listan. Los symlinks internos aparecen como su
         destino; los externos, rotos o que apuntan a algo oculto, y los archivos
@@ -730,10 +729,10 @@ paths:
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: sin acceso al share (ADR 0014) o la ruta es un symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404, ADR 0024 §13)."
+          description: "FORBIDDEN: sin acceso al share o la ruta es un symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404)."
         "404":
           $ref: "#/components/responses/Error"
-          description: "NOT_FOUND: el share no existe, la ruta no existe o algún componente es oculto (ADR 0024)."
+          description: "NOT_FOUND: el share no existe, la ruta no existe o algún componente es oculto."
         "409":
           $ref: "#/components/responses/Error"
           description: "SETUP_REQUIRED: falta crear el primer admin."
@@ -774,10 +773,10 @@ paths:
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: sin acceso al share (ADR 0014) o un componente intermedio es un symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404, ADR 0024 §13)."
+          description: "FORBIDDEN: sin acceso al share o un componente intermedio es un symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404)."
         "404":
           $ref: "#/components/responses/Error"
-          description: "NOT_FOUND: el share no existe, la ruta no existe o algún componente es oculto (ADR 0024)."
+          description: "NOT_FOUND: el share no existe, la ruta no existe o algún componente es oculto."
         "409":
           $ref: "#/components/responses/Error"
           description: "SETUP_REQUIRED: falta crear el primer admin."
@@ -798,7 +797,7 @@ paths:
         los symlinks a carpetas. Se detiene al llegar a 200 resultados
         (`limit_reason: count`) o a los 10 s (`limit_reason: timeout`), y también
         si el cliente cancela. Como máximo 4 búsquedas a la vez en todo el
-        servidor (ADR 0024); las demás esperan turno y la espera cuenta para los
+        servidor; las demás esperan turno y la espera cuenta para los
         10 s (si se agotan esperando: `results` vacío y `limit_reason: timeout`). MCP `search` usa el mismo servicio.
       parameters:
         - $ref: "#/components/parameters/ShareId"
@@ -828,7 +827,7 @@ paths:
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: sin acceso al share (ADR 0014)."
+          description: "FORBIDDEN: sin acceso al share."
         "404":
           $ref: "#/components/responses/Error"
           description: "NOT_FOUND: el share no existe."
@@ -849,7 +848,7 @@ paths:
         Requiere `edit` en el share (el admin siempre) y un montaje escribible.
         `path` es la carpeta padre (`""` para la raíz); puede atravesar symlinks
         internos a carpetas. El nombre cumple las reglas de nombres nuevos
-        (ADR 0025 §1, ver `NewName`) y no se recorta ni se altera. Nunca se
+        (ver `NewName`) y no se recorta ni se altera. Nunca se
         sustituye nada existente: si ya hay un elemento con ese nombre responde
         409. Responde con los metadatos de la carpeta creada. MCP
         `create_folder` usa el mismo servicio.
@@ -874,13 +873,13 @@ paths:
                 $ref: "#/components/schemas/Entry"
         "400":
           $ref: "#/components/responses/Error"
-          description: "INVALID_INPUT: cuerpo no válido, ruta no válida, `path` es un archivo o el nombre no cumple ADR 0025 §1."
+          description: "INVALID_INPUT: cuerpo no válido, ruta no válida, `path` es un archivo o el nombre no es válido (ver `NewName`)."
         "401":
           $ref: "#/components/responses/Error"
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014), solo `view`, o `path` atraviesa un symlink deshabilitado externo o en bucle. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share, solo `view`, o `path` atraviesa un symlink deshabilitado externo o en bucle. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
         "404":
           $ref: "#/components/responses/Error"
           description: "NOT_FOUND: el share no existe, la carpeta padre no existe o algún componente es oculto."
@@ -904,7 +903,7 @@ paths:
         Requiere `edit` en el share (el admin siempre) y un montaje escribible.
         Cambia solo el último componente de `path`; el elemento sigue en la misma
         carpeta. Un symlink se renombra como enlace, sin seguirlo (también si
-        está deshabilitado, ADR 0007). Nunca sobrescribe (ADR 0025 §2): si
+        está deshabilitado). Nunca sobrescribe: si
         `new_name` ya existe responde 409. Se permite cambiar solo mayúsculas
         (`foto.jpg` → `Foto.JPG`) aunque el sistema de archivos no las distinga.
         Si `new_name` es idéntico al nombre actual no cambia nada y responde 200.
@@ -931,13 +930,13 @@ paths:
                 $ref: "#/components/schemas/Entry"
         "400":
           $ref: "#/components/responses/Error"
-          description: "INVALID_INPUT: cuerpo no válido, ruta no válida, `path` es la raíz o `new_name` no cumple ADR 0025 §1."
+          description: "INVALID_INPUT: cuerpo no válido, ruta no válida, `path` es la raíz o `new_name` no es válido (ver `NewName`)."
         "401":
           $ref: "#/components/responses/Error"
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014), solo `view`, o un componente intermedio es un symlink deshabilitado externo o en bucle. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share, solo `view`, o un componente intermedio es un symlink deshabilitado externo o en bucle. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
         "404":
           $ref: "#/components/responses/Error"
           description: "NOT_FOUND: el share no existe, la ruta no existe o algún componente es oculto."
@@ -962,10 +961,10 @@ paths:
         `destination` es la **carpeta** destino (`""` para la raíz); se resuelve
         como en el listado (un symlink interno a carpeta vale). Cada elemento se
         mueve con un `rename` atómico conservando su nombre; un symlink se mueve
-        como enlace. Nunca sobrescribe (ADR 0025 §2).
+        como enlace. Nunca sobrescribe.
 
         Los elementos se procesan en el orden de la petición y `results` sigue
-        ese orden. No hay atomicidad entre elementos (ADR 0011): los que ya se
+        ese orden. No hay atomicidad entre elementos: los que ya se
         movieron no se deshacen si otro falla. Errores por elemento
         (`ok: false`, la respuesta sigue siendo 200):
         - `NOT_FOUND`: no existe, tiene un componente oculto o ya no existe
@@ -973,7 +972,7 @@ paths:
         - `CONFLICT`: el destino ya contiene un elemento con ese nombre. Mover a
           su carpeta actual no hace nada y responde `ok: true` con la misma ruta.
         - `CROSS_DEVICE_OPERATION`: el elemento y el destino están en sistemas
-          de archivos distintos; no se sustituye por copiar y borrar (ADR 0007).
+          de archivos distintos; no se sustituye por copiar y borrar.
         - `INVALID_INPUT`: es la raíz, o es una carpeta y `destination` es ella
           misma o está dentro de ella (comparando ubicaciones reales).
         - `FORBIDDEN`: un componente intermedio es un symlink deshabilitado.
@@ -1008,7 +1007,7 @@ paths:
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014), solo `view`, o `destination` es o atraviesa un symlink deshabilitado externo o en bucle. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share, solo `view`, o `destination` es o atraviesa un symlink deshabilitado externo o en bucle. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
         "404":
           $ref: "#/components/responses/Error"
           description: "NOT_FOUND: el share no existe, `destination` no existe o tiene un componente oculto."
@@ -1024,17 +1023,17 @@ paths:
     post:
       tags: [trash]
       operationId: purgeEntries
-      summary: "Borrado definitivo sin pasar por la papelera; solo admin (ADR 0025 §5)."
+      summary: "Borrado definitivo sin pasar por la papelera; solo admin."
       description: |
         Solo admin y con montaje escribible. Elimina definitivamente cada
         elemento (las carpetas con todo su contenido, incluidos sus ocultos) sin
         enviarlo a la papelera ni poder restaurarlo. Un symlink se borra como
-        enlace; nunca se borra su destino (ADR 0007). Se ejecuta en el momento y
+        enlace; nunca se borra su destino. Se ejecuta en el momento y
         no pasa por la base de datos: si el servidor se corta a mitad de una
         carpeta grande, queda borrada en parte y hay que repetir la operación.
 
         Mismo formato y reglas que `POST /shares/{share_id}/trash`: resultado por
-        elemento en el orden de la petición, sin atomicidad (ADR 0011), con
+        elemento en el orden de la petición, sin atomicidad, con
         `entry_id` siempre null. Errores por elemento: `NOT_FOUND`,
         `INVALID_INPUT` (la raíz), `FORBIDDEN` (componente intermedio
         deshabilitado), `INTERNAL`. No existe en MCP.
@@ -1065,7 +1064,7 @@ paths:
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014) o el usuario no es admin. SHARE_READ_ONLY: montaje de solo lectura."
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share o el usuario no es admin. SHARE_READ_ONLY: montaje de solo lectura."
         "404":
           $ref: "#/components/responses/Error"
           description: "NOT_FOUND: el share no existe."
@@ -1091,7 +1090,7 @@ paths:
         Requiere `view` o `edit` en el share (el admin siempre). El archivo se
         transmite sin cargarlo en memoria. Un symlink interno se descarga como su
         destino. `Range` admite un solo rango `bytes=`; con varios rangos se
-        responde 200 con el archivo completo (ADR 0024). Si `If-Range` no
+        responde 200 con el archivo completo. Si `If-Range` no
         coincide, se ignora `Range` y se responde 200 completo. Navegable con un
         enlace normal: GET no exige CSRF.
       responses:
@@ -1107,10 +1106,10 @@ paths:
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: sin acceso al share (ADR 0014) o la ruta es un symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404, ADR 0024 §13) o un archivo especial."
+          description: "FORBIDDEN: sin acceso al share o la ruta es un symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404) o un archivo especial."
         "404":
           $ref: "#/components/responses/Error"
-          description: "NOT_FOUND: el share no existe, la ruta no existe o algún componente es oculto (ADR 0024)."
+          description: "NOT_FOUND: el share no existe, la ruta no existe o algún componente es oculto."
         "409":
           $ref: "#/components/responses/Error"
           description: "SETUP_REQUIRED: falta crear el primer admin."
@@ -1141,7 +1140,7 @@ paths:
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/ErrorHead"
-          description: "FORBIDDEN: sin acceso al share o symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404, ADR 0024 §13)."
+          description: "FORBIDDEN: sin acceso al share o symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404)."
         "404":
           $ref: "#/components/responses/ErrorHead"
           description: "NOT_FOUND: el share o la ruta no existen, o algún componente es oculto."
@@ -1159,14 +1158,14 @@ paths:
     post:
       tags: [shares]
       operationId: prepareArchive
-      summary: "Valida una selección y devuelve un archive_id de un solo uso (ADR 0019)."
+      summary: "Valida una selección y devuelve un archive_id de un solo uso."
       description: |
-        Paso 1 de la descarga ZIP (ADR 0019). Requiere `view` o `edit` en el share
+        Paso 1 de la descarga ZIP. Requiere `view` o `edit` en el share
         (el admin siempre). Todas las rutas deben existir y ser visibles. El ticket
         queda en memoria, ligado a la sesión y al share, y caduca a los 5 minutos.
         Como máximo 20 tickets pendientes por sesión y 1000 en el servidor (los
         caducados no cuentan); por encima responde `409 CONFLICT`.
-        Nombre del ZIP (ADR 0024): `<carpeta>.zip` si se pide una sola carpeta,
+        Nombre del ZIP: `<carpeta>.zip` si se pide una sola carpeta,
         `<share>.zip` para el share completo (`""`) o una selección.
       parameters:
         - $ref: "#/components/parameters/ShareId"
@@ -1195,7 +1194,7 @@ paths:
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014) o alguna ruta es un symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404, ADR 0024 §13)."
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share o alguna ruta es un symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404)."
         "404":
           $ref: "#/components/responses/Error"
           description: "NOT_FOUND: el share no existe, o alguna ruta no existe o tiene un componente oculto."
@@ -1213,7 +1212,7 @@ paths:
       operationId: downloadArchive
       summary: "Transmite el ZIP sin compresión (ZIP64), sin ocultos; caduca a los 5 minutos."
       description: |
-        Paso 2 de la descarga ZIP (ADR 0019, 0021). Navegable con un enlace
+        Paso 2 de la descarga ZIP. Navegable con un enlace
         normal: GET no exige CSRF. El ticket es de un solo uso y se consume al
         empezar. Los permisos se revalidan antes de transmitir. `HEAD` no consume
         el ticket ni empieza el ZIP: responde `405` con `Allow: GET` y sin cuerpo.
@@ -1222,13 +1221,13 @@ paths:
         no recorre los symlinks a carpetas y omite los deshabilitados. Lo que
         desapareció entre ambos pasos se omite. Sin `Content-Length` ni `Range`.
         Nombres: `/` es el único separador y cada `\` de un nombre se sustituye
-        por `_` (ADR 0016; evita que un extractor de Windows la tome por carpeta);
+        por `_` (evita que un extractor de Windows la tome por carpeta);
         si dos nombres coinciden, el segundo recibe un sufijo ` (1)`.
         Como máximo 8 ZIP se escriben a la vez en el servidor: los demás esperan
         turno antes de empezar a enviar datos.
         Si falla la lectura a mitad de un archivo, o el cliente tarda más de 60 s
         en aceptar un bloque, el servidor corta la conexión sin terminar el ZIP
-        para que el cliente marque la descarga como fallida (ADR 0024); el estado
+        para que el cliente marque la descarga como fallida; el estado
         200 ya enviado no lo indica.
       parameters:
         - $ref: "#/components/parameters/ShareId"
@@ -1258,7 +1257,7 @@ paths:
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: sin acceso al share (ADR 0014), también si el permiso se retiró después del paso 1."
+          description: "FORBIDDEN: sin acceso al share, también si el permiso se retiró después del paso 1."
         "404":
           $ref: "#/components/responses/Error"
           description: "NOT_FOUND: el share no existe, o el ticket no existe, ya se usó, caducó, es de otra sesión o de otro share."
@@ -1283,7 +1282,7 @@ paths:
       description: |
         Requiere `view` o `edit` en el share (el admin siempre); un share `ro` se
         sigue pudiendo ver. Mismas reglas de ruta, ocultos y symlinks que la
-        descarga, que se aplican antes de mirar el tipo (ADR 0024, 0027).
+        descarga, que se aplican antes de mirar el tipo.
 
         El tipo se decide solo por la extensión del nombre, sin distinguir
         mayúsculas, contra una lista cerrada; nunca se examina el contenido:
@@ -1317,10 +1316,10 @@ paths:
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: sin acceso al share (ADR 0014) o la ruta es un symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404, ADR 0024 §13) o un archivo especial."
+          description: "FORBIDDEN: sin acceso al share o la ruta es un symlink deshabilitado externo o en bucle (uno roto o hacia algo oculto da 404) o un archivo especial."
         "404":
           $ref: "#/components/responses/Error"
-          description: "NOT_FOUND: el share no existe, la ruta no existe o algún componente es oculto (ADR 0024)."
+          description: "NOT_FOUND: el share no existe, la ruta no existe o algún componente es oculto."
         "409":
           $ref: "#/components/responses/Error"
           description: "SETUP_REQUIRED: falta crear el primer admin."
@@ -1404,7 +1403,7 @@ paths:
           destino; crearla respondería 409.
 
         El plan es orientativo: la publicación vuelve a comprobar permisos,
-        montaje y conflictos (ADR 0026 §3). `total_size` suma los tamaños de las
+        montaje y conflictos. `total_size` suma los tamaños de las
         entradas `ok` y `exists`; `free_space` es el espacio libre del share si el
         sistema lo informa.
       parameters:
@@ -1434,7 +1433,7 @@ paths:
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014) o solo `view`. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share o solo `view`. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
         "404":
           $ref: "#/components/responses/Error"
           description: "NOT_FOUND: el share no existe."
@@ -1496,7 +1495,7 @@ paths:
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: sin acceso al share (ADR 0014) o solo `view`. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
+          description: "FORBIDDEN: sin acceso al share o solo `view`. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
         "404":
           $ref: "#/components/responses/Error"
           description: "NOT_FOUND: el share no existe."
@@ -1516,18 +1515,17 @@ paths:
         Requiere `edit` en el share (el admin siempre) y un montaje escribible.
         Cada elemento se mueve a `<share>/.discodrilo/trash` con un `rename`
         atómico dentro del share (nunca se copia) y se puede restaurar durante 30
-        días. El estado se anota en la base de datos antes de tocar el disco
-        (ADR 0025). Un symlink se envía como enlace, sin seguirlo (también si
+        días. El estado se anota en la base de datos antes de tocar el disco. Un symlink se envía como enlace, sin seguirlo (también si
         está deshabilitado).
 
         Resultado por elemento en el orden de la petición, sin atomicidad entre
-        elementos (ADR 0011); `entry_id` es el id de la entrada de papelera
+        elementos; `entry_id` es el id de la entrada de papelera
         creada. Errores por elemento (`ok: false`, la respuesta sigue siendo
         200):
         - `NOT_FOUND`: no existe, tiene un componente oculto o ya se envió
           dentro de una carpeta anterior de la misma petición.
         - `CROSS_DEVICE_OPERATION`: está en otro punto de montaje dentro del
-          share (ADR 0025, consecuencias).
+          share.
         - `INVALID_INPUT`: es la raíz (`""`).
         - `FORBIDDEN`: un componente intermedio es un symlink deshabilitado.
         - `INSUFFICIENT_STORAGE` o `INTERNAL`: fallo de disco.
@@ -1559,7 +1557,7 @@ paths:
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014) o solo `view`. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share o solo `view`. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
         "404":
           $ref: "#/components/responses/Error"
           description: "NOT_FOUND: el share no existe."
@@ -1581,10 +1579,9 @@ paths:
       description: |
         Solo admin y con montaje escribible. Elimina definitivamente todas las
         entradas restaurables del share, de todos los usuarios. Se ejecuta en el
-        momento; si el servidor se corta, la conciliación al arrancar lo completa
-        (ADR 0025 §6). Las entradas que no se pueden borrar siguen en la
+        momento; si el servidor se corta, la conciliación al arrancar lo completa. Las entradas que no se pueden borrar siguen en la
         papelera y se cuentan en `failed`. Lo que hay en `.discodrilo/trash` sin
-        registro en la base de datos no se toca (ADR 0025 §7).
+        registro en la base de datos no se toca.
       parameters:
         - $ref: "#/components/parameters/CsrfHeader"
       responses:
@@ -1602,7 +1599,7 @@ paths:
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014) o el usuario no es admin. SHARE_READ_ONLY: montaje de solo lectura."
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share o el usuario no es admin. SHARE_READ_ONLY: montaje de solo lectura."
         "404":
           $ref: "#/components/responses/Error"
           description: "NOT_FOUND: el share no existe."
@@ -1622,8 +1619,7 @@ paths:
       description: |
         Requiere `edit` en el share (el admin siempre) y un montaje escribible;
         cualquier editor puede restaurar entradas de cualquier usuario.
-        Restaura con un `rename` atómico a `original_path`, nunca sobrescribe
-        (ADR 0008, ADR 0025 §4):
+        Restaura con un `rename` atómico a `original_path`, nunca sobrescribe:
         - Si la ruta original está ocupada, se usa `nombre (restaurado).ext`;
           si también existe, `nombre (restaurado 2).ext`, `(restaurado 3)`, etc.
           El sufijo va antes de la última extensión (`foto (restaurado).jpg`);
@@ -1651,7 +1647,7 @@ paths:
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014) o solo `view`. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share o solo `view`. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
         "404":
           $ref: "#/components/responses/Error"
           description: "NOT_FOUND: el share no existe, o la entrada no existe, es de otro share o ya no está en la papelera (restaurada, purgada o en curso)."
@@ -1673,7 +1669,7 @@ paths:
       summary: Borra definitivamente una entrada de la papelera; solo admin.
       description: |
         Solo admin y con montaje escribible. Se ejecuta en el momento; si el
-        servidor se corta, la conciliación al arrancar lo completa (ADR 0025 §6).
+        servidor se corta, la conciliación al arrancar lo completa.
       parameters:
         - $ref: "#/components/parameters/ShareId"
         - $ref: "#/components/parameters/TrashEntryId"
@@ -1686,7 +1682,7 @@ paths:
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014) o el usuario no es admin. SHARE_READ_ONLY: montaje de solo lectura."
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share o el usuario no es admin. SHARE_READ_ONLY: montaje de solo lectura."
         "404":
           $ref: "#/components/responses/Error"
           description: "NOT_FOUND: el share no existe, o la entrada no existe, es de otro share o ya no está en la papelera."
@@ -1726,7 +1722,7 @@ paths:
     post:
       tags: [uploads]
       operationId: tusCreate
-      summary: "tus creation: crea una subida hacia una ruta del share (RF-5, ADR 0026)."
+      summary: "tus creation: crea una subida hacia una ruta del share (RF-5)."
       description: |
         Requiere `edit` en el share (el admin siempre) y un montaje escribible.
         Anota la subida y crea su staging vacío en `<share>/.discodrilo/uploads`
@@ -1738,7 +1734,7 @@ paths:
         - `share_id`: id del share.
         - `path`: ruta relativa completa del archivo, con las subcarpetas de una
           subida de carpeta (`Fotos/2024/a.jpg`). Cada componente debe ser un
-          nombre válido (ADR 0025 §1): sin `/`, `\` ni NUL, sin `.` inicial, no
+          nombre válido: sin `/`, `\` ni NUL, sin `.` inicial, no
           vacío ni solo espacios y como mucho 255 bytes. Se rechazan (400) los
           nombres de sistema `.DS_Store`, `Thumbs.db`, `desktop.ini` y `._*` en
           cualquier componente, sin distinguir mayúsculas.
@@ -1796,7 +1792,7 @@ paths:
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/TusError"
-          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share (ADR 0014) o solo `view`. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
+          description: "FORBIDDEN: X-CSRF-Token no válido, sin acceso al share o solo `view`. SHARE_READ_ONLY: montaje de solo lectura, también para el admin."
         "404":
           $ref: "#/components/responses/TusError"
           description: "NOT_FOUND: el share no existe."
@@ -1894,13 +1890,12 @@ paths:
       summary: "tus: añade bytes en el offset confirmado; publica al llegar al final."
       description: |
         El cuerpo se recibe en streaming, sin límite de tamaño propio, pero nunca
-        más allá de `Upload-Length` (trozos de 8 MiB recomendados, ADR 0005).
-        Cada petición revalida `edit` y el montaje escribible (ADR 0026 §7): si se
+        más allá de `Upload-Length` (trozos de 8 MiB recomendados).
+        Cada petición revalida `edit` y el montaje escribible: si se
         retiró el permiso → 403 y el staging se conserva (el creador aún puede
         cancelar con `DELETE`).
 
-        El offset solo avanza cuando el cuerpo llega completo y tras `fsync`
-        (ADR 0026 §2). Si el cuerpo se corta (error de lectura, desconexión o 20 s
+        El offset solo avanza cuando el cuerpo llega completo y tras `fsync`. Si el cuerpo se corta (error de lectura, desconexión o 20 s
         sin datos → `408 TRANSFER_INTERRUPTED`), excede la longitud o el disco se
         llena, lo recibido en esta petición se descarta y el staging vuelve al
         offset confirmado; se repite el trozo. Mientras un `PATCH` (o `/finish`)
@@ -2032,7 +2027,7 @@ paths:
     post:
       tags: [uploads]
       operationId: finishUpload
-      summary: Publica una subida completa con otra política, sin retransmitir (ADR 0026 §3).
+      summary: Publica una subida completa con otra política, sin retransmitir.
       description: |
         Solo su creador, con `edit` en el share y montaje escribible. Requiere
         `offset == length`. Sirve para decidir un conflicto (`conflict`) o para
@@ -2041,8 +2036,7 @@ paths:
         da por publicada, como en la conciliación al arrancar). Intenta publicar
         con la política indicada:
         - `fail`: falla si el nombre existe.
-        - `replace`: `rename` atómico sobre el archivo existente, sin papelera
-          (ADR 0008). Nunca reemplaza una carpeta ni un symlink.
+        - `replace`: `rename` atómico sobre el archivo existente, sin papelera. Nunca reemplaza una carpeta ni un symlink.
         - `rename`: usa el primer nombre libre `archivo (1).ext`, `(2)`… (el
           número va antes de la última extensión; sin extensión, al final). Si no
           cabe en 255 bytes, conflicto `name_too_long`.
@@ -2103,14 +2097,14 @@ components:
       in: cookie
       name: discodrilo_session
       description: |
-        Cookie HttpOnly, SameSite=Lax, Path=/; Secure solo bajo HTTPS (ADR 0023).
+        Cookie HttpOnly, SameSite=Lax, Path=/; Secure solo bajo HTTPS.
         Caduca 30 días después del último uso; cualquier respuesta autenticada
         puede renovarla con `Set-Cookie` (como mucho una vez por hora).
     bearer:
       type: http
       scheme: bearer
       description: |
-        Tokens MCP personales (`dsc_` + 32 bytes en base64url, ADR 0023). Solo los
+        Tokens MCP personales (`dsc_` + 32 bytes en base64url). Solo los
         usa `/mcp` (JSON-RPC sobre Streamable HTTP, sin estado; fuera de esta API,
         contrato en docs/api/mcp.md); no autentican las rutas REST y no requieren
         CSRF.
@@ -2122,7 +2116,7 @@ components:
       required: true
       description: |
         Token CSRF de la sesión (`csrf_token` de `GET /me`), comparado en tiempo
-        constante (ADR 0018). En `/setup` y `/auth/login`, cualquier valor no vacío.
+        constante. En `/setup` y `/auth/login`, cualquier valor no vacío.
       schema:
         type: string
     ShareId:
@@ -2155,7 +2149,7 @@ components:
       required: true
       description: |
         Ruta relativa al share separada por "/"; la raíz es "". `\` es un carácter
-        más del nombre (ADR 0016).
+        más del nombre.
       schema:
         type: string
     RangeHeader:
@@ -2164,7 +2158,7 @@ components:
       required: false
       description: |
         Un solo rango `bytes=` (`bytes=0-99`, `bytes=100-`, `bytes=-100`). Con
-        varios rangos se ignora y se responde 200 completo (ADR 0024).
+        varios rangos se ignora y se responde 200 completo.
       schema:
         type: string
       example: bytes=0-1048575
@@ -2269,7 +2263,7 @@ components:
         const: private, no-cache
     PreviewContentType:
       description: |
-        Según la extensión (ADR 0027 §2): `image/jpeg`, `image/png`, `image/gif`,
+        Según la extensión: `image/jpeg`, `image/png`, `image/gif`,
         `image/webp`, `image/avif`, `image/bmp`, `image/x-icon`, `image/svg+xml`,
         `application/pdf` o `text/plain; charset=utf-8`.
       schema:
@@ -2334,7 +2328,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     LoginLocked:
-      description: "LOGIN_LOCKED: demasiados fallos para este usuario desde esta IP (ADR 0013)."
+      description: "LOGIN_LOCKED: demasiados fallos para este usuario desde esta IP."
       headers:
         Retry-After:
           $ref: "#/components/headers/RetryAfter"
@@ -2639,7 +2633,7 @@ components:
         - LOGIN_LOCKED               # 429
         - INTERNAL                   # 500
         - SHARE_UNAVAILABLE          # 503
-        - SERVER_BUSY                # 503, solo /mcp (ADR 0028 §11)
+        - SERVER_BUSY                # 503, solo /mcp
         - INSUFFICIENT_STORAGE       # 507
     Error:
       type: object
@@ -2669,7 +2663,7 @@ components:
     Username:
       type: string
       description: |
-        1 a 64 caracteres ASCII: letras, números, `.`, `_` y `-` (ADR 0023). Se
+        1 a 64 caracteres ASCII: letras, números, `.`, `_` y `-`. Se
         conserva tal cual; la unicidad y el login no distinguen mayúsculas.
       minLength: 1
       maxLength: 64
@@ -2678,7 +2672,7 @@ components:
       type: string
       description: |
         De 8 a 1024 caracteres (puntos de código Unicode), sin reglas de
-        complejidad ni normalización (ADR 0023).
+        complejidad ni normalización.
       minLength: 8
       maxLength: 1024
       format: password
@@ -2711,7 +2705,7 @@ components:
           $ref: "#/components/schemas/NewPassword"
     LoginCredentials:
       type: object
-      description: Login. No se valida el formato; una credencial que no cumple ADR 0023 responde 401.
+      description: Login. No se valida el formato; una credencial que no cumple las reglas de usuario o contraseña responde 401.
       additionalProperties: false
       required: [username, password]
       properties:
@@ -2732,7 +2726,7 @@ components:
           $ref: "#/components/schemas/Role"
         csrf_token:
           type: string
-          description: Valor para la cabecera X-CSRF-Token (ADR 0018).
+          description: Valor para la cabecera X-CSRF-Token.
         session_expires_at:
           $ref: "#/components/schemas/Timestamp"
     PasswordChange:
@@ -2755,7 +2749,7 @@ components:
           type: string
           description: |
             Se recortan los espacios de los extremos; tras recortar debe tener de 1
-            a 64 caracteres y ningún carácter de control (ADR 0023).
+            a 64 caracteres y ningún carácter de control.
           minLength: 1
           maxLength: 64
     Token:
@@ -2995,7 +2989,7 @@ components:
           type: boolean
           description: |
             Symlink externo, roto o que apunta a algo oculto, o archivo especial:
-            se lista pero no se puede abrir, descargar ni recorrer (ADR 0024).
+            se lista pero no se puede abrir, descargar ni recorrer.
     EntryPage:
       type: object
       required: [path, entries, next_cursor, total]
@@ -3069,11 +3063,11 @@ components:
       type: string
       description: |
         Ruta relativa al share separada por "/"; la raíz es "". `\` es un carácter
-        más del nombre (ADR 0016).
+        más del nombre.
     NewName:
       type: string
       description: |
-        Nombre nuevo de un elemento (ADR 0025 §1): no vacío ni solo espacios; sin
+        Nombre nuevo de un elemento: no vacío ni solo espacios; sin
         `.` inicial; sin `/`, `\` ni NUL; como máximo 255 bytes en UTF-8. No se
         recorta ni se altera. Si no cumple: `400 INVALID_INPUT`.
       minLength: 1
@@ -3268,7 +3262,7 @@ components:
       type: string
       description: |
         Qué hacer si el nombre final existe al publicar: `fail` (conflicto),
-        `replace` (solo sobre un archivo regular, ADR 0008) o `rename`
+        `replace` (solo sobre un archivo regular) o `rename`
         (`archivo (1).ext`, `(2)`…).
       enum: [fail, replace, rename]
     Upload:

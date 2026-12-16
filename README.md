@@ -514,7 +514,7 @@ vacío, como hace la CI.
 
 ```bash
 # Backend. DISCODRILO_SHARES_DIR y DISCODRILO_DATA_DIR sustituyen a /shares y
-# /data; solo existen para desarrollo y pruebas (ADR 0017).
+# /data; solo existen para desarrollo y pruebas.
 mkdir -p dev-data/shares/demo dev-data/data
 DISCODRILO_SHARES_DIR=./dev-data/shares DISCODRILO_DATA_DIR=./dev-data/data \
   cargo run -p discodrilo
@@ -578,13 +578,9 @@ quieres que se pueda descargar sin iniciar sesión.
 
 ## Documentación
 
-- [Requisitos](docs/REQUIREMENTS.md) — fuente normativa
-- [Decisiones aprobadas (ADR)](docs/decisions/README.md)
-- [Arquitectura](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md)
+- [Arquitectura](docs/ARCHITECTURE.md)
 - [API REST (OpenAPI)](docs/api/openapi.yaml) · [MCP](docs/api/mcp.md)
-- [Sistema visual](docs/DESIGN_SYSTEM.md) · [Pantallas](docs/UI_SPECIFICATION.md)
-- [Pruebas](docs/TESTING.md) · [Aceptación](tests/acceptance/README.md)
-- Prototipo: abrir [`docs/mockups/prototype.html`](docs/mockups/prototype.html) en el navegador (sin servidor)
+- [Pruebas](docs/TESTING.md)
 
 ## Licencia
 

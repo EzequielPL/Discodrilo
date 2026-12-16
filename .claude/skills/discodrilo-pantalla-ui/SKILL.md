@@ -6,7 +6,7 @@ description: Guía para crear o modificar pantallas y componentes del frontend R
 # Pantallas y componentes
 
 Fuentes: `docs/REQUIREMENTS.md` §7 (normativa), `docs/UI_SPECIFICATION.md`,
-`docs/DESIGN_SYSTEM.md`, `docs/mockups/prototype.html` (solo referencia visual).
+`docs/DESIGN_SYSTEM.md`.
 
 ## Estructura
 

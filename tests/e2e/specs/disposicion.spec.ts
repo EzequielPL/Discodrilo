@@ -4,7 +4,7 @@
 // contenedor en todas las páginas, Inicio sin carpetas y ficha de usuario.
 
 import { expect, request, test, type Browser, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { API, apiAs, explorerUrl, isMobile, row, shareId } from "../support/api";
 import { expectNoSeriousViolations } from "../support/axe";
@@ -186,6 +186,34 @@ test.describe("contenedor común (§59)", () => {
       }
     });
   }
+});
+
+test.describe("columnas del explorador (§70)", () => {
+  test.use({ storageState: authFile("editora") });
+
+  test("a 1280×720: Nombre gana sitio y Tipo, Tamaño y Modificado caben sin cortarse", async ({ page }, info) => {
+    test.skip(isMobile(info), "Solo en el proyecto «escritorio»");
+    const folder = nestedFolder(info, "columnas", { "copia.7z": "x".repeat(1_023_900) });
+    // La fecha más larga del formato: mes de cuatro letras («sept») y hora de dos cifras.
+    // (El navegador de las pruebas está en UTC.)
+    const date = new Date(Date.UTC(2026, 8, 30, 23, 59));
+    utimesSync(join(SHARES_DIR, SHARES.documentos, folder, "copia.7z"), date, date);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(explorerUrl(await shareId(), folder));
+    const file = row(page, "copia.7z");
+    await expect(file).toContainText("Archivo comprimido");
+    await expect(file).toContainText("30 sept 2026");
+
+    const cut = (cell: Locator) => cell.evaluate((el) => el.scrollWidth > el.clientWidth);
+    const cells = file.getByRole("gridcell");
+    for (const index of [2, 3, 4]) expect(await cut(cells.nth(index)), `celda ${index}`).toBe(false);
+    for (const name of ["Tipo", "Tamaño", "Modificado"]) {
+      expect(await cut(page.getByRole("columnheader", { name })), name).toBe(false);
+    }
+    const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+    const nameWidth = (await cells.nth(1).boundingBox())!.width;
+    expect(nameWidth).toBeGreaterThanOrEqual(24 * rem);
+  });
 });
 
 test.describe("sin carpetas asignadas", () => {

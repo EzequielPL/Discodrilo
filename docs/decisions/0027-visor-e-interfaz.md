@@ -588,3 +588,14 @@ frontend, sin cambios de API; sustituyen lo que se indica):
     líneas se usa todo el ancho (margen de 1rem), porque quien lo desactiva quiere
     ver las líneas largas. En móvil y ventanas estrechas no cambia nada. Antes, las
     líneas ajustadas ocupaban todo el ancho de un monitor grande.
+
+## Precisiones (2026-12-17, columnas del explorador)
+
+70. **Anchos de las columnas** (complementa §20): Tamaño pasa de 7rem a **6rem** y
+    Modificado de 11rem a **10rem**; Tipo sigue en 10rem y Nombre se queda con el
+    resto (12rem como mínimo). Son los anchos justos para sus textos más largos
+    con el margen de la celda: «Enlace no disponible», la cabecera «Tamaño» con su
+    botón de orden y la fecha «30 sept 2026, 23:59». El ancho mínimo de la tabla
+    baja de 44rem a 41rem (la suma de las columnas). A 1280 px, Nombre pasa de
+    396 a 432 px. Ninguna columna se oculta: el listado muestra nombre, tipo,
+    tamaño y fecha.

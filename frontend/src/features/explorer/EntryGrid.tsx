@@ -48,7 +48,7 @@ const LONG_PRESS_TOLERANCE = 10;
 const PREFETCH_ROWS = 20;
 
 const COLUMNS_CLASS =
-  "grid grid-cols-[3rem_minmax(12rem,1fr)_10rem_7rem_11rem] items-center min-w-[44rem]";
+  "grid grid-cols-[3rem_minmax(12rem,1fr)_10rem_6rem_10rem] items-center min-w-[41rem]";
 
 const column = createColumnHelper<Entry>();
 
@@ -497,7 +497,7 @@ export function EntryGrid({
         aria-colcount={compact ? (onRowMenu ? 3 : 2) : 5}
         aria-multiselectable="true"
         onKeyDown={onKeyDown}
-        className={compact ? "" : "min-w-[44rem]"}
+        className={compact ? "" : "min-w-[41rem]"}
       >
         {!compact && (
           <div role="rowgroup" className="sticky top-0 z-10 bg-surface">

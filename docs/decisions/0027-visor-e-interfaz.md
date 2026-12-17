@@ -577,3 +577,14 @@ frontend, sin cambios de API; sustituyen lo que se indica):
     /admin/shares` y `list_shares` de MCP), así que el menú, el Inicio y la
     matriz de permisos coinciden. Antes, «documentos» iba detrás de «Ezequiel»
     (orden binario: mayúsculas primero).
+
+## Precisiones (2026-12-17, visor de texto)
+
+69. **Ancho del visor de texto** (complementa §6): con «Ajustar líneas» activado,
+    el texto ocupa una columna centrada de **56,25rem como mucho**, el mismo
+    límite que el PDF ajustado al ancho (§32, con la escala de escritorio §50).
+    El margen lateral crece con la ventana (`max(1rem, (100% − 56,25rem) / 2)`),
+    así el fondo y la barra de desplazamiento siguen a todo el ancho. Sin ajustar
+    líneas se usa todo el ancho (margen de 1rem), porque quien lo desactiva quiere
+    ver las líneas largas. En móvil y ventanas estrechas no cambia nada. Antes, las
+    líneas ajustadas ocupaban todo el ancho de un monitor grande.

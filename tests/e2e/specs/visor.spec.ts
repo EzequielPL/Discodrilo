@@ -92,6 +92,25 @@ test("visor: imagen, svg sin scripts, pdf, texto, no previsualizable; anterior/s
   expect(await text.evaluate((element) => getComputedStyle(element).fontFamily)).toContain(
     "Geist Mono",
   );
+  // ADR 0027 §69: con líneas ajustadas, columna centrada de 56,25rem como mucho;
+  // sin ajustar, todo el ancho (menos 1rem por lado).
+  const column = () =>
+    text.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const left = Number.parseFloat(style.paddingLeft);
+      const right = Number.parseFloat(style.paddingRight);
+      return { left, right, width: element.clientWidth - left - right };
+    });
+  const rem = await remPx(page);
+  const wrapped = await column();
+  expect(wrapped.width).toBeLessThanOrEqual(56.25 * rem + 1);
+  expect(Math.abs(wrapped.left - wrapped.right)).toBeLessThanOrEqual(1);
+  if (!isMobile(info)) expect(wrapped.left).toBeGreaterThan(rem + 1);
+  await viewer(page).getByRole("switch", { name: "Ajustar líneas" }).click();
+  const full = await column();
+  expect(full.left).toBeCloseTo(rem, 0);
+  expect(full.right).toBeCloseTo(rem, 0);
+  await viewer(page).getByRole("switch", { name: "Ajustar líneas" }).click();
 
   // No admitido: aviso con descarga.
   await viewer(page).getByRole("button", { name: "Archivo siguiente" }).click();

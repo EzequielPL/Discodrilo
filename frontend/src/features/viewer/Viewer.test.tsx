@@ -504,9 +504,12 @@ describe("Visor › texto", () => {
     const wrap = within(dialog).getByRole("switch", { name: "Ajustar líneas" });
     expect(wrap).toHaveAttribute("aria-checked", "true");
     expect(pre).toHaveClass("whitespace-pre-wrap");
+    // Con líneas ajustadas, columna limitada a 56,25rem; sin ajustar, todo el ancho (ADR 0027 §69).
+    expect(pre.className).toContain("56.25rem");
     fireEvent.click(wrap);
     expect(wrap).toHaveAttribute("aria-checked", "false");
     expect(pre).toHaveClass("whitespace-pre");
+    expect(pre.className).not.toContain("56.25rem");
     fireEvent.click(wrap);
     expect(wrap).toHaveAttribute("aria-checked", "true");
   });

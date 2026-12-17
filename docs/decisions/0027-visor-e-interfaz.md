@@ -612,3 +612,10 @@ frontend, sin cambios de API; sustituyen lo que se indica):
     ya está en la cabecera. Solo los fallos reales (no se pudo cargar o mostrar)
     van en rojo. Antes era «No encontrado» con un triángulo rojo, como si fuera
     un error.
+
+## Precisiones (2026-12-17, icono de la Papelera)
+
+72. **Color del icono en la Papelera**: como en el explorador,
+    solo las carpetas llevan el icono en verde (`text-accent`); archivos y enlaces
+    van en gris (`text-muted`). Antes todo iba en verde. Los iconos siguen siendo
+    genéricos (archivo, carpeta, enlace): la papelera no recibe el tipo MIME.

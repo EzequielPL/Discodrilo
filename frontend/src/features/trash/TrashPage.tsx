@@ -303,7 +303,11 @@ function TrashItem({
   return (
     <li className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-3 sm:flex-row sm:items-center sm:gap-4 sm:px-4">
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-accent" />
+        {/* Como en el explorador: verde solo las carpetas (ADR 0027 §72). */}
+        <Icon
+          aria-hidden="true"
+          className={`mt-0.5 size-5 shrink-0 ${entry.kind === "dir" ? "text-accent" : "text-muted"}`}
+        />
         <div className="min-w-0 flex-1">
           <p className="break-words font-medium">
             {entry.name}

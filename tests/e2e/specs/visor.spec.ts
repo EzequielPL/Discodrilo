@@ -313,7 +313,7 @@ test.describe("visor: PDF de varias páginas y cabecera", () => {
     await expect(viewer(page)).toBeHidden();
   });
 
-  test("nombre largo en dos líneas en móvil, ajustar líneas y «No encontrado» sin Descargar", async ({
+  test("nombre largo en dos líneas en móvil, ajustar líneas y «Este archivo no existe» sin Descargar", async ({
     page,
   }, info) => {
     const { path: folder } = testFolder(info, "visor-cabecera", { [LONG]: "texto\n" });
@@ -340,7 +340,7 @@ test.describe("visor: PDF de varias páginas y cabecera", () => {
     // Sin archivo no se ofrece la descarga (deshabilitada parecía activa).
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto(`${explorerUrl(await shareId(), folder)}?ver=no-existe.pdf`);
-    await expect(viewer(page).getByText("No encontrado")).toBeVisible();
+    await expect(viewer(page).getByRole("heading", { name: "Este archivo no existe" })).toBeVisible();
     await expect(viewer(page).getByRole("button", { name: "Descargar" })).toHaveCount(0);
     await expect(viewer(page).getByRole("button", { name: "Cerrar visor" })).toBeVisible();
     await axeBothThemes(page, "visor (no encontrado)");

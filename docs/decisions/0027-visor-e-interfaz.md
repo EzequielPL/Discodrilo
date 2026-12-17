@@ -599,3 +599,16 @@ frontend, sin cambios de API; sustituyen lo que se indica):
     baja de 44rem a 41rem (la suma de las columnas). A 1280 px, Nombre pasa de
     396 a 432 px. Ninguna columna se oculta: el listado muestra nombre, tipo,
     tamaño y fecha.
+
+## Precisiones (2026-12-17, estados del visor)
+
+71. **Estados del visor** (complementa §6): los mensajes del visor (sin vista
+    previa, demasiado grande, fallo al cargar y archivo inexistente) usan la
+    maquetación común de estados del explorador y del 404: icono en un círculo,
+    título y texto centrados, borde continuo y «Descargar» como acción cuando
+    hay archivo. El archivo inexistente se muestra como «Esta carpeta no existe»
+    del explorador: «**Este archivo no existe**», «Puede que se haya movido,
+    renombrado o eliminado.», icono `FileX` en tono neutro, sin descarga. El nombre
+    ya está en la cabecera. Solo los fallos reales (no se pudo cargar o mostrar)
+    van en rojo. Antes era «No encontrado» con un triángulo rojo, como si fuera
+    un error.

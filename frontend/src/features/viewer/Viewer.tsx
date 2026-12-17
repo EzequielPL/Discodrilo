@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileX, X } from "lucide-react";
 import {
   forwardRef,
   useEffect,
@@ -183,7 +183,7 @@ export function Viewer({
         </HeaderButton>
       </header>
       <div className="flex min-h-0 flex-1 flex-col">
-        <ViewerContent shareId={shareId} name={name} entry={entry} status={status} onDownload={download} />
+        <ViewerContent shareId={shareId} entry={entry} status={status} onDownload={download} />
       </div>
     </dialog>
   );
@@ -191,13 +191,11 @@ export function Viewer({
 
 function ViewerContent({
   shareId,
-  name,
   entry,
   status,
   onDownload,
 }: {
   shareId: string;
-  name: string;
   entry: Entry | null;
   status: ViewerStatus;
   onDownload?: () => void;
@@ -205,8 +203,8 @@ function ViewerContent({
   if (status === "locating") return <ViewerLoading label="Buscando el archivo…" />;
   if (!entry || !onDownload) {
     return (
-      <Fallback title="No encontrado" tone="error">
-        «{name}» no está en esta carpeta. Puede que se haya movido o eliminado.
+      <Fallback title="Este archivo no existe" tone="missing" icon={FileX}>
+        Puede que se haya movido, renombrado o eliminado.
       </Fallback>
     );
   }

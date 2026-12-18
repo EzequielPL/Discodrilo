@@ -133,6 +133,9 @@ test("selector con los shares editables y entradas con ruta, autor y días", asy
   expect(await item("Fotos")).toHaveTextContent("Eliminado por ana");
   expect(await item("notas.txt")).toHaveTextContent("Ubicación original: peliculas");
   expect(await item("notas.txt")).toHaveTextContent("Se elimina en 1 día");
+  // Icono verde solo en carpetas, gris en archivos, como en el explorador (ADR 0027 §72).
+  expect(informe.querySelector("svg")).toHaveClass("text-muted");
+  expect((await item("Fotos")).querySelector("svg")).toHaveClass("text-accent");
   expect(calls.find((c) => c.path === "/shares/s1/trash")?.params).toMatchObject({ limit: "100" });
 
   // Usuario sin rol admin: ni borrar definitivamente ni vaciar.

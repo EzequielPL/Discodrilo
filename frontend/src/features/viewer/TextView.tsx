@@ -70,11 +70,14 @@ export function TextView({ shareId, path, onDownload }: TextViewProps) {
           </span>
         </button>
       </div>
+      {/* Con líneas ajustadas, columna centrada de 56,25rem como el PDF (§32, §50):
+          el margen lateral crece con la ventana, así el fondo y la barra de
+          desplazamiento siguen a todo el ancho. Sin ajustar, todo el ancho (§69). */}
       <pre
         tabIndex={0}
         aria-label="Contenido del archivo"
-        className={`min-h-0 flex-1 overflow-auto bg-surface p-4 font-mono text-sm leading-relaxed ${
-          wrap ? "whitespace-pre-wrap break-words" : "whitespace-pre"
+        className={`min-h-0 flex-1 overflow-auto bg-surface py-4 font-mono text-sm leading-relaxed ${
+          wrap ? "px-[max(1rem,calc((100%_-_56.25rem)/2))] whitespace-pre-wrap break-words" : "px-4 whitespace-pre"
         }`}
       >
         {text.data}

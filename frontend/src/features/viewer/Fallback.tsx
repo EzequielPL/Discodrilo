@@ -1,33 +1,47 @@
-import { Download, FileQuestion, TriangleAlert } from "lucide-react";
+import { Download, FileQuestion, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
+import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
 
 interface FallbackProps {
   title: string;
   children?: ReactNode;
   /** Sin descarga (p. ej. el archivo ya no existe). */
   onDownload?: () => void;
-  tone?: "info" | "error";
+  /**
+   * `info`: no hay vista previa (anunciado como `status`); `missing`: el archivo
+   * no está, como «Esta carpeta no existe» del explorador; `error`: fallo real.
+   */
+  tone?: "info" | "missing" | "error";
+  icon?: LucideIcon;
 }
 
-/** Mensaje centrado en el visor con la descarga como alternativa. */
-export function Fallback({ title, children, onDownload, tone = "info" }: FallbackProps) {
-  const Icon = tone === "error" ? TriangleAlert : FileQuestion;
+/**
+ * Mensaje centrado en el visor con la descarga como alternativa, con la
+ * maquetación común de estados (ADR 0027 §71).
+ */
+export function Fallback({ title, children, onDownload, tone = "info", icon }: FallbackProps) {
+  const props = {
+    as: "h3" as const,
+    title,
+    description: children,
+    actions: onDownload && (
+      <Button onClick={onDownload}>
+        <Download aria-hidden="true" className="size-4" />
+        Descargar
+      </Button>
+    ),
+    className: "m-auto w-[calc(100%-2rem)] max-w-md",
+  };
+  if (tone === "info") {
+    return <EmptyState {...props} icon={icon ?? FileQuestion} role="status" border="solid" />;
+  }
   return (
-    <div
-      role={tone === "error" ? "alert" : "status"}
-      className="m-auto flex max-w-md flex-col items-center gap-3 p-6 text-center"
-    >
-      <Icon aria-hidden="true" className={`size-10 ${tone === "error" ? "text-danger" : "text-muted"}`} />
-      <h3 className="text-base font-semibold">{title}</h3>
-      {children && <p className="text-sm text-muted">{children}</p>}
-      {onDownload && (
-        <Button onClick={onDownload}>
-          <Download aria-hidden="true" className="size-4" />
-          Descargar
-        </Button>
-      )}
-    </div>
+    <ErrorState
+      {...props}
+      icon={icon ?? TriangleAlert}
+      tone={tone === "missing" ? "neutral" : "error"}
+    />
   );
 }
 

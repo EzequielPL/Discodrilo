@@ -577,3 +577,45 @@ frontend, sin cambios de API; sustituyen lo que se indica):
     /admin/shares` y `list_shares` de MCP), así que el menú, el Inicio y la
     matriz de permisos coinciden. Antes, «documentos» iba detrás de «Ezequiel»
     (orden binario: mayúsculas primero).
+
+## Precisiones (2026-12-17, visor de texto)
+
+69. **Ancho del visor de texto** (complementa §6): con «Ajustar líneas» activado,
+    el texto ocupa una columna centrada de **56,25rem como mucho**, el mismo
+    límite que el PDF ajustado al ancho (§32, con la escala de escritorio §50).
+    El margen lateral crece con la ventana (`max(1rem, (100% − 56,25rem) / 2)`),
+    así el fondo y la barra de desplazamiento siguen a todo el ancho. Sin ajustar
+    líneas se usa todo el ancho (margen de 1rem), porque quien lo desactiva quiere
+    ver las líneas largas. En móvil y ventanas estrechas no cambia nada. Antes, las
+    líneas ajustadas ocupaban todo el ancho de un monitor grande.
+
+## Precisiones (2026-12-17, columnas del explorador)
+
+70. **Anchos de las columnas** (complementa §20): Tamaño pasa de 7rem a **6rem** y
+    Modificado de 11rem a **10rem**; Tipo sigue en 10rem y Nombre se queda con el
+    resto (12rem como mínimo). Son los anchos justos para sus textos más largos
+    con el margen de la celda: «Enlace no disponible», la cabecera «Tamaño» con su
+    botón de orden y la fecha «30 sept 2026, 23:59». El ancho mínimo de la tabla
+    baja de 44rem a 41rem (la suma de las columnas). A 1280 px, Nombre pasa de
+    396 a 432 px. Ninguna columna se oculta: el listado muestra nombre, tipo,
+    tamaño y fecha.
+
+## Precisiones (2026-12-17, estados del visor)
+
+71. **Estados del visor** (complementa §6): los mensajes del visor (sin vista
+    previa, demasiado grande, fallo al cargar y archivo inexistente) usan la
+    maquetación común de estados del explorador y del 404: icono en un círculo,
+    título y texto centrados, borde continuo y «Descargar» como acción cuando
+    hay archivo. El archivo inexistente se muestra como «Esta carpeta no existe»
+    del explorador: «**Este archivo no existe**», «Puede que se haya movido,
+    renombrado o eliminado.», icono `FileX` en tono neutro, sin descarga. El nombre
+    ya está en la cabecera. Solo los fallos reales (no se pudo cargar o mostrar)
+    van en rojo. Antes era «No encontrado» con un triángulo rojo, como si fuera
+    un error.
+
+## Precisiones (2026-12-17, icono de la Papelera)
+
+72. **Color del icono en la Papelera**: como en el explorador,
+    solo las carpetas llevan el icono en verde (`text-accent`); archivos y enlaces
+    van en gris (`text-muted`). Antes todo iba en verde. Los iconos siguen siendo
+    genéricos (archivo, carpeta, enlace): la papelera no recibe el tipo MIME.

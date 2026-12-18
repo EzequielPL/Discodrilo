@@ -92,6 +92,25 @@ test("visor: imagen, svg sin scripts, pdf, texto, no previsualizable; anterior/s
   expect(await text.evaluate((element) => getComputedStyle(element).fontFamily)).toContain(
     "Geist Mono",
   );
+  // ADR 0027 §69: con líneas ajustadas, columna centrada de 56,25rem como mucho;
+  // sin ajustar, todo el ancho (menos 1rem por lado).
+  const column = () =>
+    text.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const left = Number.parseFloat(style.paddingLeft);
+      const right = Number.parseFloat(style.paddingRight);
+      return { left, right, width: element.clientWidth - left - right };
+    });
+  const rem = await remPx(page);
+  const wrapped = await column();
+  expect(wrapped.width).toBeLessThanOrEqual(56.25 * rem + 1);
+  expect(Math.abs(wrapped.left - wrapped.right)).toBeLessThanOrEqual(1);
+  if (!isMobile(info)) expect(wrapped.left).toBeGreaterThan(rem + 1);
+  await viewer(page).getByRole("switch", { name: "Ajustar líneas" }).click();
+  const full = await column();
+  expect(full.left).toBeCloseTo(rem, 0);
+  expect(full.right).toBeCloseTo(rem, 0);
+  await viewer(page).getByRole("switch", { name: "Ajustar líneas" }).click();
 
   // No admitido: aviso con descarga.
   await viewer(page).getByRole("button", { name: "Archivo siguiente" }).click();
@@ -294,7 +313,7 @@ test.describe("visor: PDF de varias páginas y cabecera", () => {
     await expect(viewer(page)).toBeHidden();
   });
 
-  test("nombre largo en dos líneas en móvil, ajustar líneas y «No encontrado» sin Descargar", async ({
+  test("nombre largo en dos líneas en móvil, ajustar líneas y «Este archivo no existe» sin Descargar", async ({
     page,
   }, info) => {
     const { path: folder } = testFolder(info, "visor-cabecera", { [LONG]: "texto\n" });
@@ -321,7 +340,7 @@ test.describe("visor: PDF de varias páginas y cabecera", () => {
     // Sin archivo no se ofrece la descarga (deshabilitada parecía activa).
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto(`${explorerUrl(await shareId(), folder)}?ver=no-existe.pdf`);
-    await expect(viewer(page).getByText("No encontrado")).toBeVisible();
+    await expect(viewer(page).getByRole("heading", { name: "Este archivo no existe" })).toBeVisible();
     await expect(viewer(page).getByRole("button", { name: "Descargar" })).toHaveCount(0);
     await expect(viewer(page).getByRole("button", { name: "Cerrar visor" })).toBeVisible();
     await axeBothThemes(page, "visor (no encontrado)");

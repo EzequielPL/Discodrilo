@@ -94,3 +94,14 @@
     reanudación (`tus::discodrilo::…`) de `localStorage`. Si la sesión caduca a
     mitad, conserva la URL de la subida para reanudarla tras volver a iniciar
     sesión. El plan se trocea en llamadas de hasta 10000 rutas y unos 4 MiB de JSON.
+
+## Precisiones tras la prueba de disco lleno (2026-12-17)
+
+22. **Disco lleno a mitad de `PATCH`** (complementa el punto 7 de la decisión): si
+    falla la escritura del staging, el servidor lee y descarta el resto del cuerpo
+    (como mucho lo que faltaba de la subida, con el mismo plazo por trozo) antes
+    de responder 507 `INSUFFICIENT_STORAGE`, y el staging vuelve al offset
+    confirmado. Si respondía a mitad, la conexión se cerraba y el navegador veía
+    un corte de red (`ERR_CONNECTION_ABORTED`) en lugar del 507: el panel mostraba
+    «Sin conexión · reintentando…» y no «Disco lleno» (RF-5). Se vio en la
+    aceptación con la v0.1.0 y un share en tmpfs de 50 MiB.

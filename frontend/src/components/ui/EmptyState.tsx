@@ -14,8 +14,8 @@ interface EmptyStateProps {
   description?: ReactNode;
   /** Botones o enlaces; el primero debería ser la acción principal. */
   actions?: ReactNode;
-  /** Nivel del título: `h2` dentro de una página, `h1` si es la página entera. */
-  as?: "h1" | "h2";
+  /** Nivel del título: `h2` dentro de una página, `h1` si es la página entera, `h3` bajo otro `h2` (el visor). */
+  as?: "h1" | "h2" | "h3";
   /** Para llevar el foco al título (recibe `tabIndex={-1}`). */
   headingRef?: Ref<HTMLHeadingElement>;
   /** `alert` en los errores; `status` si debe anunciarse al aparecer. */

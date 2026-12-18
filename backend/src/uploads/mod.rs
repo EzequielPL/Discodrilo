@@ -715,6 +715,10 @@ where
             break Some(too_long());
         }
         if let Err(error) = file.write(&chunk).await {
+            // Antes de responder se lee (y descarta) lo que falta del cuerpo: si se
+            // responde a mitad, la conexión se cierra y el navegador ve un corte de
+            // red en lugar del 507 (disco lleno) y reintenta como «sin conexión».
+            drain(&mut body, remaining - written - len).await;
             break Some(error.into());
         }
         written += len;
@@ -748,6 +752,23 @@ where
         ));
     }
     Ok(new_offset)
+}
+
+/// Lee y descarta hasta `limit` bytes más del cuerpo, con el mismo plazo por
+/// trozo que al recibir. Devuelve si el cuerpo terminó; si se pasa del límite, se
+/// detiene o se corta, deja de leer (y la conexión se cerrará al responder).
+async fn drain<S, E>(body: &mut S, limit: u64) -> bool
+where
+    S: Stream<Item = Result<Bytes, E>> + Unpin,
+{
+    let mut left = limit;
+    loop {
+        match tokio::time::timeout(BODY_IDLE_TIMEOUT, body.next()).await {
+            Ok(None) => return true,
+            Ok(Some(Ok(chunk))) if chunk.len() as u64 <= left => left -= chunk.len() as u64,
+            _ => return false,
+        }
+    }
 }
 
 // --- Consultar ------------------------------------------------------------------------
@@ -1195,6 +1216,28 @@ async fn reconcile_upload(
 mod tests {
     use super::*;
     use base64::engine::general_purpose::STANDARD;
+
+    fn stream(
+        chunks: Vec<Result<&'static [u8], &'static str>>,
+    ) -> impl Stream<Item = Result<Bytes, &'static str>> + Unpin {
+        futures_util::stream::iter(chunks.into_iter().map(|c| c.map(Bytes::from_static)))
+    }
+
+    #[tokio::test]
+    async fn drain_reads_the_rest_of_the_body_up_to_the_limit() {
+        // Lo que falta cabe en el límite: se lee hasta el final.
+        let mut body = stream(vec![Ok(b"abc"), Ok(b"de")]);
+        assert!(drain(&mut body, 5).await);
+        assert!(body.next().await.is_none());
+        // Un cuerpo ya terminado.
+        assert!(drain(&mut stream(vec![]), 0).await);
+        // Más de lo declarado: se detiene sin leer el resto.
+        let mut body = stream(vec![Ok(b"abc"), Ok(b"def"), Ok(b"g")]);
+        assert!(!drain(&mut body, 4).await);
+        assert_eq!(body.next().await, Some(Ok(Bytes::from_static(b"g"))));
+        // Cuerpo cortado.
+        assert!(!drain(&mut stream(vec![Ok(b"a"), Err("cortado")]), 10).await);
+    }
 
     fn b64(value: &str) -> String {
         STANDARD.encode(value)

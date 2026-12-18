@@ -204,10 +204,16 @@ describe("Visor › apertura y URL", () => {
     expect(downloads).toEqual(["/api/v1/shares/s1/download?path=b.png"]);
   });
 
-  test("nombre inexistente o carpeta → «No encontrado», sin botón Descargar", async () => {
+  test("nombre inexistente o carpeta → «Este archivo no existe», sin botón Descargar", async () => {
     setup("/s/s1/?ver=nada.txt");
     const dialog = await viewer("nada.txt");
-    expect(await within(dialog).findByText("No encontrado")).toBeInTheDocument();
+    const heading = await within(dialog).findByRole("heading", { name: "Este archivo no existe", level: 3 });
+    // Como «Esta carpeta no existe» del explorador: icono en tono neutro, no rojo (ADR 0027 §71).
+    const alert = within(dialog).getByRole("alert");
+    expect(alert).toContainElement(heading);
+    expect(alert).toHaveTextContent("Puede que se haya movido, renombrado o eliminado.");
+    expect(alert.querySelector("[aria-hidden] svg")?.parentElement).toHaveClass("text-accent");
+    expect(alert.innerHTML).not.toContain("text-danger");
     // Deshabilitado parecía activo (verde): en este estado no se muestra.
     expect(within(dialog).queryByRole("button", { name: "Descargar" })).toBeNull();
     expect(within(dialog).getByRole("button", { name: "Cerrar visor" })).toBeVisible();
@@ -225,7 +231,7 @@ describe("Visor › apertura y URL", () => {
 
   test("una carpeta en ?ver no se previsualiza", async () => {
     const { calls } = setup("/s/s1/?ver=Carpeta");
-    expect(await within(await viewer("Carpeta")).findByText("No encontrado")).toBeInTheDocument();
+    expect(await within(await viewer("Carpeta")).findByText("Este archivo no existe")).toBeInTheDocument();
     expect(previewCalls(calls)).toEqual([]);
   });
 });
@@ -504,9 +510,12 @@ describe("Visor › texto", () => {
     const wrap = within(dialog).getByRole("switch", { name: "Ajustar líneas" });
     expect(wrap).toHaveAttribute("aria-checked", "true");
     expect(pre).toHaveClass("whitespace-pre-wrap");
+    // Con líneas ajustadas, columna limitada a 56,25rem; sin ajustar, todo el ancho (ADR 0027 §69).
+    expect(pre.className).toContain("56.25rem");
     fireEvent.click(wrap);
     expect(wrap).toHaveAttribute("aria-checked", "false");
     expect(pre).toHaveClass("whitespace-pre");
+    expect(pre.className).not.toContain("56.25rem");
     fireEvent.click(wrap);
     expect(wrap).toHaveAttribute("aria-checked", "true");
   });

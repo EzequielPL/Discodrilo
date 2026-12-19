@@ -29,3 +29,6 @@ Thumbs.db
 
 # Configuración local de agentes
 .claude/settings.local.json
+
+# Volcados de fallos de Git Bash/MSYS
+*.stackdump

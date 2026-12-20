@@ -16,9 +16,9 @@ const DEFAULT_LOG_FILTER: &str = "info,rmcp=warn";
 /// vencer, las descargas y subidas largas se cortan (las subidas tus se reanudan).
 /// Es menor que los 10 s que `docker stop` espera antes del `SIGKILL`, para que
 /// quede margen para cerrar SQLite.
-const SHUTDOWN_GRACE: Duration = Duration::from_secs(8);
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(7);
 /// Espera máxima a que el pool devuelva sus conexiones y SQLite se cierre.
-const DB_CLOSE_TIMEOUT: Duration = Duration::from_secs(1);
+const DB_CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 /// Espera máxima a las tareas bloqueantes al destruir el runtime.
 const RUNTIME_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(500);
 

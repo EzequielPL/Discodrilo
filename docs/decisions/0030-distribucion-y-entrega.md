@@ -33,16 +33,17 @@
 arquitecturas, firma de imagen y SBOM.
 
 ## Precisiones (2026-12-09)
-- **Plazo de parada**: 8 s (`SHUTDOWN_GRACE` en `main.rs`) desde `SIGTERM`/`SIGINT`
+- **Plazo de parada**: 7 s (`SHUTDOWN_GRACE` en `main.rs`) desde `SIGTERM`/`SIGINT`
   (Ctrl+C en Windows). Después se cortan las peticiones en curso (las subidas tus se
   reanudan), se detiene la tarea de mantenimiento, se cierra el pool SQLite (como
-  mucho 1 s; la última conexión hace el checkpoint del WAL) y el runtime se destruye
+  mucho 2 s; la última conexión hace el checkpoint del WAL) y el runtime se destruye
   sin esperar más de 0,5 s a tareas bloqueantes. Los hijos PDF mueren con su
   petición (`kill_on_drop`) o con el padre (`PDEATHSIG`). Cabe en los 10 s que
   `docker stop` espera por defecto en Linux; el Docker Desktop 29.10.1 de desarrollo
   mató a los ~4 s sin `-t`, así que la CI usa `docker stop -t 15` y para paradas con
   transferencias largas se recomienda `--stop-timeout 15`. `STOPSIGNAL SIGTERM`
-  explícito.
+  explícito. Hasta el 2026-12-19 eran 8 s y 1 s, pero en un runner de la CI SQLite no
+  llegó a cerrar en 1 s tras el plazo.
 - **30 MB = 30 000 000 bytes** del sistema de archivos sin comprimir, medido con
   `docker export` de un contenedor creado. `docker image inspect -f '{{.Size}}'` no
   sirve: con el almacén containerd suma también las capas comprimidas (28,5 MB en

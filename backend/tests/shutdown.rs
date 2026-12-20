@@ -169,7 +169,7 @@ fn sigterm_cuts_requests_in_flight_after_the_grace_period() {
     std::thread::sleep(Duration::from_millis(200));
     let (elapsed, log) = stop(&mut server, Signal::SIGTERM);
     assert!(
-        elapsed >= Duration::from_secs(7),
+        elapsed >= Duration::from_secs(6),
         "no esperó a la petición en curso: {elapsed:?}\n{log}"
     );
     assert!(log.contains("plazo de parada vencido"), "{log}");

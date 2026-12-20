@@ -1,5 +1,5 @@
 # Sistema visual
-Forest (solicitado para este paquete): fondo #101713, sidebar #19231D, superficie #1B2820, borde #2A382F, texto #E5EEE8, secundario #91A498, acento #4ADE80, activo #22C55E. Clean (selección anterior, alternativa disponible): fondo #F8FAF9, superficie #FFFFFF, borde #DCE7DF, texto #192C23, secundario #64796D, primario #168653, selección #E7F5ED.
+Forest (solicitado para este paquete): fondo #101713, sidebar #19231D, superficie #1B2820, borde #2A382F, texto #E5EEE8, secundario #91A498, acento #5FC490, activo #4CAF7D (antes #4ADE80 y #22C55E, ADR 0027 §78). Clean (selección anterior, alternativa disponible): fondo #F8FAF9, superficie #FFFFFF, borde #DCE7DF, texto #192C23, secundario #64796D, primario #168653, selección #E7F5ED.
 
 Geist, fallback system-ui; Lucide; sidebar 240px, header 64px, filas 48px (a escala 1; en escritorio crecen con la escala, ver Tipografía), espaciado 4/8px, radios 8–12px, transiciones 120–180ms con reduced motion. Tema automático por defecto en producción; selector claro/oscuro. Logo SVG provisional. Contraste y accesibilidad deben verificarse. Estados no dependen solo del color; foco visible, teclado, etiquetas accesibles. Evitar blur y animaciones pesadas. Virtualizar listados grandes.
 
@@ -7,7 +7,8 @@ Geist, fallback system-ui; Lucide; sidebar 240px, header 64px, filas 48px (a esc
 
 Definidos en `frontend/src/styles/index.css` (ADR 0006: Forest oscuro y Clean claro,
 aplicados según `prefers-color-scheme`). Los marcados con * son derivados: no
-figuran arriba. Los marcados con † se ajustaron en la fase 5 para cumplir AA.
+figuran arriba. Los marcados con † se ajustaron en la fase 5 para cumplir AA; los
+marcados con ‡, en el repaso visual de 2026-12-20 (ADR 0027 §78), menos saturados.
 
 | Token | Claro (Clean) | Oscuro (Forest) |
 |---|---|---|
@@ -18,13 +19,13 @@ figuran arriba. Los marcados con † se ajustaron en la fase 5 para cumplir AA.
 | `control` | #829388 * | #62766A * |
 | `fg` | #192C23 | #E5EEE8 |
 | `muted` | #56695D † (antes #64796D) | #91A498 |
-| `accent` | #11774A † (antes #168653) | #4ADE80 |
-| `accent-strong` | #0D5C39 † (antes #11643E) | #22C55E |
+| `accent` | #11774A † (antes #168653) | #5FC490 ‡ (antes #4ADE80) |
+| `accent-strong` | #0D5C39 † (antes #11643E) | #4CAF7D ‡ (antes #22C55E) |
 | `selection` | #E7F5ED | #1F3527 * |
 | `on-accent` | #FFFFFF * | #10271B * |
-| `danger` | #B42318 * | #F87171 * |
+| `danger` | #B42318 * | #EF8B80 * ‡ (antes #F87171) |
 | `danger-soft` | #FDECEA * | #3A1D1D * |
-| `warning` | #8A5A00 * | #FBBF24 * |
+| `warning` | #8A5A00 * | #E2B45A * ‡ (antes #FBBF24) |
 | `warning-soft` | #FDF3DC * | #362B12 * |
 
 `line` es solo para separadores y bordes decorativos; los campos de formulario
@@ -43,16 +44,16 @@ texto normal; 3:1 para componentes (bordes de campo, anillo de foco, barras).
 | `muted` / `surface` | 4.67 | 5.88 | 5.81 |
 | `muted` / `sidebar` | 4.18 ✗ | 5.27 | 6.13 |
 | `muted` / `selection` | 4.15 ✗ | 5.23 | 4.99 |
-| `accent` (texto, foco) / `bg` | 4.38 ✗ | 5.33 | 10.44 |
-| `accent` / `surface` | 4.60 | 5.58 | 8.79 |
-| `accent` / `sidebar` | 4.12 ✗ | 5.00 | 9.27 |
-| `accent` / `selection` (enlace activo) | 4.09 ✗ | 4.97 | 7.55 |
-| `on-accent` / `accent` (botón primario) | 4.60 | 5.58 | 9.07 |
-| `on-accent` / `accent-strong` (hover) | 7.20 | 8.06 | 6.94 |
-| `danger` / `surface`, `bg`, `danger-soft` | 5.75–6.57 | igual | 5.53–6.58 |
-| `warning` / `surface`, `bg`, `warning-soft` | 5.37–5.93 | igual | 8.32–10.90 |
+| `accent` (texto, foco) / `bg` | 4.38 ✗ | 5.33 | 8.48 |
+| `accent` / `surface` | 4.60 | 5.58 | 7.14 |
+| `accent` / `sidebar` | 4.12 ✗ | 5.00 | 7.53 |
+| `accent` / `selection` (enlace activo) | 4.09 ✗ | 4.97 | 6.13 |
+| `on-accent` / `accent` (botón primario) | 4.60 | 5.58 | 7.37 |
+| `on-accent` / `accent-strong` (hover) | 7.20 | 8.06 | 5.82 |
+| `danger` / `surface`, `bg`, `danger-soft` | 5.75–6.57 | igual | 6.32–7.52 |
+| `warning` / `surface`, `bg`, `warning-soft` | 5.37–5.93 | igual | 7.22–9.45 |
 | `control` / `surface`, `bg` (borde de campo) | 1.27 / 1.21 con `line` ✗ | 3.24 / 3.09 | 3.15 / 3.74 |
-| `accent` / `line` (barra de progreso) | 3.62 | 4.40 | 7.07 |
+| `accent` / `line` (barra de progreso) | 3.62 | 4.40 | 5.74 |
 
 Además: foco visible con `:focus-visible` (contorno `accent`) en todo control;
 diálogos sobre `<dialog>` nativo (foco atrapado, Escape, foco devuelto al cerrar);
@@ -102,7 +103,7 @@ sistema, como exige §6.
   `sidebar`, `line`, `control`, `accent`, `on-accent`, `selection`), así que se
   adapta sola a claro y oscuro. Radios del sistema (sin botones de píldora).
 - **Estados vacíos y de error** (`EmptyState`/`ErrorState`, ADR 0027 §29–30): icono
-  `accent` sobre `selection` (no texto: 4.97 claro / 7.55 oscuro ≥ 3:1) o `danger`
+  `accent` sobre `selection` (no texto: 4.97 claro / 6.13 oscuro ≥ 3:1) o `danger`
   sobre `danger-soft` (5.53–6.58); título `fg` y texto `muted` sobre `surface`
   (ver tabla). Círculo de 48 px en móvil y 64 px desde `sm`.
 - **Aviso informativo** (`Alert tone="info"`): `fg` sobre `selection` (13.10 / 11.10),
@@ -112,7 +113,7 @@ sistema, como exige §6.
   `surface`) que pasa a `danger` sobre `danger-soft` al pasar el ratón.
 - **Visor** (ADR 0027 §32–36; páginas continuas en §63, ver bloque 10): «Ajustar líneas» es un interruptor; apagado, pista con
   borde y botón `control` sobre `surface` (3.24 / 3.15); encendido, pista `accent` y
-  botón `on-accent` (5.58 / 9.07). El campo «Página» usa el borde `control` de los
+  botón `on-accent` (5.58 / 7.37). El campo «Página» usa el borde `control` de los
   formularios. Botones de la barra del PDF de 44 px en móvil y 40 px desde `sm`.
 
 ## Precisiones (2026-12-11, detalles)
@@ -124,27 +125,28 @@ sistema, como exige §6.
   `h-11`, no otro `min-h-*`, que chocaría con `sm:min-h-10`.
 - **Insignias** (`Badge`, ADR 0027 §38): fondo suave por tono, borde decorativo e
   icono opcional (`icon`, Lucide, `aria-hidden`). Neutro: `muted` sobre `surface`
-  (5.88 / 5.81); acento: `accent` sobre `selection` (4.97 / 7.55); aviso: `warning`
-  sobre `warning-soft` (≥ 5.37 / ≥ 8.32). Permiso: «Ver» neutro con ojo, «Editar»
-  acento con lápiz, «Editar (montaje de solo lectura)» aviso con candado.
+  (5.88 / 5.81); acento: `accent` sobre `selection` (4.97 / 6.13); aviso: `warning`
+  sobre `warning-soft` (≥ 5.37 / ≥ 7.22). Permiso: «Solo ver» neutro con ojo, «Edición»
+  acento con lápiz, «Solo lectura» con candado (aviso si el permiso es `editar`);
+  el texto completo, en `title` y `sr-only` (ADR 0027 §77).
 - **Degradado de la franja móvil** (ADR 0027 §43): retirado en el bloque 10
   (§64): la franja móvil ya no se desplaza.
 
 ## Precisiones (2026-12-12, bloque 7)
 
-- **Botones** (ADR 0027 §45): todos en `font-semibold`; `secondary` con fondo
+- **Botones** (ADR 0027 §45; pesos revisados en §76, ver más abajo): todos en `font-semibold`; `secondary` con fondo
   `sidebar` y borde `line` (`fg` sobre `sidebar`: 13.10–14.73 / ≥ 11).
 - **Carpeta vacía con `editar`** (§44): zona de soltar `border-2 border-dashed
   border-line rounded-lg` que llega al pie de la ventana en escritorio; ilustración
   SVG solo con tokens (`selection`, `surface`, `sidebar`, `line`, `control`,
-  `accent`), `aria-hidden`; enlace «Subir ▾» `accent` subrayado (5.33 / 10.44 sobre
+  `accent`), `aria-hidden`; enlace «Subir ▾» `accent` subrayado (5.33 / 8.48 sobre
   `bg`). En móvil, sin borde.
 - **Barra superior** (§46): hueco central para el buscador del explorador (hasta
   `max-w-3xl`).
 - **Panel de subidas** (§48): tono por estado con icono propio: subiendo (`muted`,
   barra `accent`), reintentando (`warning`, barra `warning`: ≥ 4.6 / ≥ 8 sobre
   `line`), error (`danger`), completado (`accent`). «Reintentar» es un botón con
-  texto `accent` sobre `selection` (4.97 / 7.55) que pasa a `on-accent` sobre
+  texto `accent` sobre `selection` (4.97 / 6.13) que pasa a `on-accent` sobre
   `accent` al pasar el ratón.
 - **Resaltado de búsqueda** (§49): `<mark>` con `bg-accent/30` y texto `fg`.
 
@@ -153,7 +155,7 @@ sistema, como exige §6.
 - **Escala de escritorio** (ADR 0027 §50): ver «Escala por breakpoint» en
   Tipografía. Tokens de medida en rem: `sidebar` 15rem, `header` 4rem, `row` 3rem,
   radios `sm`/`md`/`lg` 0.5/0.625/0.75rem.
-- **Patrón del Inicio** (§51): franja de bienvenida (`surface`, borde `line`,
+- **Patrón del Inicio** (§51; franja y cuadrado en `accent` retirados en §73 y §75, ver más abajo): franja de bienvenida (`surface`, borde `line`,
   `rounded-lg`, `p-4 sm:p-6`) con `FolderIllustration` (`aria-hidden`, oculta por
   debajo de `sm`), `h1` «Hola, <usuario>» `text-2xl` en negrita y cifras en
   `<dl>` (cifra `text-2xl font-semibold tabular-nums` encima, etiqueta `text-sm
@@ -161,7 +163,7 @@ sistema, como exige §6.
   `grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4`
   alineado a la izquierda; tarjeta `surface`/`line` con borde `accent` al pasar o
   con foco dentro y el enlace del nombre cubriendo toda la tarjeta. Cuadrado de
-  icono `size-12 rounded-md`: `accent` sobre `selection` (4.97 / 7.55) si se puede
+  icono `size-12 rounded-md`: `accent` sobre `selection` (4.97 / 6.13) si se puede
   escribir, `muted` sobre `sidebar` (AA, fase 5) si solo ver o montaje `ro`
   (decorativo en ambos casos: el permiso lo dice la insignia).
 
@@ -183,7 +185,7 @@ sistema, como exige §6.
   `py-4` y `max-w-md`, campos a `mt-6`; caben sin scroll a 1280×720 y 1366×768.
 - **Listas en móvil** (§57): una tabla que no cabe a 390 px se sustituye por
   una lista de filas apiladas (`ul` con `aria-label`, fondo `surface`, borde
-  `line`, `divide-y`): enlace `accent` (5.58 / 8.79), línea secundaria `text-sm
+  `line`, `divide-y`): enlace `accent` (5.58 / 7.14), línea secundaria `text-sm
   muted` (5.88 / 5.81) y la acción a la derecha con 44 px. Se renderiza una u
   otra según `useCompactLayout`, nunca ambas.
 - **Panel de subidas** (§58): abajo a la derecha del contenido desde `sm`
@@ -193,8 +195,8 @@ sistema, como exige §6.
 - **Contenedor** (§59): `mx-auto w-full max-w-7xl` y el relleno de `main` en
   todas las páginas. Anchos de lectura dentro: `max-w-sm` (contraseñas),
   `max-w-2xl` (datos y alta de usuario), `max-w-3xl` (matriz de permisos).
-- **Inicio sin carpetas** (§60): `h1` «Hola, <usuario>» `text-2xl font-bold` sin
-  franja, y el `EmptyState` (icono `accent` sobre `selection`: 4.97 / 7.55).
+- **Inicio sin carpetas** (§60; sustituido por §75, ver más abajo): `h1` «Hola, <usuario>» `text-2xl font-bold` sin
+  franja, y el `EmptyState` (icono `accent` sobre `selection`: 4.97 / 6.13).
   `FolderIllustration upload={false}` quita la flecha de subir (trazo `accent`)
   cuando no se puede escribir en ningún share.
 - **Barra del explorador** (§62): desde `sm`, «Subir» (`primary`), «Nueva
@@ -213,9 +215,9 @@ sistema, como exige §6.
 - **Franja móvil de iconos** (§64): por debajo de `md`, una fila `justify-around`
   sobre `sidebar` con borde inferior `line`; iconos Lucide `size-5` en `fg`
   (≥ 13 / ≥ 11 sobre `sidebar`), áreas `min-h-11 min-w-11` (44 px). Activo:
-  píldora `bg-selection` con icono y texto `accent` (4.97 / 7.55), con el nombre
+  píldora `bg-selection` con icono y texto `accent` (4.97 / 6.13), con el nombre
   visible; los demás, nombre solo para lectores de pantalla. El contador de
-  Transferencias (`on-accent` sobre `accent`: 5.58 / 9.07) va en la esquina
+  Transferencias (`on-accent` sobre `accent`: 5.58 / 7.37) va en la esquina
   superior derecha del icono. Sin degradado ni desplazamiento: cabe a 360 px.
 - **Cerrar sesión en móvil** (§64): `Button` `secondary` de icono (`LogOut`
   `size-5`), `size-11` (44 × 44 px), `aria-label` y `title`; en escritorio, con texto.
@@ -231,3 +233,24 @@ sistema, como exige §6.
   imagen, pulsado (`selection` + `accent`) mientras está ajustado. Sin zoom
   posible (SVG sin tamaño), todo `opacity-40` deshabilitado.
 - **Imagen ampliada**: cursor `grab` (`grabbing` al arrastrar) solo si no cabe.
+
+## Precisiones (2026-12-20, repaso visual de Inicio y el explorador)
+
+- **Acento** (ADR 0027 §73): solo en la acción principal, el elemento activo del
+  menú, la selección y las insignias. Iconos de carpeta en `muted` (explorador,
+  Papelera, «Mover» y cuadrado de las tarjetas del Inicio, `muted` sobre `sidebar`).
+- **Fila seleccionada** (§74): `bg-selection` más una barra de acento de 3 px a la
+  izquierda (`shadow-[inset_3px_0_0_var(--color-accent)]`); paso del ratón
+  `hover:bg-fg/4`, neutro y distinto de la selección.
+- **Inicio** (§75): `h1` «Carpetas compartidas» `text-2xl font-semibold` y debajo
+  el mosaico (o el estado vacío). Sin franja, cifras ni ilustración.
+- **Pesos** (§76): `h1` de página en `font-semibold`; botones `primary` y `danger`
+  en `font-semibold`, `secondary` y `ghost` en `font-medium`. Etiqueta «Carpetas»
+  del menú en tipo oración: `text-xs font-medium text-muted`, sin `uppercase` ni
+  `tracking-wide`.
+- **Tema oscuro** (§78): `accent` #5FC490, `accent-strong` #4CAF7D, `danger`
+  #EF8B80, `warning` #E2B45A (ratios en «Contraste verificado»). Borde de las
+  insignias `accent` y `warning` al 30 %.
+- **Movimiento** (§79): solo se animan `transform` y `opacity` (barra de progreso
+  con `scaleX`, botón flotante con `translate`); los botones bajan 1 px al
+  pulsarlos. `::selection` con el acento al 30 % y `scrollbar-color` con `control`.

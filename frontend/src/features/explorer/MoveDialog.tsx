@@ -176,7 +176,7 @@ export function MoveDialog({
                     title={blocked ? "No se puede mover una carpeta dentro de sí misma" : undefined}
                     className="flex min-h-11 w-full items-center gap-3 px-3 text-left text-sm hover:bg-selection disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                   >
-                    <Folder aria-hidden="true" className="size-4 shrink-0 text-accent" />
+                    <Folder aria-hidden="true" className="size-4 shrink-0 text-muted" />
                     <span className="min-w-0 flex-1 truncate">{dir.name}</span>
                     {blocked ? (
                       <span className="text-xs text-muted">(se está moviendo)</span>

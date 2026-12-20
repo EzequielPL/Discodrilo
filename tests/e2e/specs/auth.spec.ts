@@ -78,7 +78,7 @@ test("cerrar sesión vuelve al login y la ruta protegida lo pide de nuevo", asyn
   await page.getByLabel("Usuario").fill(USERS.editora.username);
   await page.getByLabel("Contraseña").fill(USERS.editora.password);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("heading", { name: `Hola, ${USERS.editora.username}`, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Carpetas compartidas", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto("/cuenta");

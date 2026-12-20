@@ -356,9 +356,10 @@ function ProgressBar({
       aria-valuetext={`${value} %`}
       className={`w-full overflow-hidden bg-line ${thin ? "h-1" : "h-1.5 rounded-full"}`}
     >
+      {/* Escala en X en vez de `width`: el avance no recalcula el diseño. */}
       <div
-        className={`h-full transition-[width] duration-150 ${tone === "warning" ? "bg-warning" : "bg-accent"}`}
-        style={{ width: `${value}%` }}
+        className={`h-full w-full origin-left transition-transform duration-150 ${tone === "warning" ? "bg-warning" : "bg-accent"}`}
+        style={{ transform: `scaleX(${value / 100})` }}
       />
     </div>
   );

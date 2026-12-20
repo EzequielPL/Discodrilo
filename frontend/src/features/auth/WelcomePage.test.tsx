@@ -48,7 +48,7 @@ describe("Bienvenida", () => {
     renderApp("/bienvenida");
     await screen.findByRole("button", { name: "Crear administrador" });
     fill("ana", "contraseña-larga", "contraseña-larga");
-    expect(await screen.findByRole("heading", { level: 1, name: "Hola, ana" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Carpetas compartidas" })).toBeInTheDocument();
     expect(await screen.findByText("No hay carpetas montadas")).toBeInTheDocument();
     const setup = calls.find((c) => c.path === "/setup");
     expect(setup?.body).toEqual({ username: "ana", password: "contraseña-larga" });

@@ -129,7 +129,7 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
       <header className="flex flex-col gap-1">
         <Breadcrumbs shareId={shareId} shareName={shareName} path={path} compact={compact} />
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="min-w-0 max-w-full truncate text-2xl font-bold" title={folderName}>
+          <h1 className="min-w-0 max-w-full truncate text-2xl font-semibold" title={folderName}>
             {folderName}
           </h1>
           {share && <PermissionBadge share={share} />}

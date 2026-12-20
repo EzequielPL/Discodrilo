@@ -70,19 +70,26 @@
     --color-control: #62766a;
     --color-fg: #e5eee8;
     --color-muted: #91a498;
-    --color-accent: #4ade80;
-    --color-accent-strong: #22c55e;
+    /* Acento, peligro y aviso menos saturados que los de Tailwind (ADR 0027 §78). */
+    --color-accent: #5fc490;
+    --color-accent-strong: #4caf7d;
     --color-selection: #1f3527;
     --color-on-accent: #10271b;
-    --color-danger: #f87171;
+    --color-danger: #ef8b80;
     --color-danger-soft: #3a1d1d;
-    --color-warning: #fbbf24;
+    --color-warning: #e2b45a;
     --color-warning-soft: #362b12;
   }
 }
 
 :root {
   color-scheme: light dark;
+  /* Barras de desplazamiento con los colores del tema. */
+  scrollbar-color: var(--color-control) transparent;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
 }
 
 body {

@@ -30,10 +30,6 @@ const ICONS: Record<IconKind, LucideIcon> = {
 export function EntryIcon({ entry }: { entry: Entry }) {
   const kind = iconKind(entry);
   const Icon = ICONS[kind];
-  return (
-    <Icon
-      aria-hidden="true"
-      className={`size-5 shrink-0 ${kind === "folder" ? "text-accent" : "text-muted"}`}
-    />
-  );
+  // Todos en `muted`: el acento queda para la acción principal y la selección (ADR 0027 §73).
+  return <Icon aria-hidden="true" className="size-5 shrink-0 text-muted" />;
 }

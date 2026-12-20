@@ -164,7 +164,7 @@ test.describe("contenedor común (§59)", () => {
       await page.setViewportSize(viewport);
       const container = page.locator("#contenido > div");
       const pages: [string, Locator][] = [
-        ["/", page.getByRole("heading", { name: "Hola, admin", level: 1 })],
+        ["/", page.getByRole("heading", { name: "Carpetas compartidas", level: 1 })],
         [explorerUrl(await shareId()), row(page, "notas.txt")],
         ["/papelera", page.getByRole("heading", { name: "Papelera", level: 1 })],
         ["/cuenta", page.getByRole("heading", { name: "Mi cuenta", level: 1 })],
@@ -217,7 +217,7 @@ test.describe("columnas del explorador (§70)", () => {
 });
 
 test.describe("sin carpetas asignadas", () => {
-  test("Inicio: «Hola» como título, sin franja ni ilustración de subir (§60)", async ({ browser }, info) => {
+  test("Inicio: título de página y estado vacío, sin ilustración de subir (§60, §75)", async ({ browser }, info) => {
     const user = await userWithoutAccess(browser, info);
     const context = await browser.newContext({
       ...info.project.use,
@@ -226,9 +226,8 @@ test.describe("sin carpetas asignadas", () => {
     });
     const page = await context.newPage();
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: `Hola, ${user.username}`, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Carpetas compartidas", level: 1 })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Todavía no tienes acceso a ninguna carpeta" })).toBeVisible();
-    await expect(page.getByRole("region", { name: /^Hola, / })).toHaveCount(0);
     await expect(page.locator("svg .stroke-accent")).toHaveCount(0);
     for (const scheme of ["light", "dark"] as const) {
       // Sin transiciones: el cambio de tema no se analiza a medias.

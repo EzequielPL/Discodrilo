@@ -221,26 +221,26 @@ test.describe("Inicio", () => {
       const grid = (await page.getByRole("grid").locator("..").boundingBox())!;
 
       await page.goto("/");
-      const welcome = page.getByRole("region", { name: /^Hola, / });
-      await expect(welcome.getByRole("heading", { level: 1 })).toHaveText("Hola, editora");
+      // Sin franja de bienvenida (§75): el h1 y el mosaico marcan la columna.
+      const title = page.getByRole("heading", { level: 1 });
+      await expect(title).toHaveText("Carpetas compartidas");
       const cards = page.getByRole("list", { name: "Carpetas compartidas" });
       await expect(cards.getByRole("listitem").first()).toBeVisible();
-      const [hero, list, card] = await Promise.all([
-        welcome.boundingBox(),
+      const [heading, list, card] = await Promise.all([
+        title.boundingBox(),
         cards.boundingBox(),
         cards.getByRole("listitem").first().boundingBox(),
       ]);
       // Misma columna que la caja del explorador.
-      expect(Math.abs(hero!.x - grid.x)).toBeLessThanOrEqual(1);
-      expect(Math.abs(hero!.width - grid.width)).toBeLessThanOrEqual(1);
-      expect(hero!.width).toBeGreaterThan(1000);
-      // Mosaico alineado a la izquierda, del mismo ancho, con tarjetas de ancho limitado.
-      expect(Math.abs(list!.x - hero!.x)).toBeLessThanOrEqual(1);
-      expect(Math.abs(list!.width - hero!.width)).toBeLessThanOrEqual(1);
-      expect(Math.abs(card!.x - hero!.x)).toBeLessThanOrEqual(1);
-      expect(card!.width).toBeLessThan(hero!.width / 2);
+      expect(Math.abs(heading!.x - grid.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(list!.x - grid.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(list!.width - grid.width)).toBeLessThanOrEqual(1);
+      expect(list!.width).toBeGreaterThan(1000);
+      // Mosaico alineado a la izquierda, con tarjetas de ancho limitado.
+      expect(Math.abs(card!.x - list!.x)).toBeLessThanOrEqual(1);
+      expect(card!.width).toBeLessThan(list!.width / 2);
       // La insignia no se estira a todo el ancho de la tarjeta.
-      const badge = (await cards.getByRole("listitem").first().getByText(/^Permiso:/).boundingBox())!;
+      const badge = (await cards.getByRole("listitem").first().getByTitle(/^Permiso:/).boundingBox())!;
       expect(badge.width).toBeLessThan(card!.width * 0.8);
       // Sin scroll horizontal.
       expect(
@@ -439,7 +439,7 @@ test.describe("detalles", () => {
     for (const name of names) writeFileSync(join(dir, name), "x\n");
     await page.goto(explorerUrl(await shareId(), folder));
     await expect(row(page, "doc-1.txt")).toBeVisible();
-    await expect(page.getByText("Permiso: Editar", { exact: true })).toBeVisible();
+    await expect(page.getByTitle("Permiso: Editar", { exact: true })).toBeVisible();
 
     const mobile = isMobile(info);
     // En escritorio las medidas van en rem y crecen con la escala (§50): 40 y 32 px a escala 1.
@@ -499,7 +499,7 @@ test.describe("detalles", () => {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await page.goto("/");
       const cards = page.getByRole("list", { name: "Carpetas compartidas" });
-      await expect(cards.getByText("Permiso: Editar", { exact: true })).toHaveCount(2);
+      await expect(cards.getByTitle("Permiso: Editar", { exact: true })).toHaveCount(2);
       await expectNoSeriousViolations(page, `insignias (${colorScheme})`);
     });
   }
@@ -509,7 +509,7 @@ test.describe("detalles", () => {
 
     test("insignia «Ver» en otro tono y sin Papelera en el menú", async ({ page }, info) => {
       await page.goto("/");
-      const badge = page.getByText("Permiso: Ver", { exact: true });
+      const badge = page.getByTitle("Permiso: Ver", { exact: true });
       await expect(badge).toBeVisible();
       const nav = page.getByRole("navigation", { name: "Principal" });
       // En móvil la franja no lista carpetas (§64).

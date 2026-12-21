@@ -65,6 +65,48 @@ for (const role of ["admin", "editora"] as const satisfies Role[]) {
         await expect(download).toBeVisible();
       }
     });
+
+    test("menú contextual: clic derecho, teclado y dentro de la ventana", async ({ page }, info) => {
+      test.skip(isMobile(info), "Solo escritorio: en móvil está el menú ⋯ (ADR 0027 §80).");
+      await openDocs(page);
+      const notas = row(page, "notas.txt");
+      await notas.click({ button: "right" });
+      const menu = page.getByRole("menu", { name: "Acciones de notas.txt" });
+      await expect(menu).toBeVisible();
+      await expect(notas).toHaveAttribute("aria-selected", "true");
+      for (const name of ["Abrir", "Descargar", "Renombrar", "Mover a…", "Eliminar"]) {
+        await expect(menu.getByRole("menuitem", { name, exact: true })).toBeVisible();
+      }
+      await expect(menu.getByRole("menuitem", { name: "Abrir" })).toBeFocused();
+
+      // Renombrar desde el menú; al cancelar, el foco vuelve a la fila.
+      await menu.getByRole("menuitem", { name: "Renombrar" }).click();
+      const dialog = page.getByRole("dialog", { name: "Renombrar" });
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(notas).toBeFocused();
+
+      // Mayús+F10 desde el teclado; Escape lo cierra y devuelve el foco.
+      await page.keyboard.press("Shift+F10");
+      await expect(menu).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeHidden();
+      await expect(notas).toBeFocused();
+
+      // Junto al borde derecho e inferior se abre hacia dentro de la ventana.
+      const viewport = page.viewportSize()!;
+      const box = (await notas.boundingBox())!;
+      await notas.click({
+        button: "right",
+        position: { x: box.width - 4, y: box.height / 2 },
+      });
+      const menuBox = (await menu.boundingBox())!;
+      expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(viewport.width);
+      expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(viewport.height);
+      // Un clic fuera lo cierra.
+      await page.getByRole("heading", { level: 1 }).click();
+      await expect(menu).toBeHidden();
+    });
   });
 }
 
@@ -83,6 +125,14 @@ test.describe("explorador como lector (`ver`)", () => {
       await page.getByRole("button", { name: "Acciones de notas.txt" }).click();
       const menu = page.getByRole("menu");
       await expect(menu.getByRole("menuitem")).toHaveText(["Abrir", "Descargar"]);
+      await page.keyboard.press("Escape");
+    } else {
+      // El menú contextual tampoco ofrece acciones de edición.
+      await row(page, "notas.txt").click({ button: "right" });
+      const menu = page.getByRole("menu", { name: "Acciones de notas.txt" });
+      await expect(menu.getByRole("menuitem")).toHaveCount(2);
+      await expect(menu.getByRole("menuitem", { name: "Abrir" })).toBeVisible();
+      await expect(menu.getByRole("menuitem", { name: "Descargar" })).toBeVisible();
       await page.keyboard.press("Escape");
     }
 

@@ -6,7 +6,7 @@ Fuente normativa: sección 7 de REQUIREMENTS.md. Navegación: Inicio, carpetas m
 | Bienvenida | Crear primer admin; validación; desaparece tras setup |
 | Login | Usuario/contraseña, error, bloqueo y retorno a ruta original |
 | Inicio | Tarjetas de shares, permiso, ro, espacio libre real; vacío sin acceso o sin montajes |
-| Explorador | Breadcrumbs, tabla nombre/tipo/tamaño/fecha, ordenación, selección, acciones según permiso, vacío/carga/error |
+| Explorador | Breadcrumbs, tabla nombre/tipo/tamaño/fecha, ordenación, selección, acciones según permiso (barra contextual y, en escritorio, menú contextual sobre la fila: ADR 0027 §80), vacío/carga/error |
 | Móvil | Lista compacta, menú por elemento, pulsación larga, subida flotante solo con editar |
 | Subida | Archivos/carpeta, drag overlay solo editar, panel persistente con velocidad/ETA/pausa/reintento/error/minimizar/aviso salida |
 | Conflicto | Reemplazar, renombrar, omitir, aplicar a todos; fusionar carpetas |

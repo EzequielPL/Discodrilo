@@ -28,6 +28,7 @@ import { useUploadPanelSpace } from "@/features/transfers/panelSpace";
 import { useRemPx } from "@/lib/rootScale";
 import type { Entry, SortKey, SortOrder } from "@/types/api";
 import { dateText, kindLabel, sizeText } from "./describe";
+import type { MenuPoint } from "./ContextMenu";
 import { EntryIcon } from "./EntryIcon";
 
 /**
@@ -98,6 +99,12 @@ interface EntryGridProps {
   onKeyCommand?: (command: "rename" | "delete", focused: Entry) => void;
   /** Botón «⋯» de cada fila en móvil (menú por elemento). */
   onRowMenu?: (entry: Entry, button: HTMLElement) => void;
+  /**
+   * Menú contextual de escritorio (ADR 0027 §80): clic derecho, tecla Menú o
+   * Mayús+F10 sobre una fila. La fila queda enfocada y, si no estaba en la
+   * selección, pasa a ser la única seleccionada.
+   */
+  onRowContextMenu?: (entry: Entry, offset: MenuPoint, row: HTMLElement) => void;
   /** Ruta que debe recibir el foco cuando aparezca en el listado (p. ej. una carpeta nueva). */
   focusPath?: string | null;
   onFocusHandled?: () => void;
@@ -151,6 +158,7 @@ export function EntryGrid({
   fetchNextPage,
   onKeyCommand,
   onRowMenu,
+  onRowContextMenu,
   focusPath = null,
   onFocusHandled,
   highlightPath = null,
@@ -363,9 +371,35 @@ export function EntryGrid({
     }
   }
 
+  /**
+   * Abre el menú contextual sobre una fila, en el punto del puntero o (sin
+   * `point`, desde el teclado) bajo la fila, tras la casilla. Devuelve false si
+   * no hay menú (móvil o enlace no disponible): queda el del navegador.
+   */
+  function openContextMenu(index: number, row: HTMLElement, point?: MenuPoint): boolean {
+    const entry = entries[index];
+    if (!onRowContextMenu || !entry || entry.disabled) return false;
+    setFocusIndex(index);
+    if (!selection.has(entry.path)) selectOnly(index);
+    const rect = row.getBoundingClientRect();
+    // Desde el teclado, tras la celda de la casilla.
+    const checkbox = row.querySelector('[role="gridcell"]')?.getBoundingClientRect();
+    const offset = point
+      ? { x: point.x - rect.left, y: point.y - rect.top }
+      : { x: checkbox ? checkbox.right - rect.left : 0, y: rect.height };
+    onRowContextMenu(entry, offset, row);
+    return true;
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // Solo las filas: los botones de cabecera y las casillas conservan su teclado.
     if (!(event.target instanceof HTMLElement) || !event.target.hasAttribute("data-index")) return;
+    if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+      if (openContextMenu(Number(event.target.dataset.index), event.target)) {
+        event.preventDefault();
+      }
+      return;
+    }
     const visible = compact
       ? window.innerHeight
       : (scrollRef.current?.clientHeight ?? 0) - headerHeight;
@@ -589,7 +623,20 @@ export function EntryGrid({
                 onPointerCancel={cancelPress}
                 onPointerLeave={cancelPress}
                 onContextMenu={(event) => {
-                  if (compact) event.preventDefault();
+                  // Móvil: la pulsación larga no debe sacar el menú del sistema.
+                  if (compact) {
+                    event.preventDefault();
+                    return;
+                  }
+                  // Desde el teclado algunos navegadores dan coordenadas fuera de
+                  // la fila: entonces se abre bajo ella.
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const { clientX: x, clientY: y } = event;
+                  const inside =
+                    x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+                  if (openContextMenu(item.index, event.currentTarget, inside ? { x, y } : undefined)) {
+                    event.preventDefault();
+                  }
                 }}
                 className={`absolute left-0 top-0 w-full select-none border-b border-line text-sm outline-offset-[-2px] transition-colors duration-150 ${
                   compact ? "flex items-center" : COLUMNS_CLASS

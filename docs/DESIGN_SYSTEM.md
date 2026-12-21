@@ -254,3 +254,8 @@ sistema, como exige §6.
 - **Movimiento** (§79): solo se animan `transform` y `opacity` (barra de progreso
   con `scaleX`, botón flotante con `translate`); los botones bajan 1 px al
   pulsarlos. `::selection` con el acento al 30 % y `scrollbar-color` con `control`.
+- **Menú contextual** (§80): panel `surface`, borde `line`, `rounded-lg`, `p-1` y
+  `shadow-lg`; opciones de 36 px (`min-h-9`, solo puntero) con icono `muted`,
+  texto `fg` y atajo a la derecha en `kbd` monoespaciada `muted`; grupos
+  separados por una línea `line`; Eliminar en `danger` con fondo `danger-soft` y
+  anillo de foco `danger`. Entrada de 150 ms (opacidad y escala desde el puntero).

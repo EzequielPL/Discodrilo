@@ -49,34 +49,7 @@ export function EntryMenu({ entry, canEdit, onAction, onClose }: EntryMenuProps)
   }, []);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const buttons = [
-      ...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
-    ];
-    const index = buttons.indexOf(document.activeElement as HTMLElement);
-    let next: number | null = null;
-    switch (event.key) {
-      case "ArrowDown":
-        next = (index + 1) % buttons.length;
-        break;
-      case "ArrowUp":
-        next = (index - 1 + buttons.length) % buttons.length;
-        break;
-      case "Home":
-        next = 0;
-        break;
-      case "End":
-        next = buttons.length - 1;
-        break;
-      case "Escape":
-      case "Tab":
-        event.preventDefault();
-        onClose();
-        return;
-      default:
-        return;
-    }
-    event.preventDefault();
-    buttons[next]?.focus();
+    menuKeyDown(event, onClose);
   }
 
   return createPortal(
@@ -117,4 +90,39 @@ export function EntryMenu({ entry, canEdit, onAction, onClose }: EntryMenuProps)
     </div>,
     document.body,
   );
+}
+
+/**
+ * Teclado común de los menús de elemento: flechas (con vuelta), Inicio y Fin
+ * mueven el foco entre las opciones; Escape y Tab cierran.
+ */
+export function menuKeyDown(event: KeyboardEvent<HTMLElement>, onClose: () => void) {
+  const items = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+  ];
+  const index = items.indexOf(document.activeElement as HTMLElement);
+  let next: number;
+  switch (event.key) {
+    case "ArrowDown":
+      next = (index + 1) % items.length;
+      break;
+    case "ArrowUp":
+      next = (index - 1 + items.length) % items.length;
+      break;
+    case "Home":
+      next = 0;
+      break;
+    case "End":
+      next = items.length - 1;
+      break;
+    case "Escape":
+    case "Tab":
+      event.preventDefault();
+      onClose();
+      return;
+    default:
+      return;
+  }
+  event.preventDefault();
+  items[next]?.focus();
 }

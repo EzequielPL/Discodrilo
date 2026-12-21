@@ -122,6 +122,15 @@ for (const colorScheme of ["light", "dark"] as const) {
         await page.keyboard.press("Escape");
         await expect(dialog).toBeHidden();
       });
+
+      test("menú contextual", async ({ page }, info) => {
+        test.skip(info.project.name === "móvil", "Solo escritorio (ADR 0027 §80).");
+        await page.goto(explorerUrl(await shareId(), notesFolder(info, `contextual-${colorScheme}`)));
+        await row(page, "notas.txt").click({ button: "right" });
+        await expect(page.getByRole("menu", { name: "Acciones de notas.txt" })).toBeVisible();
+        await expectNoSeriousViolations(page, "menú contextual");
+        await page.keyboard.press("Escape");
+      });
     });
   });
 }

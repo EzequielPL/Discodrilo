@@ -673,3 +673,25 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     pulsarlos (`active`, solo transform) para que el toque se note en el móvil. La
     selección de texto (`::selection`, acento al 30 %) y las barras de
     desplazamiento (`scrollbar-color`, `control`) toman los colores del tema.
+80. **Menú contextual del listado en escritorio** (complementa §22 y §25; aprobado
+    el 2026-12-21): clic derecho, tecla Menú o Mayús+F10 sobre una fila del
+    listado de una carpeta abren un menú con las acciones que ya existen, según
+    permiso: Abrir · Descargar | Renombrar · Mover a… | Eliminar (en rojo). Con
+    `ver` o montaje `ro`, solo Abrir y Descargar. No añade capacidades: es otra
+    forma de llegar a las de la barra contextual, con su mismo límite de lote.
+    - Sobre una fila fuera de la selección, esa fila pasa a ser la única
+      seleccionada; sobre una fila de una selección múltiple, actúa sobre toda
+      ella (Abrir y Renombrar solo con un elemento; cabecera «N elementos
+      seleccionados»).
+    - Solo en el listado de carpetas de escritorio. No en Inicio, Papelera,
+      resultados de búsqueda, visor ni móvil (allí sigue el menú «⋯» y la
+      pulsación larga). Fuera de las filas y sobre enlaces no disponibles queda
+      el menú del navegador.
+    - Se abre junto al puntero (desde el teclado, bajo la fila), anclado a la
+      fila y sin salirse de la ventana. Foco en la primera opción; flechas,
+      Inicio/Fin; Escape o Tab lo cierran y devuelven el foco a la fila; un clic
+      fuera, desplazar o cambiar el tamaño de la ventana lo cierran.
+    - Cada opción muestra el atajo del listado que hace lo mismo (Intro, F2,
+      Supr; `aria-keyshortcuts`). Panel `surface` con borde `line`, `rounded-lg`
+      y `shadow-lg`; opciones de 36 px; entrada de 150 ms solo con opacidad y
+      escala desde la esquina del puntero.

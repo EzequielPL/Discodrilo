@@ -28,6 +28,7 @@ import { BATCH_LIMIT_MESSAGE, MAX_BATCH_PATHS } from "@/lib/validation";
 import type { Entry, Share, SortKey, SortOrder } from "@/types/api";
 import { countText } from "./BatchSummary";
 import { Breadcrumbs } from "./Breadcrumbs";
+import { ContextMenu, type MenuPoint } from "./ContextMenu";
 import { DeleteDialog } from "./DeleteDialog";
 import { EntryGrid } from "./EntryGrid";
 import { EntryMenu, type EntryAction } from "./EntryMenu";
@@ -326,6 +327,11 @@ function FolderView({
 
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [menu, setMenu] = useState<{ entry: Entry; anchor: HTMLElement } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    targets: Entry[];
+    offset: MenuPoint;
+    row: HTMLElement;
+  } | null>(null);
   const [focusPath, setFocusPath] = useState<string | null>(null);
   const clearFocusPath = useCallback(() => setFocusPath(null), []);
   const [highlightPath, setHighlightPath] = useState<string | null>(null);
@@ -466,6 +472,39 @@ function FolderView({
     setMenu(null);
   }
 
+  /**
+   * Clic derecho sobre una fila de la selección: el menú actúa sobre toda ella
+   * (como en un explorador de escritorio). Sobre otra fila, solo sobre esa, que
+   * EntryGrid deja como única seleccionada.
+   */
+  function openContextMenu(entry: Entry, offset: MenuPoint, row: HTMLElement) {
+    const targets = selection.has(entry.path) ? selectedEntries : [entry];
+    setContextMenu({ targets, offset, row });
+  }
+
+  function onContextAction(action: EntryAction) {
+    if (!contextMenu) return;
+    const { targets, row } = contextMenu;
+    const [first] = targets;
+    setContextMenu(null);
+    // El diálogo que se abre a continuación devolverá el foco a la fila.
+    if (row.isConnected) row.focus();
+    if (action === "open") {
+      if (first) open(first);
+    } else if (action === "download") download(targets);
+    else if (action === "rename") startRename(first);
+    else if (action === "move") startMove(targets);
+    else startDelete(targets);
+  }
+
+  const closeContextMenu = useCallback(
+    (restoreFocus: boolean) => {
+      if (restoreFocus && contextMenu?.row.isConnected) contextMenu.row.focus();
+      setContextMenu(null);
+    },
+    [contextMenu],
+  );
+
   function open(entry: Entry) {
     if (entry.disabled) return;
     if (entry.kind === "dir") onOpenFolder(entry.path);
@@ -547,6 +586,7 @@ function FolderView({
           fetchNextPage={loadMore}
           onKeyCommand={canEdit ? onKeyCommand : undefined}
           onRowMenu={compact ? (entry, anchor) => setMenu({ entry, anchor }) : undefined}
+          onRowContextMenu={compact ? undefined : openContextMenu}
           focusPath={focusPath}
           onFocusHandled={clearFocusPath}
           highlightPath={highlightPath}
@@ -598,6 +638,16 @@ function FolderView({
           navigating={viewer.navigating}
           onClose={viewer.close}
           onDownload={(entry) => downloads.downloadFile(entry.path)}
+        />
+      )}
+      {contextMenu && !compact && (
+        <ContextMenu
+          targets={contextMenu.targets}
+          anchor={contextMenu.row}
+          offset={contextMenu.offset}
+          canEdit={canEdit}
+          onAction={onContextAction}
+          onClose={closeContextMenu}
         />
       )}
       {menu && (

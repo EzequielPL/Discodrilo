@@ -619,3 +619,57 @@ frontend, sin cambios de API; sustituyen lo que se indica):
     solo las carpetas llevan el icono en verde (`text-accent`); archivos y enlaces
     van en gris (`text-muted`). Antes todo iba en verde. Los iconos siguen siendo
     genéricos (archivo, carpeta, enlace): la papelera no recibe el tipo MIME.
+
+## Precisiones (2026-12-20, repaso visual de Inicio y el explorador)
+
+Repaso de Inicio y del explorador en claro y oscuro para quitar patrones de
+plantilla: el acento aparecía en casi todo, la selección no se distinguía y el
+Inicio repetía en cifras lo que ya mostraba el mosaico.
+
+73. **Acento solo donde significa algo** (sustituye §72 y, en §51, el cuadrado de
+    icono en `accent`): el acento queda para la acción principal, el elemento
+    activo del menú, la selección y las insignias de permiso. Los iconos de
+    carpeta van en `muted` como los de archivo: en las filas del explorador
+    (`EntryIcon`), en la Papelera, en el selector de «Mover» y en el cuadrado de
+    icono de las tarjetas del Inicio, que pasa a `muted` sobre `sidebar` siempre
+    (el permiso lo dice la insignia; el montaje `ro` sigue con `FolderLock`).
+74. **Fila seleccionada** (complementa §20): `bg-selection` sola apenas se
+    distinguía (1.12:1 en claro, 1.16:1 en oscuro, frente a `surface`) y el paso
+    del ratón usaba el mismo color al 60 %. Ahora la fila seleccionada (o
+    resaltada tras crearla en móvil) añade una barra de acento de 3 px a la
+    izquierda (`shadow-[inset_3px_0_0_var(--color-accent)]`) y el paso del ratón
+    es un tono neutro (`hover:bg-fg/4`), distinto de la selección.
+75. **Inicio sin saludo ni franja** (sustituye §51 en la franja y §60): el `h1` es
+    «Carpetas compartidas» (la pestaña sigue siendo «Inicio — Discodrilo»), con
+    carpetas y sin ellas. Se retiran la franja de bienvenida, sus cifras
+    (`homeSummary`) y la ilustración del Inicio: repetían lo que el mosaico ya
+    enseña (número de carpetas, permiso y espacio libre de cada una). Mosaico,
+    estados vacíos y la línea del admin (§52) no cambian. `FolderIllustration`
+    queda solo para la carpeta vacía y pierde la prop `upload`.
+76. **Pesos** (sustituye en §45 «todos los botones a `font-semibold`» y en §60
+    el `h1` «en negrita»): los `h1` de página pasan a `font-semibold` (Inicio,
+    explorador y `PageHeader`). `primary` y `danger` siguen en `font-semibold`;
+    `secondary` y `ghost` pasan a `font-medium`, para que el primario destaque
+    también por peso. El logotipo y la pantalla de acceso no cambian. La
+    etiqueta «Carpetas» del menú lateral deja las mayúsculas y el espaciado
+    (`text-xs font-medium text-muted`, en tipo oración) y se separa un poco más
+    de lo de arriba (`mt-3`) que de sus carpetas.
+77. **Texto de la insignia de permiso** (complementa §38): el texto visible pierde
+    el prefijo «Permiso:»: «Edición», «Solo ver» y, con montaje `ro`, «Solo
+    lectura» (en tono de aviso si el permiso es `editar`; neutro si es `ver`).
+    No es un verbo, para que no se lea como un botón. El texto completo de §38
+    («Permiso: Editar (montaje de solo lectura)»…) sigue en `title` y para
+    lectores de pantalla (`sr-only`). Tonos e iconos no cambian.
+78. **Colores del tema oscuro**: acento, peligro y aviso eran los de Tailwind
+    (`green-400`, `red-400`, `amber-400`) y se veían de neón sobre la gama
+    Forest. Pasan a `accent` #5FC490, `accent-strong` #4CAF7D, `danger` #EF8B80
+    y `warning` #E2B45A, con todos los pares de `DESIGN_SYSTEM.md` en AA. El
+    borde de las insignias `accent` y `warning` baja del 60 % al 30 % (decorativo).
+    El tema claro no cambia.
+79. **Movimiento y detalles de navegador** (segunda opinión con Hallmark): la barra
+    de progreso de subida avanza con `transform: scaleX()` en vez de `width`, y el
+    botón flotante de subir se eleva con `translate` en vez de animar `bottom`;
+    así ninguna transición recalcula el diseño. Los botones bajan 1 px al
+    pulsarlos (`active`, solo transform) para que el toque se note en el móvil. La
+    selección de texto (`::selection`, acento al 30 %) y las barras de
+    desplazamiento (`scrollbar-color`, `control`) toman los colores del tema.

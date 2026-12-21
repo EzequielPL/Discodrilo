@@ -128,7 +128,7 @@ function DesktopNav({
         {loaded && shares.length === 0 && (
           // Mismos casos que el Inicio vacío (§7): sin montajes (admin) o sin acceso.
           <div className="mt-2 mb-2 flex shrink-0 flex-col gap-1">
-            <span className="px-3 pt-1 text-xs font-semibold tracking-wide text-muted uppercase">
+            <span className="px-3 pt-1 text-xs font-medium text-muted">
               Carpetas
             </span>
             <p className="px-3 py-1 text-sm text-muted">
@@ -140,7 +140,7 @@ function DesktopNav({
           <>
             <span
               id={sharesLabelId}
-              className="mt-2 shrink-0 px-3 pt-1 text-xs font-semibold tracking-wide text-muted uppercase"
+              className="mt-3 shrink-0 px-3 pt-1 text-xs font-medium text-muted"
             >
               Carpetas
             </span>

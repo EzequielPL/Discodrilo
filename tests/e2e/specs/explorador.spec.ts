@@ -16,7 +16,7 @@ for (const role of ["admin", "editora"] as const satisfies Role[]) {
 
     test("ve las acciones de edición", async ({ page }, info) => {
       await openDocs(page);
-      await expect(page.getByText("Permiso: Editar")).toBeVisible();
+      await expect(page.getByTitle("Permiso: Editar", { exact: true })).toBeVisible();
       if (isMobile(info)) {
         // Móvil: botón flotante de subida y menú por elemento con todas las acciones.
         await expect(page.getByRole("button", { name: "Subir" })).toBeVisible();
@@ -73,7 +73,7 @@ test.describe("explorador como lector (`ver`)", () => {
 
   test("solo ve, busca y descarga: sin acciones de edición", async ({ page }, info) => {
     await openDocs(page);
-    await expect(page.getByText("Permiso: Ver")).toBeVisible();
+    await expect(page.getByTitle(/^Permiso: Ver/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Subir" })).toHaveCount(0);
     for (const name of EDIT_ACTIONS) {
       await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
@@ -159,7 +159,7 @@ test.describe("tipografía", () => {
       }
     });
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: /^Hola, /, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Carpetas compartidas", level: 1 })).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.fonts.check('16px "Geist Variable"'))).toBe(true);
     expect(fonts.length).toBeGreaterThan(0);

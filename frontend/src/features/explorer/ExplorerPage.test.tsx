@@ -136,7 +136,7 @@ describe("Explorador › listado", () => {
     // En la raíz, el título es el nombre del share, con el recuento debajo.
     expect(screen.getByRole("heading", { level: 1, name: "peliculas" })).toBeInTheDocument();
     expect(screen.getByText("5 elementos")).toBeInTheDocument();
-    expect(screen.getByText("Permiso: Editar")).toBeInTheDocument();
+    expect(screen.getByTitle("Permiso: Editar")).toHaveTextContent("Edición");
     await waitFor(() => expect(document.title).toBe("peliculas — Discodrilo"));
     expect(entryCalls(calls)[0]?.params).toEqual({ path: "", sort: "name", order: "asc" });
   });
@@ -196,9 +196,9 @@ describe("Explorador › listado", () => {
   test("cabecera: migas encima y título grande con la insignia de permiso en la misma línea", async () => {
     setup({}, "/s/s1/Documentos");
     const title = await screen.findByRole("heading", { level: 1, name: "Documentos" });
-    expect(title).toHaveClass("text-2xl", "font-bold");
+    expect(title).toHaveClass("text-2xl", "font-semibold");
     const line = title.parentElement!;
-    expect(await within(line).findByText("Permiso: Editar")).toBeInTheDocument();
+    expect(await within(line).findByTitle("Permiso: Editar")).toBeInTheDocument();
     const header = line.parentElement!;
     const nav = within(header).getByRole("navigation", { name: "Ruta" });
     // Las migas van antes que el título.
@@ -531,7 +531,9 @@ describe("Explorador › permisos", () => {
   test("con permiso ver no hay acciones de edición y se avisa del solo lectura", async () => {
     setup({ "GET /shares/s2/entries": page([file("a.pdf")]) }, "/s/s2/");
     await dataRows();
-    expect(screen.getByText("Permiso: Ver (montaje de solo lectura)")).toBeInTheDocument();
+    expect(screen.getByTitle("Permiso: Ver (montaje de solo lectura)")).toHaveTextContent(
+      "Solo lectura",
+    );
     expect(screen.getByText(/montada en solo lectura/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Subir" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Eliminar" })).not.toBeInTheDocument();
@@ -541,7 +543,7 @@ describe("Explorador › permisos", () => {
   test("editar en un montaje de solo lectura tampoco muestra acciones de edición", async () => {
     setup({ "GET /shares/s3/entries": page([file("a.pdf")]) }, "/s/s3/");
     await dataRows();
-    expect(screen.getByText("Permiso: Editar (montaje de solo lectura)")).toHaveClass(
+    expect(screen.getByTitle("Permiso: Editar (montaje de solo lectura)")).toHaveClass(
       "text-warning",
     );
     expect(screen.queryByRole("button", { name: "Subir" })).not.toBeInTheDocument();

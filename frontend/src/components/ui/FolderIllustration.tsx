@@ -1,17 +1,10 @@
 /**
- * Ilustración de una ventana con dos carpetas y una flecha de subida: carpeta
- * vacía del explorador y franja de bienvenida del Inicio (ADR 0027 §44 y §51).
- * Decorativa y pintada solo con tokens (`fill-*`/`stroke-*`), así que sigue al
- * tema claro u oscuro (como la del login, §28). Con `upload={false}`, sin la
- * flecha: para quien no puede subir nada (§60).
+ * Ilustración de una ventana con dos carpetas y una flecha de subida, para la
+ * carpeta vacía del explorador (ADR 0027 §44). Decorativa y pintada solo con
+ * tokens (`fill-*`/`stroke-*`), así que sigue al tema claro u oscuro (como la del
+ * login, §28).
  */
-export function FolderIllustration({
-  className = "",
-  upload = true,
-}: {
-  className?: string;
-  upload?: boolean;
-}) {
+export function FolderIllustration({ className = "" }: { className?: string }) {
   return (
     <svg viewBox="0 0 200 124" aria-hidden="true" focusable="false" className={className}>
       <circle cx="100" cy="66" r="56" className="fill-selection" />
@@ -27,16 +20,14 @@ export function FolderIllustration({
         d="M100 64a3 3 0 0 1 3-3h7l3 3h12a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3h-22a3 3 0 0 1-3-3z"
         className="fill-control"
       />
-      {upload && (
-        <path
-          d="M158 28V10M150 18l8-8 8 8"
-          fill="none"
-          strokeWidth="3.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="stroke-accent"
-        />
-      )}
+      <path
+        d="M158 28V10M150 18l8-8 8 8"
+        fill="none"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="stroke-accent"
+      />
     </svg>
   );
 }

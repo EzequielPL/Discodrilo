@@ -125,7 +125,8 @@ export function UploadMenu({
     <div
       className={
         fab
-          ? `fixed right-4 z-20 transition-[bottom] duration-150 ${raised ? "bottom-20" : "bottom-4"}`
+          ? // Se eleva con transform (no anima `bottom`: evita recalcular el diseño).
+            `fixed right-4 bottom-4 z-20 transition-transform duration-150 ${raised ? "-translate-y-16" : ""}`
           : link
             ? "relative inline-block"
             : "relative"

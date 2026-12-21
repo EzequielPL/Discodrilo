@@ -171,7 +171,7 @@ test.describe("soltar archivos sin permiso de editar (ADR 0027 §54)", () => {
   test("tampoco fuera del explorador (Inicio)", async ({ page }, info) => {
     const uploads = uploadRequests(page);
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: /^Hola, / })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Carpetas compartidas" })).toBeVisible();
     const log = await dropRealFile(page, localFile(info, "soltado.txt"));
     expect(log.drop).toBe(false);
     expect(log.over.length).toBeGreaterThan(0);

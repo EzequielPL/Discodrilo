@@ -20,4 +20,4 @@ Fuente normativa: sección 7 de REQUIREMENTS.md. Navegación: Inicio, carpetas m
 | Mi cuenta | Cambiar contraseña, crear/copiar una vez/revocar tokens MCP, último uso |
 | Error | 404, servidor inalcanzable, toasts de éxito/error |
 
-Permisos: ninguno no ve share; ver permite listar, buscar, descargar, previsualizar; editar añade modificaciones y restauración; admin añade gestión y purga definitiva. Montaje ro prevalece. UI no sustituye autorización backend. El prototipo cubre navegación y operaciones simuladas; no todos los estados de esta tabla están implementados.
+Permisos: ninguno no ve share; ver permite listar, buscar, descargar, previsualizar; editar añade modificaciones y restauración; admin añade gestión y purga definitiva. Montaje ro prevalece. UI no sustituye autorización backend. Todas las pantallas y estados de esta tabla están implementados (ADR 0027); el estilo visual está en `DESIGN_SYSTEM.md` y las capturas en `screenshots/`.

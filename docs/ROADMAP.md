@@ -16,3 +16,14 @@ criterio de salida.
 | **7. Distribución y entrega** ✅ | Docker definitivo, CI y release, README completo, copia de seguridad. | Un proceso, ambas arquitecturas, PUID/PGID/UMASK correctos, imagen < 30 MB medida, tag `v*` publica versión y `latest`. Completada el 2026-12-09: ADR 0030, aceptación en `tests/acceptance` (filas 1–5, 7, 9 y 10); CI en GitHub en verde y fila 8 cumplida el 2026-12-17 con el tag `v0.1.0` (amd64 y arm64 en GHCR). |
 
 Bibliotecas del frontend: ADR 0004. Procedimientos de aceptación: `tests/acceptance/`.
+
+## Versiones
+
+Cada tag `v*` publica `ghcr.io/ezequielpl/discodrilo:<versión>` y `latest` para
+`amd64` y `arm64` (README «Publicación de versiones»).
+
+| Versión | Commit | Contenido |
+|---|---|---|
+| `v0.1.0` | `91ca107` (2026-12-15) | Fases 0–7 completas. Primera publicación en GHCR, el 2026-12-17 (aceptación, fila 8). |
+| `v0.1.1` | `dab013b` (2026-12-17) | Disco lleno a mitad de subida: la web muestra «Disco lleno» en lugar de «Sin conexión» (ADR 0026 §22). Aceptación completa el 2026-12-18. |
+| `v1.0.0` | `9b44b76` (2026-12-21) | Versión de entrega: pulido visual y menú contextual del explorador en escritorio (ADR 0027 §80). Aceptación repetida sobre la imagen publicada el 2026-12-21 (`tests/acceptance`). |

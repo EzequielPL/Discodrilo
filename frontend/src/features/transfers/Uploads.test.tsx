@@ -20,6 +20,9 @@ interface FakeOptions {
   chunkSize: number;
   retryDelays: number[];
   metadata: Record<string, string>;
+  uploadUrl?: string | null;
+  removeFingerprintOnSuccess: boolean;
+  onAfterResponse: (request: { getMethod(): string }, response: { getStatus(): number }) => void;
   onShouldRetry: (error: unknown) => boolean;
   onBeforeRequest: (request: { getMethod(): string; setHeader(k: string, v: string): void }) => void;
   onUploadUrlAvailable: () => void;
@@ -142,6 +145,18 @@ function create(upload: FakeUpload, id: string) {
     upload.url = `http://localhost:3000/api/v1/uploads/${id}`;
     upload.options.onUploadUrlAvailable();
   });
+}
+
+/** Clave con la que tus-js-client guarda la subida de `makeFile(name)` en Documentos. */
+function storedKey(name: string) {
+  return `tus::discodrilo::s1::Documentos/${name}::5::1::abc`;
+}
+
+function store(key: string, id: string) {
+  localStorage.setItem(
+    key,
+    JSON.stringify({ uploadUrl: `http://localhost:3000/api/v1/uploads/${id}` }),
+  );
 }
 
 function succeed(upload: FakeUpload) {
@@ -327,6 +342,27 @@ describe("Subir › flujo completo", () => {
     });
   });
 
+  test("soltar algo que el navegador no puede leer avisa y no sube nada", async () => {
+    const { calls } = setup({ "POST /shares/s1/upload-plan": plan({}) });
+    await dataRows();
+    const unreadable = {
+      name: "roto.pdf",
+      isFile: true,
+      isDirectory: false,
+      file: (_: unknown, reject: (error: Error) => void) => reject(new Error("NotReadableError")),
+    };
+    fireEvent.drop(document, {
+      dataTransfer: {
+        types: ["Files"],
+        items: [{ kind: "file", webkitGetAsEntry: () => unreadable }],
+        files: [],
+      },
+    });
+    expect(await screen.findByText(/No se pudo leer lo que soltaste/)).toBeInTheDocument();
+    expect(calls.some((call) => call.path === "/shares/s1/upload-plan")).toBe(false);
+    expect(tus.instances).toHaveLength(0);
+  });
+
   test("conflictos del plan: «Aplicar a todos» con Reemplazar y el resto sin conflicto", async () => {
     setup({
       "POST /shares/s1/upload-plan": plan({
@@ -453,6 +489,32 @@ describe("Subir › conflicto al publicar", () => {
     fireEvent.click(panel().getByRole("button", { name: "Reemplazar nuevo.pdf" }));
     expect(await panel().findByText("El conflicto sigue sin resolverse")).toBeInTheDocument();
     expect(panel().getByRole("button", { name: "Renombrar nuevo.pdf" })).toBeInTheDocument();
+  });
+
+  test("la huella se conserva hasta completar: se puede decidir tras cerrar la pestaña", async () => {
+    store(storedKey("nuevo.pdf"), "up1");
+    await toConflict({ "POST /uploads/up1/finish": info({ policy: "replace" }) });
+    expect(tus.instances[0]?.options.removeFingerprintOnSuccess).toBe(false);
+    expect(localStorage.getItem(storedKey("nuevo.pdf"))).not.toBeNull();
+    fireEvent.click(panel().getByRole("button", { name: "Reemplazar nuevo.pdf" }));
+    expect(await panel().findByText("Completado")).toBeInTheDocument();
+    expect(localStorage.getItem(storedKey("nuevo.pdf"))).toBeNull();
+  });
+
+  test("reanudada con la decisión ya tomada, publica sin volver a preguntar", async () => {
+    const { calls } = setup({
+      "POST /shares/s1/upload-plan": plan({ "Documentos/nuevo.pdf": "exists" }),
+      "GET /uploads/up1": info({ state: "conflict", final_path: null, conflict: "exists" }),
+      "POST /uploads/up1/finish": info({ policy: "replace" }),
+    });
+    await pickFiles([makeFile("nuevo.pdf")]);
+    const dialog = await screen.findByRole("dialog", { name: "Ya existe «nuevo.pdf»" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reemplazar" }));
+    const upload = await startedUpload();
+    create(upload, "up1");
+    succeed(upload);
+    expect(await panel().findByText("Completado")).toBeInTheDocument();
+    expect(calls.find((call) => call.path === "/uploads/up1/finish")?.body).toEqual({ policy: "replace" });
   });
 
   test("Cancelar borra la subida en el servidor con tus", async () => {
@@ -653,7 +715,8 @@ describe("Subir › robustez", () => {
     expect(await panel().findByText("Error: La sesión ha caducado")).toBeInTheDocument();
     fireEvent.click(panel().getByRole("button", { name: "Reintentar nuevo.pdf" }));
     await waitFor(() => expect(upload.starts).toBe(2));
-    expect(upload.url).toBe("http://localhost:3000/api/v1/uploads/up1");
+    // Sin `url`, tus-js-client reanuda `uploadUrl` en vez de crear otra subida.
+    expect(upload.options.uploadUrl).toBe("http://localhost:3000/api/v1/uploads/up1");
   });
 
   test("reintenta solo lo transitorio y durante más que el plazo sin datos del servidor", async () => {
@@ -671,6 +734,53 @@ describe("Subir › robustez", () => {
     expect([400, 401, 403, 404, 507].map((status) => retries(status))).toEqual([false, false, false, false, false]);
     expect(upload.options.retryDelays).toEqual(RETRY_DELAYS);
     expect(RETRY_DELAYS.reduce((sum, delay) => sum + delay, 0)).toBeGreaterThan(20000);
+  });
+
+  test("un fallo de HEAD no pierde la subida: solo se empieza otra si ya no existe", async () => {
+    setup({ "POST /shares/s1/upload-plan": plan({}) });
+    await pickFiles([makeFile("nuevo.pdf")]);
+    const upload = await startedUpload();
+    create(upload, "up1");
+    const respond = (method: string, status: number) =>
+      upload.options.onAfterResponse({ getMethod: () => method }, { getStatus: () => status });
+    const url = "http://localhost:3000/api/v1/uploads/up1";
+
+    // 502 del proxy en HEAD: tus-js-client prueba con un POST, que choca con la propia subida.
+    respond("HEAD", 502);
+    respond("POST", 409);
+    respond("PATCH", 404);
+    expect(upload.options.uploadUrl).toBe(url);
+    const conflict = {
+      originalRequest: { getMethod: () => "POST" },
+      originalResponse: { getStatus: () => 409, getBody: () => "" },
+    };
+    act(() => {
+      expect(upload.options.onShouldRetry(conflict)).toBe(true);
+    });
+
+    respond("HEAD", 404);
+    expect(upload.options.uploadUrl).toBeNull();
+    // Ahora el 409 es de otra subida: no se reintenta.
+    expect(upload.options.onShouldRetry(conflict)).toBe(false);
+  });
+
+  test("cerrar sesión cancela antes en el servidor lo que no terminó", async () => {
+    const { calls } = setup({
+      "POST /shares/s1/upload-plan": plan({}),
+      "DELETE /uploads/up1": { status: 204 },
+      // De una pestaña ya cerrada; que falle no impide salir.
+      "DELETE /uploads/up2": apiError(404, "NOT_FOUND", "No existe."),
+      "POST /auth/logout": { status: 204 },
+    });
+    store(storedKey("otro.pdf"), "up2");
+    await pickFiles([makeFile("nuevo.pdf")]);
+    const upload = await startedUpload();
+    create(upload, "up1");
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+    await waitFor(() => expect(calls.some((call) => call.path === "/auth/logout")).toBe(true));
+    expect(upload.aborts).toContain(false);
+    const order = calls.filter((call) => call.method === "DELETE" || call.path === "/auth/logout");
+    expect(order.map((call) => call.path)).toEqual(["/uploads/up1", "/uploads/up2", "/auth/logout"]);
   });
 
   test("cerrar sesión olvida las huellas de reanudación de este navegador", async () => {

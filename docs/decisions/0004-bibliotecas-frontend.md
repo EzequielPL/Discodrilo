@@ -15,3 +15,6 @@ Query basten.
 ## Consecuencias
 Cada biblioteca se instala en la fase que la usa. El estado de subidas vive por
 encima del router.
+
+Radix no llegó a hacer falta: los diálogos usan `<dialog>` nativo y los menús son
+propios (`src/components/ui/`), así que no es una dependencia.

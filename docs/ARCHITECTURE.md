@@ -81,7 +81,8 @@ se consultan en cada operación, nunca se guardan en la sesión ni en el token.
 ## Seguridad
 
 - **Rutas** (ADR 0007, 0020): toda ruta de cliente es relativa al share, se valida
-  (`..`, absolutas, `\`, `.discodrilo`) y se resuelve con `cap-std` dentro del share.
+  (`..`, absolutas, `.discodrilo`; `\` solo se rechaza en nombres nuevos, ADR
+  0016) y se resuelve con `cap-std` dentro del share.
   Los symlinks que salen del share se listan deshabilitados y no se pueden abrir.
   Los montajes `ro` son de solo lectura para todos, incluido el admin.
 - **Sesiones** (ADR 0010, 0023): cookie `HttpOnly`, `SameSite=Lax` y `Secure` solo

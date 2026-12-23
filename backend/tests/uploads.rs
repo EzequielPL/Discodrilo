@@ -11,7 +11,7 @@ use std::task::Poll;
 use axum::body::{Body, Bytes};
 use axum::http::StatusCode;
 use base64::Engine;
-use common::{EditFixture, Req, Resp, Session, T0};
+use common::{EditFixture, Req, Resp, Session, ADMIN_PASSWORD, T0};
 use discodrilo::db::uploads::{self as uploads_db, UploadRow};
 use discodrilo::maintenance;
 use discodrilo::uploads::{ConflictReason, Policy, UploadState};
@@ -281,6 +281,64 @@ async fn options_and_tus_version_are_enforced() {
         .await;
     fx.app
         .assert_error(&resp, StatusCode::FORBIDDEN, "FORBIDDEN");
+}
+
+#[tokio::test]
+async fn head_returns_the_metadata_and_post_can_stand_in_for_other_methods() {
+    let fx = EditFixture::new().await;
+    let id = create_ok(&fx, &fx.editor, "docs/añ o.txt", "rename", 6).await;
+    let resp = head(&fx, &fx.editor, &id).await;
+    let expected = format!(
+        "share_id {},path {},policy {}",
+        b64(&fx.peliculas),
+        b64("docs/añ o.txt"),
+        b64("rename")
+    );
+    assert_eq!(resp.header("upload-metadata"), Some(expected.as_str()));
+
+    let post = |method: Option<&str>| {
+        let req = Req::post(&url(&id))
+            .session(&fx.editor)
+            .header("tus-resumable", TUS);
+        match method {
+            Some(method) => req.header("x-http-method-override", method),
+            None => req,
+        }
+    };
+    // Sin la cabecera, o con otro método, no hace nada.
+    for method in [None, Some("PUT")] {
+        let resp = fx.app.send(post(method)).await;
+        assert_eq!(resp.status, StatusCode::METHOD_NOT_ALLOWED);
+    }
+    let resp = fx
+        .app
+        .send(
+            post(Some("PATCH"))
+                .header("content-type", OFFSET_STREAM)
+                .header("upload-offset", "0")
+                .body(b"abc".to_vec()),
+        )
+        .await;
+    assert_eq!(resp.status, StatusCode::NO_CONTENT, "{}", resp.text());
+    assert_eq!(resp.header("upload-offset"), Some("3"));
+    let resp = fx.app.send(post(Some("HEAD"))).await;
+    assert_eq!(resp.status, StatusCode::OK);
+    assert_eq!(resp.header("upload-offset"), Some("3"));
+    // El CSRF se exige igual que en `DELETE`.
+    let resp = fx
+        .app
+        .send(
+            Req::post(&url(&id))
+                .cookie(&fx.editor.token)
+                .header("tus-resumable", TUS)
+                .header("x-http-method-override", "DELETE"),
+        )
+        .await;
+    fx.app
+        .assert_error(&resp, StatusCode::FORBIDDEN, "FORBIDDEN");
+    let resp = fx.app.send(post(Some("DELETE"))).await;
+    assert_eq!(resp.status, StatusCode::NO_CONTENT, "{}", resp.text());
+    assert!(rows(&fx).await.is_empty());
 }
 
 #[tokio::test]
@@ -797,6 +855,60 @@ async fn revoked_permission_stops_the_upload_but_the_creator_can_cancel() {
     let resp = terminate(&fx, &fx.editor, &id).await;
     fx.app
         .assert_error(&resp, StatusCode::NOT_FOUND, "NOT_FOUND");
+}
+
+/// Al publicar cuentan los permisos de ese momento, no los de cuando empezó el
+/// último `PATCH` (ADR 0026 §3).
+#[tokio::test]
+async fn permission_revoked_during_the_last_patch_prevents_publishing() {
+    let fx = EditFixture::new().await;
+    // Un editor pierde su permiso; un admin deja de serlo (y no tiene permisos).
+    fx.app
+        .create_user(&fx.admin, "segundo", ADMIN_PASSWORD, "admin", json!([]))
+        .await;
+    let demoted = fx.app.login_ok("segundo", ADMIN_PASSWORD).await;
+    let permissions = format!("/api/v1/admin/users/{}/permissions", fx.editor.user_id);
+    let cases = [
+        (
+            &fx.editor,
+            "editor.txt",
+            Req::put(&permissions).json(json!({ "permissions": [] })),
+        ),
+        (
+            &demoted,
+            "admin.txt",
+            Req::patch(&format!("/api/v1/admin/users/{}", demoted.user_id))
+                .json(json!({ "role": "user" })),
+        ),
+    ];
+    for (session, path, revoke) in cases {
+        let id = create_ok(&fx, session, path, "fail", 6).await;
+        let (tx, rx) = tokio::sync::mpsc::channel::<Result<Bytes, io::Error>>(4);
+        let body = Body::from_stream(futures_util::stream::unfold(rx, |mut rx| async move {
+            rx.recv().await.map(|item| (item, rx))
+        }));
+        let last = fx.app.send(patch_req(session, &id, 0, body));
+        let revoked = async {
+            tx.send(Ok(Bytes::from_static(b"abc")))
+                .await
+                .expect("envía");
+            // Cuando el servidor lee el primer trozo, ya autorizó la petición.
+            while tx.capacity() < tx.max_capacity() {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            let resp = fx.app.send(revoke.session(&fx.admin)).await;
+            assert!(resp.status.is_success(), "{}", resp.text());
+            tx.send(Ok(Bytes::from_static(b"def")))
+                .await
+                .expect("envía");
+            drop(tx);
+        };
+        let (last, ()) = tokio::join!(last, revoked);
+        fx.app
+            .assert_error(&last, StatusCode::FORBIDDEN, "FORBIDDEN");
+        assert!(!fx.disk(path).exists(), "{path}");
+    }
+    assert_eq!(staging_names(&fx).len(), 2, "el staging se conserva");
 }
 
 #[tokio::test]

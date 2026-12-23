@@ -3,6 +3,20 @@
 
 use std::net::IpAddr;
 
+use axum::http::HeaderMap;
+
+/// Todas las líneas `X-Forwarded-For` como una sola lista, en su orden: un proxy
+/// puede añadir la suya en vez de ampliar la que envió el cliente (RFC 9110 §5.3).
+/// Una línea ilegible cuenta como un valor no válido.
+pub fn forwarded_for(headers: &HeaderMap) -> Option<String> {
+    let lines: Vec<&str> = headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .map(|v| v.to_str().unwrap_or_default())
+        .collect();
+    (!lines.is_empty()).then(|| lines.join(","))
+}
+
 /// IP del cliente: la del socket, o la última de `X-Forwarded-For` que no sea un
 /// proxy de confianza cuando el socket es un proxy de confianza.
 pub fn client_ip(peer: IpAddr, forwarded_for: Option<&str>, trusted: &[IpAddr]) -> IpAddr {
@@ -61,6 +75,8 @@ pub fn origin_matches_host(origin: &str, host: Option<&str>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use axum::http::HeaderValue;
+
     use super::*;
 
     fn ip(s: &str) -> IpAddr {
@@ -90,6 +106,23 @@ mod tests {
         assert!(is_https(proxy, Some("https"), &trusted));
         assert!(!is_https(proxy, Some("http"), &trusted));
         assert!(!is_https(proxy, None, &trusted));
+    }
+
+    #[test]
+    fn forwarded_for_joins_every_line() {
+        let proxy = ip("10.0.0.1");
+        let mut headers = HeaderMap::new();
+        assert_eq!(forwarded_for(&headers), None);
+        // La primera línea la escribe el cliente; la última, el proxy.
+        headers.append("x-forwarded-for", HeaderValue::from_static("9.9.9.9"));
+        headers.append("x-forwarded-for", HeaderValue::from_static("1.2.3.4"));
+        let joined = forwarded_for(&headers);
+        assert_eq!(client_ip(proxy, joined.as_deref(), &[proxy]), ip("1.2.3.4"));
+        // Una línea ilegible del proxy no deja paso a la del cliente.
+        let unreadable = HeaderValue::from_bytes(&[0xff]).expect("valor");
+        headers.append("x-forwarded-for", unreadable);
+        let joined = forwarded_for(&headers);
+        assert_eq!(client_ip(proxy, joined.as_deref(), &[proxy]), proxy);
     }
 
     #[test]

@@ -4,7 +4,7 @@
 
 use axum::body::Body;
 use axum::extract::{Path, Request, State};
-use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE, LOCATION};
+use axum::http::header::{ALLOW, CONTENT_LENGTH, CONTENT_TYPE, LOCATION};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -21,7 +21,8 @@ const TUS_VERSION_HEADER: HeaderName = HeaderName::from_static("tus-version");
 const TUS_EXTENSION: HeaderName = HeaderName::from_static("tus-extension");
 const UPLOAD_OFFSET: HeaderName = HeaderName::from_static("upload-offset");
 const UPLOAD_LENGTH: HeaderName = HeaderName::from_static("upload-length");
-const UPLOAD_METADATA: &str = "upload-metadata";
+const UPLOAD_METADATA: HeaderName = HeaderName::from_static("upload-metadata");
+const METHOD_OVERRIDE: &str = "x-http-method-override";
 const UPLOAD_DEFER_LENGTH: &str = "upload-defer-length";
 const OFFSET_STREAM: &str = "application/offset+octet-stream";
 /// Tamaño máximo del cuerpo de un plan (hasta 10000 rutas).
@@ -84,7 +85,7 @@ pub async fn create(
         ));
     }
     let length = uploads::parse_size(header(&headers, UPLOAD_LENGTH.as_str()), "Upload-Length")?;
-    let metadata = uploads::parse_metadata(header(&headers, UPLOAD_METADATA))?;
+    let metadata = uploads::parse_metadata(header(&headers, UPLOAD_METADATA.as_str()))?;
     let upload = uploads::create(&state, auth.principal(), NewUpload { metadata, length }).await?;
     let location = HeaderValue::from_str(&format!("/api/v1/uploads/{}", upload.id))
         .map_err(AppError::internal)?;
@@ -97,14 +98,39 @@ pub async fn head(
     Path(upload_id): Path<String>,
 ) -> AppResult<Response> {
     let upload = uploads::status(&state, auth.principal(), &upload_id).await?;
+    let metadata =
+        HeaderValue::from_str(&uploads::format_metadata(&upload)).map_err(AppError::internal)?;
     Ok((
         StatusCode::OK,
         [
             (UPLOAD_OFFSET, HeaderValue::from(upload.offset)),
             (UPLOAD_LENGTH, HeaderValue::from(upload.length)),
+            (UPLOAD_METADATA, metadata),
         ],
     )
         .into_response())
+}
+
+/// `POST /uploads/{id}` con `X-HTTP-Method-Override` (tus 1.0): para clientes cuya
+/// red no deja pasar `PATCH` ni `DELETE`. Sin esa cabecera, 405. Solo se admite
+/// sobre `POST`, que exige CSRF igual que los métodos a los que sustituye.
+pub async fn method_override(
+    state: State<AppState>,
+    auth: Authenticated,
+    upload_id: Path<String>,
+    headers: HeaderMap,
+    body: Body,
+) -> AppResult<Response> {
+    match header(&headers, METHOD_OVERRIDE) {
+        Some("PATCH") => patch(state, auth, upload_id, headers, body).await,
+        Some("DELETE") => Ok(terminate(state, auth, upload_id).await?.into_response()),
+        Some("HEAD") => head(state, auth, upload_id).await,
+        _ => Ok((
+            StatusCode::METHOD_NOT_ALLOWED,
+            [(ALLOW, HeaderValue::from_static("GET,HEAD,PATCH,DELETE"))],
+        )
+            .into_response()),
+    }
 }
 
 pub async fn patch(

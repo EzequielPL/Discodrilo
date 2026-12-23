@@ -33,6 +33,10 @@ parámetros de hash.
    no permita adivinarla sin límite.
 10. **Errores de cuerpo JSON**: `INVALID_INPUT` con mensaje genérico en español; el
     detalle técnico solo va al registro.
+11. **Varias líneas `X-Forwarded-For`** (2026-12-22): se leen todas, en orden, como
+    una sola lista. Un proxy puede añadir su línea en vez de ampliar la que envió el
+    cliente; leer solo la primera dejaba elegir la IP y saltarse el bloqueo del ADR
+    0013. Una línea ilegible cuenta como valor no válido.
 
 ## Consecuencias
 Pruebas en `backend/tests/`: setup concurrente, último admin, CSRF, bloqueo,

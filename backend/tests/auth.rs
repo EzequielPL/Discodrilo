@@ -403,6 +403,17 @@ async fn trusted_proxy_forwards_client_ip_and_scheme() {
         .expect("cookie")
         .contains("Secure"));
 
+    // Un proxy que añade su propia línea no deja al cliente elegir su IP con otra:
+    // cambiarla no esquiva el bloqueo.
+    let forged = app
+        .login_from(
+            ADMIN,
+            ADMIN_PASSWORD,
+            via_proxy("203.0.113.99").header("x-forwarded-for", "203.0.113.7"),
+        )
+        .await;
+    assert_eq!(forged.status, StatusCode::TOO_MANY_REQUESTS);
+
     // HTTPS terminado en el proxy de confianza → cookie `Secure`.
     let https = app
         .login_from(

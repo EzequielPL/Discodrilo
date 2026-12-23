@@ -19,7 +19,7 @@ Requisitos: §3, §4, §6 (imagen, permisos en disco), §8. Decisiones: ADR 0002
   supervisor. El binario prepara `/data` y abandona privilegios a `PUID:PGID`. El
   hijo de extracción PDF es el mismo binario (`current_exe`).
 - **Parada ordenada** (ADR 0030 §3): `SIGTERM`/`SIGINT` → deja de aceptar, espera
-  8 s (`SHUTDOWN_GRACE` en `main.rs`) a lo que esté en curso, cierra SQLite y sale
+  7 s (`SHUTDOWN_GRACE` en `main.rs`) a lo que esté en curso, cierra SQLite y sale
   con 0, antes del `SIGKILL` de `docker stop` (10 s). Prueba: `tests/shutdown.rs`.
 - Archivos creados con `PUID`/`PGID`/`UMASK`; montajes `:ro` respetados.
 - `ENV` con los valores por defecto de §4; `DISCODRILO_SHARES_DIR` y

@@ -29,9 +29,12 @@ export function AppShell() {
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
 
   const logout = useMutation({
-    mutationFn: api.logout,
+    // Las subidas sin terminar se cancelan antes, mientras hay sesión para hacerlo.
+    mutationFn: async () => {
+      await uploads.cancelAll();
+      await api.logout();
+    },
     // Aunque falle (sesión ya caducada…), se va al login, que descarta el estado local.
-    // Las subidas en curso se detienen: sin sesión no pueden continuar.
     onSettled: () => {
       uploads.reset();
       navigate("/login", { replace: true });

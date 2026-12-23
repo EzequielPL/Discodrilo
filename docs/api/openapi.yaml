@@ -1,17 +1,15 @@
 openapi: 3.1.0
 info:
   title: Discodrilo API
-  version: 1.0.0
+  version: 1.0.1
   license:
     name: MIT
     identifier: MIT
   description: |
     API REST de Discodrilo. Los endpoints de las fases 1 (setup, auth, me, admin y
     GET /shares), 2 (listado, info, búsqueda, descarga y ZIP), 3 (crear
-    carpeta, renombrar, mover, papelera y borrado definitivo) y 4 (subida
-    reanudable tus y plan de subida) están completos. La previsualización
-    conserva solo la ruta y el resumen; sus esquemas se completan en la fase que
-    la implementa (skill discodrilo-backend-dominio).
+    carpeta, renombrar, mover, papelera y borrado definitivo), 4 (subida
+    reanudable tus y plan de subida) y 5 (previsualización) están completos.
 
     Convenciones: JSON salvo transferencias; rutas relativas al share
     separadas por "/", raíz ""; tamaños en bytes; fechas RFC 3339 UTC con
@@ -1859,6 +1857,9 @@ paths:
         `Upload-Offset` son los bytes confirmados (persistidos con `fsync`); el
         cliente reanuda desde ahí. Otro usuario (también el admin) recibe 404.
         Como `GET`, no exige permisos sobre el share.
+
+        `Upload-Metadata` devuelve `share_id`, `path` y `policy`; las demás claves
+        enviadas al crear (como `filename`) no se guardan.
       parameters:
         - $ref: "#/components/parameters/TusResumable"
       responses:
@@ -1869,6 +1870,8 @@ paths:
               $ref: "#/components/headers/UploadOffset"
             Upload-Length:
               $ref: "#/components/headers/UploadLength"
+            Upload-Metadata:
+              $ref: "#/components/headers/UploadMetadata"
             Tus-Resumable:
               $ref: "#/components/headers/TusResumable"
             Cache-Control:
@@ -1884,6 +1887,64 @@ paths:
           description: "Falta `Tus-Resumable: 1.0.0` (sin cuerpo; lleva `Tus-Version`)."
         default:
           $ref: "#/components/responses/ErrorHead"
+    post:
+      tags: [uploads]
+      operationId: tusMethodOverride
+      summary: "tus: `PATCH`, `DELETE` o `HEAD` enviados como `POST`."
+      description: |
+        Para clientes cuya red no deja pasar esos métodos (tus 1.0). La petición se
+        trata como el método de `X-HTTP-Method-Override`: mismas cabeceras, cuerpo,
+        permisos y respuestas que `tusPatch`, `tusTerminate` o `tusHead`. Como todo
+        `POST`, exige `X-CSRF-Token`, también con `HEAD`.
+      parameters:
+        - $ref: "#/components/parameters/TusResumable"
+        - $ref: "#/components/parameters/CsrfHeader"
+        - name: X-HTTP-Method-Override
+          in: header
+          required: true
+          description: Método que se quiere usar, en mayúsculas.
+          schema:
+            type: string
+            enum: [PATCH, DELETE, HEAD]
+        - name: Upload-Offset
+          in: header
+          description: Obligatoria con `PATCH`; igual al offset confirmado.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+      requestBody:
+        description: Solo con `PATCH`.
+        content:
+          application/offset+octet-stream:
+            schema:
+              type: string
+              contentMediaType: application/octet-stream
+      responses:
+        "200":
+          description: Con `HEAD`, las mismas cabeceras que `tusHead`.
+          headers:
+            Upload-Offset:
+              $ref: "#/components/headers/UploadOffset"
+            Upload-Length:
+              $ref: "#/components/headers/UploadLength"
+            Upload-Metadata:
+              $ref: "#/components/headers/UploadMetadata"
+            Tus-Resumable:
+              $ref: "#/components/headers/TusResumable"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+        "204":
+          description: Con `PATCH`, bytes confirmados (con `Upload-Offset`); con `DELETE`, subida cancelada.
+          headers:
+            Tus-Resumable:
+              $ref: "#/components/headers/TusResumable"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+        "405":
+          description: Falta `X-HTTP-Method-Override` o pide otro método (sin cuerpo; lleva `Allow`).
+        default:
+          $ref: "#/components/responses/TusError"
     patch:
       tags: [uploads]
       operationId: tusPatch
@@ -1902,7 +1963,9 @@ paths:
         de la subida está en curso, otro responde `423 UPLOAD_LOCKED`; tras un
         corte de red el `PATCH` viejo puede retener la subida hasta esos 20 s.
 
-        Al confirmar el último byte se publica en la misma petición: se revalidan
+        Al confirmar el último byte se publica en la misma petición: se comprueban
+        otra vez el rol y el permiso actuales (si se retiró mientras llegaba el
+        cuerpo → 403, no se publica y los bytes quedan confirmados), se revalidan
         conflictos, se crean los padres que falten (las carpetas existentes se
         fusionan; un padre que es un archivo o un symlink es un conflicto) y se
         hace un `rename` atómico. Responde 204 aunque la subida quede en
@@ -2305,6 +2368,10 @@ components:
       schema:
         type: string
         const: creation,termination
+    UploadMetadata:
+      description: "Pares `clave valor-base64` separados por comas: `share_id`, `path` y `policy`."
+      schema:
+        type: string
     UploadOffset:
       description: Bytes confirmados (persistidos con `fsync`).
       schema:

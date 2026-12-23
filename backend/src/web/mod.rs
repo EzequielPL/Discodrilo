@@ -17,6 +17,9 @@ use crate::AppState;
 /// Ruta de la pantalla de bienvenida en la SPA.
 pub const WELCOME_ROUTE: &str = "/bienvenida";
 
+/// Rutas del explorador en la SPA: lo que sigue son nombres de carpetas del usuario.
+const EXPLORER_PREFIX: &str = "s/";
+
 /// CSP de la SPA (index.html y recursos; ADR 0027 §12). Solo código propio: sin
 /// scripts en línea ni `eval`; pdf.js y su worker son chunks del mismo origen.
 /// `'unsafe-inline'` en estilos cubre los atributos `style` de React; `data:` y
@@ -67,11 +70,13 @@ async fn serve(State(state): State<AppState>, method: Method, uri: Uri) -> Respo
             let immutable = relative.starts_with("assets/");
             return file_response(relative, file.data, immutable);
         }
-        // Un recurso inexistente no es una ruta de la SPA.
-        if relative
-            .rsplit('/')
-            .next()
-            .is_some_and(|last| last.contains('.'))
+        // Un recurso inexistente no es una ruta de la SPA. Las del explorador
+        // (`/s/<share>/<carpeta>`) sí, aunque la carpeta lleve un punto («v1.0»).
+        if !relative.starts_with(EXPLORER_PREFIX)
+            && relative
+                .rsplit('/')
+                .next()
+                .is_some_and(|last| last.contains('.'))
         {
             return StatusCode::NOT_FOUND.into_response();
         }

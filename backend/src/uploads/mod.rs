@@ -31,7 +31,7 @@ use time::{Duration, OffsetDateTime};
 
 use crate::auth::Principal;
 use crate::db::uploads::{self as uploads_db, UploadRow};
-use crate::db::{self, Db};
+use crate::db::{self, users as users_db, Db};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::filesystem::staging::{PublishConflict, PublishPolicy, Published, Staging, TargetState};
 use crate::filesystem::{self, validate_new_name, FsError, SharePath, ShareRoot};
@@ -295,6 +295,19 @@ pub fn parse_metadata(raw: Option<&str>) -> AppResult<Metadata> {
         path,
         policy,
     })
+}
+
+/// `Upload-Metadata` de una subida (la exige tus 1.0 en `HEAD`): las claves que usa
+/// el servidor. `filename` y las demás se ignoran al crear y no se guardan.
+pub fn format_metadata(upload: &Upload) -> String {
+    use base64::engine::general_purpose::STANDARD;
+    let pair = |key: &str, value: &str| format!("{key} {}", STANDARD.encode(value));
+    [
+        pair("share_id", &upload.share_id),
+        pair("path", &upload.path),
+        pair("policy", upload.policy.as_str()),
+    ]
+    .join(",")
 }
 
 fn decode_base64(value: &str) -> Option<String> {
@@ -645,10 +658,13 @@ where
     // se cancela (incluso tras enviar el último byte), la tarea termina igual (deja
     // el staging en el offset confirmado o publica) y suelta el candado al acabar.
     let state = state.clone();
+    let principal = principal.clone();
     let task = tokio::spawn(async move {
         let _guard = guard;
         let new_offset = receive(&state, &access, &row, body).await?;
         if new_offset == row.length {
+            // Recibir el cuerpo pudo tardar: se autoriza otra vez antes de publicar.
+            let access = reauthorize(&state, &principal, &row.share_id).await?;
             let row = UploadRow {
                 offset: new_offset,
                 ..row
@@ -658,6 +674,23 @@ where
         Ok(new_offset)
     });
     task.await.map_err(AppError::internal)?
+}
+
+/// Vuelve a autorizar `editar` con el rol y los permisos actuales del usuario, no
+/// con los que tenía al empezar la petición (ADR 0026 §3).
+async fn reauthorize(
+    state: &AppState,
+    principal: &Principal,
+    share_id: &str,
+) -> AppResult<ShareAccess> {
+    let user = users_db::find_by_id(&state.db, &principal.user_id)
+        .await?
+        .ok_or_else(AppError::forbidden)?;
+    let current = Principal {
+        role: user.role,
+        ..principal.clone()
+    };
+    access(state, &current, share_id, Capability::Modify).await
 }
 
 /// Cuerpo detenido o cortado: 408, reintentable desde el offset confirmado.

@@ -1,7 +1,7 @@
 # Sistema visual
-Forest (solicitado para este paquete): fondo #101713, sidebar #19231D, superficie #1B2820, borde #2A382F, texto #E5EEE8, secundario #91A498, acento #5FC490, activo #4CAF7D (antes #4ADE80 y #22C55E, ADR 0027 §78). Clean (selección anterior, alternativa disponible): fondo #F8FAF9, superficie #FFFFFF, borde #DCE7DF, texto #192C23, secundario #64796D, primario #168653, selección #E7F5ED.
+Forest (solicitado para este paquete): fondo #101713, sidebar #19231D, superficie #1B2820, borde #2A382F, texto #E5EEE8, secundario #91A498, acento #5FC490, activo #4CAF7D (antes #4ADE80 y #22C55E, ADR 0027 §78). Clean (selección anterior, es el tema claro): fondo #F8FAF9, superficie #FFFFFF, borde #DCE7DF, texto #192C23, secundario #64796D, primario #168653, selección #E7F5ED.
 
-Geist, fallback system-ui; Lucide; sidebar 240px, header 64px, filas 48px (a escala 1; en escritorio crecen con la escala, ver Tipografía), espaciado 4/8px, radios 8–12px, transiciones 120–180ms con reduced motion. Tema automático por defecto en producción; selector claro/oscuro. Logo SVG provisional. Contraste y accesibilidad deben verificarse. Estados no dependen solo del color; foco visible, teclado, etiquetas accesibles. Evitar blur y animaciones pesadas. Virtualizar listados grandes.
+Geist, fallback system-ui; Lucide; sidebar 240px, header 64px, filas 48px (a escala 1; en escritorio crecen con la escala, ver Tipografía), espaciado 4/8px, radios 8–12px, transiciones 120–180ms con reduced motion. El tema sigue al sistema, sin selector manual. Logo SVG provisional. Contraste y accesibilidad deben verificarse. Estados no dependen solo del color; foco visible, teclado, etiquetas accesibles. Evitar blur y animaciones pesadas. Virtualizar listados grandes.
 
 ## Tokens implementados
 
@@ -202,7 +202,9 @@ sistema, como exige §6.
 - **Barra del explorador** (§62): desde `sm`, «Subir» (`primary`), «Nueva
   carpeta» (`secondary`, `FolderPlus`) y «Descargar carpeta» (`secondary`); el
   menú «Subir» con Archivos y Carpeta; con selección, «Nueva carpeta» se oculta.
-  En móvil, «Nueva carpeta» sigue en el botón flotante.
+  Con selección la barra ocupa siempre una línea y mide lo mismo que sin ella
+  (§81): si no cabe, las etiquetas pasan a `sr-only` por el ancho del contenedor
+  (`@max-[61.5rem]`, `@max-[52.5rem]`) y queda el icono con `title`. En móvil, «Nueva carpeta» sigue en el botón flotante.
 
 ## Precisiones (2026-12-14, bloque 10)
 

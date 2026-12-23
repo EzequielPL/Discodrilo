@@ -439,8 +439,8 @@ frontend, sin cambios de API):
     único botón primario. Con selección, «Nueva carpeta» se oculta (no actúa
     sobre la selección) y «Descargar carpeta» se queda, como antes: si se
     quedaran las dos, la barra contextual dejaría de caber en la misma línea a
-    1440 px (§22; se comprobó: saltaba a una segunda línea); a 1280 px salta,
-    como ya pasaba. En móvil (compacto) no cambia: «Nueva carpeta» sigue dentro
+    1440 px (§22; se comprobó: saltaba a una segunda línea). A anchos menores
+    saltaba igualmente, hasta el §81. En móvil (compacto) no cambia: «Nueva carpeta» sigue dentro
     del botón flotante «Subir».
 
 ## Precisiones (2026-12-14, bloque 10)
@@ -695,3 +695,31 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
       Supr; `aria-keyshortcuts`). Panel `surface` con borde `line`, `rounded-lg`
       y `shadow-lg`; opciones de 36 px; entrada de 150 ms solo con opacidad y
       escala desde la esquina del puntero.
+
+## Precisiones (2026-12-22, revisión de requisitos)
+
+81. **La barra no cambia de alto al seleccionar** (corrige §22 y §62): por debajo de
+    1440 px, seleccionar una fila hacía saltar la barra contextual a otra línea y
+    bajaba la lista. El segundo clic de un doble clic caía entonces en otra fila y
+    abría una carpeta distinta. Ahora, en escritorio, la barra con selección se queda
+    siempre en una línea y las etiquetas se reducen a su icono (con `title` y nombre
+    accesible) según el ancho de la barra, no el de la ventana (`@container`):
+    - por debajo de 61,5rem, «Descargar carpeta»;
+    - por debajo de 52,5rem, también Descargar, Renombrar, Mover y Eliminar;
+    - por debajo de 34rem, además, menos espacio entre botones.
+
+    A 1440 px se ven todas. Medido entre 640 y 1920 px: mismo alto con y sin
+    selección, sin desbordar.
+82. **Sin conexión**: las peticiones se hacen siempre (`networkMode: "always"`),
+    diga lo que diga `navigator.onLine`: el servidor suele estar en la red local y
+    el navegador no sabe si se llega a él. Antes la pantalla se quedaba en
+    «Cargando…»; ahora muestra «Servidor inalcanzable» con «Reintentar».
+83. **Soltar algo que no se puede leer** (sin permiso, o movido mientras se
+    soltaba): aviso de error y no se sube nada, en lugar de no decir nada.
+84. **Ficha de usuario**: guardar un formulario ya no reinicia el otro. «Cambios
+    guardados.» y «Permisos guardados.» se quedan a la vista y lo editado sin
+    guardar no se pierde.
+85. **Carpetas con punto** («Dr. House», «v1.0»): el servidor las tomaba por un
+    recurso inexistente y al recargar o abrir el enlace respondía 404. Bajo `/s/`
+    todo es ruta de la SPA; fuera de ahí, un último segmento con punto que no existe
+    sigue siendo 404.

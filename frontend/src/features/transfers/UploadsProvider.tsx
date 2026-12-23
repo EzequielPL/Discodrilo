@@ -14,7 +14,7 @@ import {
 import { meKey } from "@/features/auth/session";
 import { ApiError, api, getCsrfToken } from "@/lib/api";
 import type { UploadInfo, UploadPolicy } from "@/types/api";
-import { fingerprintOf, forgetAllStored, forgetStored } from "./resume";
+import { fingerprintOf, forgetAllStored, forgetStored, storedUploadUrls } from "./resume";
 import { infoFromApiError, infoFromTusError, uploadErrorMessage } from "./errors";
 import {
   initialUploadsState,
@@ -38,6 +38,8 @@ export const UPLOADS_ENDPOINT = "/api/v1/uploads";
 export const RETRY_DELAYS = [0, 1000, 3000, 5000, 10000, 20000, 30000];
 /** Intervalo mínimo entre actualizaciones de progreso de un mismo archivo. */
 const PROGRESS_INTERVAL_MS = 250;
+/** Lo que se espera como mucho a cancelar las subidas en el servidor al cerrar sesión. */
+export const CANCEL_ALL_TIMEOUT_MS = 3000;
 /** Las recargas del listado se agrupan para no repetirlas por cada archivo. */
 const REFRESH_DELAY_MS = 300;
 
@@ -62,6 +64,12 @@ export interface UploadsApi {
   showPanel: () => void;
   /** Oculta el panel abierto a mano (solo se oculta del todo si no hay subidas). */
   hidePanel: () => void;
+  /**
+   * Detiene todo y cancela en el servidor lo que no terminó (antes de cerrar
+   * sesión): si no, bloquearía esos destinos hasta la limpieza de 24 h. No falla
+   * ni espera más de CANCEL_ALL_TIMEOUT_MS.
+   */
+  cancelAll: () => Promise<void>;
   /** Detiene todo y vacía el panel (al cerrar sesión). */
   reset: () => void;
 }
@@ -74,13 +82,6 @@ interface Runtime {
   fingerprint: string;
   upload: Upload | null;
   lastProgressAt: number;
-  /** Última URL de la subida en el servidor. */
-  url: string | null;
-  /**
-   * URL que se recupera al reintentar tras perder la sesión: con un 401 en HEAD,
-   * tus-js-client la olvida y crearía otra subida, que chocaría (409) con esta.
-   */
-  resumeUrl: string | null;
 }
 
 /** Id de la subida a partir de su URL (`…/api/v1/uploads/{id}`). */
@@ -192,9 +193,14 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
       switch (info.state) {
         case "completed":
           dispatch({ type: "complete", id, finalPath: info.final_path });
+          forgetStored(runtimes.current.get(id)?.fingerprint);
           scheduleRefresh(item.shareId, info.final_path ?? item.path);
           return;
         case "conflict":
+          // Reanudada con otra política: ya se decidió al volver a elegir el archivo.
+          if (note === null && kind === "status" && item.policy !== "fail" && item.policy !== info.policy) {
+            return settle(id, uploadId, "finish", () => api.finishUpload(uploadId, item.policy));
+          }
           dispatch({ type: "conflict", id, conflict: info.conflict ?? "exists", error: note });
           return;
         case "committing":
@@ -248,7 +254,7 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
   const createUpload = useCallback(
     (item: UploadItem, runtime: Runtime): Upload => {
       const { id } = item;
-      const upload = new Upload(runtime.file, {
+      const upload: Upload = new Upload(runtime.file, {
         endpoint: new URL(UPLOADS_ENDPOINT, window.location.origin).href,
         chunkSize: CHUNK_SIZE,
         retryDelays: RETRY_DELAYS,
@@ -260,22 +266,33 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
         },
         fingerprint: () => Promise.resolve(runtime.fingerprint),
         storeFingerprintForResuming: true,
-        removeFingerprintOnSuccess: true,
+        // Transferida no es publicada: la huella se olvida al completarse (settle),
+        // para poder decidir un conflicto aunque se cierre la pestaña.
+        removeFingerprintOnSuccess: false,
         onBeforeRequest: (request) => {
           const method = request.getMethod();
           if (method !== "GET" && method !== "HEAD") {
             request.setHeader("X-CSRF-Token", getCsrfToken() ?? "");
           }
         },
+        // Si HEAD falla (502 del proxy, 401…), tus-js-client olvida la URL y crea otra
+        // subida, que choca (409) con la anterior. `uploadUrl` hace que cada reintento
+        // reanude la misma; solo se descarta si ya no existe en el servidor.
+        onAfterResponse: (request, response) => {
+          if (request.getMethod() === "HEAD" && [404, 410].includes(response.getStatus())) {
+            upload.options.uploadUrl = null;
+          }
+        },
         // Se reintenta solo lo transitorio: sin respuesta, 408 (cuerpo cortado),
         // 423 (otra petición de la subida en curso), un 409 de PATCH (el reintento
-        // consulta el offset con HEAD) o 5xx (salvo disco lleno).
+        // consulta el offset con HEAD) o de POST si la subida que ocupa el destino es
+        // esta misma, o 5xx (salvo disco lleno).
         onShouldRetry: (error: DetailedError, retryAttempt: number) => {
           const status = error.originalResponse?.getStatus() ?? 0;
           const retry =
             status === 0 ||
             (status === 409
-              ? error.originalRequest?.getMethod() === "PATCH"
+              ? error.originalRequest?.getMethod() === "PATCH" || Boolean(upload.options.uploadUrl)
               : status === 408 || status === 423 || (status >= 500 && status !== 507));
           // Solo para el panel (ADR 0027 §48): la decisión y las esperas son de tus.
           if (retry) {
@@ -284,7 +301,7 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
           return retry;
         },
         onUploadUrlAvailable: () => {
-          runtime.url = upload.url;
+          upload.options.uploadUrl = upload.url;
           const uploadId = uploadIdFromUrl(upload.url);
           if (uploadId) dispatch({ type: "created", id, uploadId });
         },
@@ -303,8 +320,6 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
         onError: (error) => {
           transferring.current.delete(id);
           const info = infoFromTusError(error);
-          // Sin sesión se conserva la URL para reanudar tras volver a entrar.
-          if (info.status === 401) runtime.resumeUrl = upload.url ?? runtime.url;
           onAuthLost(info.status);
           dispatch({ type: "fail", id, error: uploadErrorMessage(info) });
         },
@@ -338,16 +353,14 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
             (candidate) =>
               candidate.metadata.share_id === item.shareId && candidate.metadata.path === item.path,
           );
-          if (match) upload.resumeFromPreviousUpload(match);
+          if (match) {
+            upload.resumeFromPreviousUpload(match);
+            upload.options.uploadUrl = match.uploadUrl;
+          }
         } catch {
           // Sin almacenamiento local se empieza de cero.
         }
       }
-      // Tras perder la sesión, tus pudo olvidar la URL: se reanuda con la anterior.
-      if (runtime.upload && runtime.upload.url === null && runtime.resumeUrl) {
-        runtime.upload.url = runtime.resumeUrl;
-      }
-      runtime.resumeUrl = null;
       // Pudo pausarse o cancelarse mientras se buscaba la subida anterior.
       if (!transferring.current.has(item.id)) return;
       runtime.upload?.start();
@@ -389,8 +402,6 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
         fingerprint: fingerprintOf(shareId, path, file),
         upload: null,
         lastProgressAt: 0,
-        url: null,
-        resumeUrl: null,
       });
       return { id, shareId, path, size: file.size, policy };
     });
@@ -458,6 +469,28 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
   const showPanel = useCallback(() => dispatch({ type: "show" }), []);
   const hidePanel = useCallback(() => dispatch({ type: "hide" }), []);
 
+  const cancelAll = useCallback(async () => {
+    for (const id of runtimes.current.keys()) stop(id);
+    const ids = new Set<string>();
+    for (const item of stateRef.current.items) {
+      if (item.status !== "completed" && item.uploadId) ids.add(item.uploadId);
+    }
+    // También las de pestañas ya cerradas, que nadie más podrá reanudar.
+    for (const url of storedUploadUrls()) {
+      const uploadId = uploadIdFromUrl(url);
+      if (uploadId) ids.add(uploadId);
+    }
+    if (ids.size === 0) return;
+    let timer = 0;
+    await Promise.race([
+      Promise.allSettled([...ids].map((uploadId) => api.cancelUpload(uploadId))),
+      new Promise((resolve) => {
+        timer = window.setTimeout(resolve, CANCEL_ALL_TIMEOUT_MS);
+      }),
+    ]);
+    window.clearTimeout(timer);
+  }, [stop]);
+
   const reset = useCallback(() => {
     for (const id of runtimes.current.keys()) stop(id);
     runtimes.current.clear();
@@ -480,6 +513,7 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
       setMinimized,
       showPanel,
       hidePanel,
+      cancelAll,
       reset,
     }),
     [
@@ -494,6 +528,7 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
       setMinimized,
       showPanel,
       hidePanel,
+      cancelAll,
       reset,
     ],
   );

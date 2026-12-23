@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { API, apiAs, explorerUrl, isMobile, row, shareId } from "../support/api";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { API, apiAs, explorerUrl, isMobile, row, shareId, testFolder } from "../support/api";
 import { authFile, SHARES, type Role } from "../support/entorno";
 
 const EDIT_ACTIONS = ["Nueva carpeta", "Renombrar", "Mover", "Eliminar"];
@@ -9,6 +11,60 @@ async function openDocs(page: Page) {
   await expect(page.getByRole("heading", { name: SHARES.documentos, level: 1 })).toBeVisible();
   await expect(row(page, "notas.txt")).toBeVisible();
 }
+
+test.describe("abrir carpetas", () => {
+  test.use({ storageState: authFile("editora") });
+
+  test("doble clic abre la carpeta pulsada: la barra no cambia de alto al seleccionar", async ({
+    page,
+  }, info) => {
+    test.skip(isMobile(info), "Solo escritorio: en móvil se abre con un toque.");
+    const folder = testFolder(info, "doble-clic");
+    for (const name of ["uno", "dos", "tres", "cuatro"]) mkdirSync(join(folder.dir, name), { recursive: true });
+    const url = explorerUrl(await shareId(), folder.path);
+    const toolbar = page.getByRole("toolbar", { name: "Acciones" });
+    for (const width of [768, 1024, 1280, 1366, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(url);
+      const target = row(page, "tres");
+      await expect(target).toBeVisible();
+      const height = (await toolbar.boundingBox())!.height;
+
+      // Dos clics con el ratón en el mismo punto, dejando que la barra se pinte entre
+      // ellos: `dblclick()` podría terminar antes de que React la actualizara.
+      const box = (await target.boundingBox())!;
+      await page.mouse.move(box.x + 120, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect(toolbar.getByRole("group", { name: "Selección" })).toBeVisible();
+      expect((await toolbar.boundingBox())!.height, `alto a ${width} px`).toBe(height);
+      expect(
+        await toolbar.evaluate((element) => element.scrollWidth - element.clientWidth),
+        `desborde a ${width} px`,
+      ).toBeLessThanOrEqual(0);
+      await page.mouse.down({ clickCount: 2 });
+      await page.mouse.up({ clickCount: 2 });
+      await expect(page.getByRole("heading", { level: 1 }), `a ${width} px`).toHaveText("tres");
+    }
+  });
+
+  test("una carpeta con punto se abre, se recarga y admite enlace directo", async ({ page }, info) => {
+    const folder = testFolder(info, "con-punto");
+    const dir = join(folder.dir, "Dr. House");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "episodio.txt"), "1\n");
+    const id = await shareId();
+    await page.goto(explorerUrl(id, folder.path));
+    if (isMobile(info)) await row(page, "Dr. House").click();
+    else await row(page, "Dr. House").dblclick();
+    await expect(row(page, "episodio.txt")).toBeVisible();
+    await page.reload();
+    await expect(row(page, "episodio.txt")).toBeVisible();
+    const response = await page.goto(explorerUrl(id, `${folder.path}/Dr. House`));
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dr. House");
+  });
+});
 
 for (const role of ["admin", "editora"] as const satisfies Role[]) {
   test.describe(`explorador como ${role}`, () => {

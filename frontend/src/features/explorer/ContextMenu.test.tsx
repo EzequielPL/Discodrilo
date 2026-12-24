@@ -137,12 +137,78 @@ describe("Explorador › menú contextual", () => {
     expect(screen.queryByRole("separator")).not.toBeInTheDocument();
   });
 
-  test("un enlace no disponible no tiene menú (queda el del navegador)", async () => {
+  test("un enlace no disponible no tiene menú", async () => {
     setup();
     const roto = await row("roto.lnk");
-    expect(fireEvent.contextMenu(roto)).toBe(true);
+    fireEvent.contextMenu(roto);
     fireEvent.keyDown(roto, { key: "ContextMenu" });
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+});
+
+describe("Explorador › menú contextual de la cabecera (ADR 0027 §94)", () => {
+  function sortButton() {
+    return screen.getByRole("button", { name: "Nombre" });
+  }
+
+  test("con selección actúa sobre toda ella y Escape devuelve el foco al botón", async () => {
+    setup();
+    await dataRows();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todo lo cargado" }));
+    expect(fireEvent.contextMenu(sortButton())).toBe(false);
+    expect(menu()).toHaveAccessibleName("Acciones de 3 elementos");
+    expect(itemNames()).toEqual(["Descargar", "Mover a…", "Eliminar [Delete]"]);
+    fireEvent.keyDown(menu(), { key: "Escape" });
+    expect(sortButton()).toHaveFocus();
+
+    fireEvent.contextMenu(sortButton());
+    fireEvent.click(within(menu()).getByRole("menuitem", { name: "Eliminar" }));
+    const list = within(screen.getByRole("dialog")).getByRole("list", {
+      name: "Elementos que se eliminarán",
+    });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  test("sin selección es el de la carpeta: Seleccionar todo deja el foco en las filas", async () => {
+    setup();
+    const documentos = await row("Documentos");
+    fireEvent.contextMenu(screen.getByRole("columnheader", { name: "Tipo" }));
+    expect(menu()).toHaveAccessibleName("Acciones de la carpeta peliculas");
+    expect(itemNames()).toEqual([
+      "Seleccionar todo [Control+A]",
+      "Nueva carpeta",
+      "Descargar carpeta",
+    ]);
+    fireEvent.click(within(menu()).getByRole("menuitem", { name: "Seleccionar todo" }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(documentos).toHaveFocus();
+    expect(documentos).toHaveAttribute("aria-selected", "true");
+    expect(await row("notas.txt")).toHaveAttribute("aria-selected", "true");
+    expect(await row("roto.lnk")).not.toHaveAttribute("aria-selected");
+  });
+
+  test("Nueva carpeta abre su diálogo", async () => {
+    setup();
+    await dataRows();
+    fireEvent.contextMenu(sortButton());
+    fireEvent.click(within(menu()).getByRole("menuitem", { name: "Nueva carpeta" }));
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Nueva carpeta");
+  });
+
+  test("con permiso ver no ofrece Nueva carpeta", async () => {
+    setup("/s/s2/", [dir("Planos")]);
+    await dataRows();
+    fireEvent.contextMenu(sortButton());
+    expect(itemNames()).toEqual(["Seleccionar todo [Control+A]", "Descargar carpeta"]);
+  });
+
+  test("en una carpeta vacía, que no tiene cabecera, ofrece Nueva carpeta", async () => {
+    setup("/s/s1/", []);
+    const empty = await screen.findByTestId("carpeta-vacia");
+    expect(fireEvent.contextMenu(empty)).toBe(false);
+    expect(itemNames()).toEqual(["Nueva carpeta"]);
+    fireEvent.keyDown(menu(), { key: "Escape" });
+    expect(screen.getByRole("heading", { name: "Esta carpeta está vacía" })).toHaveFocus();
   });
 });
 

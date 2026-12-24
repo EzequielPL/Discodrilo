@@ -825,3 +825,22 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     muestran 8, solo de carpetas a las que se tiene acceso, y se pueden quitar una a una
     o todas («Borrar historial»; en el explorador, las de esa carpeta). Cerrar sesión no
     lo borra: en un equipo compartido queda en ese perfil del navegador.
+94. **Menú contextual en la cabecera y en cualquier carpeta, y sin el del navegador**
+    (corrige el alcance de §80: ya no es solo sobre las filas ni deja el del navegador
+    en el resto). Sigue sin añadir capacidades, solo otra forma de llegar a ellas:
+    - Cabecera de columnas del listado: con algo seleccionado, el menú de toda la
+      selección; sin nada, el de la carpeta abierta: Seleccionar todo | Nueva carpeta
+      (con `editar`) · Descargar carpeta. En una carpeta vacía, que no tiene
+      cabecera, sale sobre la zona de soltar con Nueva carpeta. Con el teclado, desde
+      los botones y la casilla de la cabecera. Escape devuelve el foco al control
+      pulsado o a la fila activa.
+    - Tarjetas de Inicio, carpetas del menú lateral y migas: Abrir · Nueva carpeta
+      (con `editar`) · Descargar carpeta. Una carpeta compartida no se renombra, mueve
+      ni elimina desde la aplicación. Nueva carpeta la crea dentro de la pulsada, sin
+      salir de la página: el título del diálogo dice en cuál y un aviso lo confirma. Un
+      fallo al preparar el ZIP sale como aviso.
+    - Cuando no se abre sobre una fila, el menú lleva encima el nombre de la carpeta.
+    - El menú del navegador se quita en toda la aplicación (también en el inicio de
+      sesión). Dos excepciones: los campos de texto, donde sirve para pegar, y la
+      pulsación larga con el dedo, con la que se selecciona texto y se abren enlaces.
+    - Los resultados de búsqueda, la Papelera y el visor siguen sin menú propio.

@@ -1,5 +1,5 @@
 import { FolderOpen, FolderPlus, FolderX, Lock, TriangleAlert, Unplug } from "lucide-react";
-import type { ReactNode, Ref } from "react";
+import type { MouseEvent, ReactNode, Ref } from "react";
 import { Link } from "react-router";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
@@ -40,6 +40,8 @@ interface EmptyFolderProps {
   upload?: ReactNode;
   /** Abre el diálogo «Nueva carpeta». */
   onNewFolder?: () => void;
+  /** Menú contextual de la carpeta: aquí no hay cabecera de columnas (ADR 0027 §94). */
+  onContextMenu?: (event: MouseEvent<HTMLElement>) => void;
 }
 
 const EMPTY_TITLE = "Esta carpeta está vacía";
@@ -50,7 +52,14 @@ const EMPTY_TITLE = "Esta carpeta está vacía";
  * discontinuo que llega al pie de la ventana, con «Subir ▾» y «Crear carpeta»;
  * en móvil, lo mismo sin borde (no se arrastra). Sin `editar`, texto neutro.
  */
-export function EmptyFolder({ headingRef, canEdit, compact, upload, onNewFolder }: EmptyFolderProps) {
+export function EmptyFolder({
+  headingRef,
+  canEdit,
+  compact,
+  upload,
+  onNewFolder,
+  onContextMenu,
+}: EmptyFolderProps) {
   if (!canEdit) {
     return (
       <EmptyState
@@ -64,6 +73,7 @@ export function EmptyFolder({ headingRef, canEdit, compact, upload, onNewFolder 
   return (
     <div
       data-testid="carpeta-vacia"
+      onContextMenu={onContextMenu}
       className={
         compact
           ? "flex flex-col items-center px-4 py-8 text-center"

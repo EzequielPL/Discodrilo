@@ -102,6 +102,8 @@ interface EntryGridProps {
    * selección, pasa a ser la única seleccionada.
    */
   onRowContextMenu?: (entry: Entry, offset: MenuPoint, row: HTMLElement) => void;
+  /** Lo mismo sobre la cabecera de columnas (ADR 0027 §94). */
+  onHeaderContextMenu?: (event: MouseEvent<HTMLElement>) => void;
   /** Ruta que debe recibir el foco cuando aparezca en el listado (p. ej. una carpeta nueva). */
   focusPath?: string | null;
   onFocusHandled?: () => void;
@@ -156,6 +158,7 @@ export function EntryGrid({
   onKeyCommand,
   onRowMenu,
   onRowContextMenu,
+  onHeaderContextMenu,
   focusPath = null,
   onFocusHandled,
   highlightPath = null,
@@ -356,7 +359,7 @@ export function EntryGrid({
   /**
    * Abre el menú contextual sobre una fila, en el punto del puntero o (sin
    * `point`, desde el teclado) bajo la fila, tras la casilla. Devuelve false si
-   * no hay menú (móvil o enlace no disponible): queda el del navegador.
+   * no hay menú (móvil o enlace no disponible).
    */
   function openContextMenu(index: number, row: HTMLElement, point?: MenuPoint): boolean {
     const entry = entries[index];
@@ -520,6 +523,7 @@ export function EntryGrid({
             <div
               role="row"
               aria-rowindex={1}
+              onContextMenu={onHeaderContextMenu}
               className={`${COLUMNS_CLASS} h-row border-b border-line text-sm font-medium`}
             >
               <div role="columnheader" className="flex self-stretch">

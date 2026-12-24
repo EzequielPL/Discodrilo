@@ -4,6 +4,8 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { createWriteStream, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import {
   AUTH_DIR,
@@ -58,6 +60,34 @@ function killOnExit(server: ChildProcess): () => void {
 }
 
 /**
+ * Hace de GitHub para la consulta de versiones (ADR 0031): las pruebas no salen a
+ * Internet. La última es la instalada, así que ninguna prueba recibe el aviso sin pedirlo.
+ */
+async function fakeReleases() {
+  const { version } = JSON.parse(
+    readFileSync(join(REPO_ROOT, "frontend", "package.json"), "utf8"),
+  ) as { version: string };
+  const server = createServer((_, response) => {
+    response.setHeader("Content-Type", "application/json");
+    response.end(
+      JSON.stringify({
+        tag_name: `v${version}`,
+        published_at: "2026-12-20T12:00:00Z",
+        html_url: `https://github.com/EzequielPL/Discodrilo/releases/tag/v${version}`,
+      }),
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
+
+/**
  * Comprueba binario y frontend, crea `data/` y `auth/`, llama a `prepareShares`
  * para poblar `shares/` y arranca el servidor en `PORT`. Devuelve el teardown
  * que lo para y borra el temporal.
@@ -81,6 +111,7 @@ export async function startServer(prepareShares: () => void): Promise<() => Prom
   mkdirSync(SHARES_DIR, { recursive: true });
   prepareShares();
 
+  const releases = await fakeReleases();
   const log = createWriteStream(SERVER_LOG);
   const server = spawn(bin, [], {
     cwd: ROOT,
@@ -89,6 +120,7 @@ export async function startServer(prepareShares: () => void): Promise<() => Prom
       PORT: String(PORT),
       DISCODRILO_SHARES_DIR: SHARES_DIR,
       DISCODRILO_DATA_DIR: DATA_DIR,
+      DISCODRILO_RELEASES_URL: releases.url,
       TZ: "UTC",
       RUST_LOG: process.env.RUST_LOG ?? "info",
     },
@@ -108,6 +140,7 @@ export async function startServer(prepareShares: () => void): Promise<() => Prom
     // Se conserva el temporal: el error remite a su servidor.log.
     stopWatching();
     server.kill();
+    releases.close();
     throw error;
   }
 
@@ -118,6 +151,7 @@ export async function startServer(prepareShares: () => void): Promise<() => Prom
       server.kill();
       await Promise.race([stopped, new Promise((resolve) => setTimeout(resolve, 5_000))]);
     }
+    releases.close();
     log.end();
     removeRoot();
   };

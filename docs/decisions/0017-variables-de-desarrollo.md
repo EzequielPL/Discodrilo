@@ -13,5 +13,8 @@
 - Son solo para desarrollo y pruebas: no aparecen en la tabla de variables del
   README de usuario ni se fijan en el Dockerfile.
 
+- `DISCODRILO_RELEASES_URL` (desde la 1.1.1; por defecto, la API de GitHub): dónde se
+  consulta la última versión, para que las pruebas no salgan a internet (ADR 0031).
+
 ## Consecuencias
 La documentación de desarrollo local las explica (README, sección «Desarrollo local»).

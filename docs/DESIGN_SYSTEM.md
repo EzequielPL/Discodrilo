@@ -92,7 +92,7 @@ sistema, como exige §6.
 - Un solo botón primario por barra («Subir» en el explorador); las acciones sobre
   la selección solo aparecen cuando hay selección.
 - Avisos (toasts): arriba en móvil (`top-20`), abajo a la derecha desde `sm`
-  (por encima del panel de subidas si se ve, §91).
+  (por encima del panel de subidas si se ve, §91). Aspecto en §96, al final.
 - Áreas táctiles de 44 px en móvil (migas, barra de selección, menús, casillas,
   que ocupan toda su celda). Sin colores nuevos: se usan los tokens de arriba.
 
@@ -304,3 +304,16 @@ sistema, como exige §6.
   anillo de foco `danger`. Entrada de 150 ms (opacidad y escala desde el puntero).
   Encima, en `text-xs` `muted`, a qué afecta cuando no es una fila (§94): el nombre de
   la carpeta, recortado (`max-w-80`), o «N elementos seleccionados».
+
+## Precisiones (2026-12-24, avisos y Notificaciones)
+
+- **Avisos (toasts)** (ADR 0027 §96): `surface`, borde `line`, `rounded-md`, `shadow-lg`,
+  22rem de ancho desde `sm`. Icono de tono (`accent` o `danger`), texto `fg` y, abajo, una
+  barra de 4 px del mismo color sobre `line` que se vacía con `scaleX`. Nunca una franja
+  de color a un lado. Entran y salen en 200 ms (`translate` y `opacity`).
+- **Panel de Notificaciones**: `surface`, borde `line`, `rounded-lg`, `shadow-lg`, 22rem, a
+  8 px del menú lateral; en móvil, bajo la cabecera a todo el ancho. Contador como el de
+  Transferencias (`on-accent` sobre `accent`).
+- **Interruptor** de Ajustes: el mismo que «Ajustar líneas» del visor.
+- **Órdenes para copiar**: `textarea` de solo lectura en Geist Mono `text-xs`, borde
+  `control` sobre `bg`, que crece hasta mostrar la orden entera, con «Copiar» al lado.

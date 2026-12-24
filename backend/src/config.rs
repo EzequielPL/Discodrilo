@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 use thiserror::Error;
 
+use crate::updates::github::RELEASES_URL;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub puid: u32,
@@ -17,6 +19,9 @@ pub struct Config {
     pub shares_dir: PathBuf,
     /// Directorio de la base de datos SQLite. `DISCODRILO_DATA_DIR` solo para desarrollo.
     pub data_dir: PathBuf,
+    /// Dónde se consulta la última versión. `DISCODRILO_RELEASES_URL` solo para las
+    /// pruebas, que no contactan con GitHub (ADR 0031).
+    pub releases_url: String,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -80,6 +85,7 @@ impl Config {
             shares_dir: get("DISCODRILO_SHARES_DIR")
                 .map_or_else(|| "/shares".into(), PathBuf::from),
             data_dir: get("DISCODRILO_DATA_DIR").map_or_else(|| "/data".into(), PathBuf::from),
+            releases_url: get("DISCODRILO_RELEASES_URL").unwrap_or_else(|| RELEASES_URL.to_owned()),
         })
     }
 }
@@ -105,6 +111,7 @@ mod tests {
         assert!(c.trusted_proxies.is_empty());
         assert_eq!(c.shares_dir, PathBuf::from("/shares"));
         assert_eq!(c.data_dir, PathBuf::from("/data"));
+        assert_eq!(c.releases_url, RELEASES_URL);
     }
 
     #[test]

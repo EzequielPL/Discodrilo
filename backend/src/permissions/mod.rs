@@ -129,6 +129,11 @@ pub fn can_manage_users(role: Role) -> bool {
     role == Role::Admin
 }
 
+/// Ver la versión instalada, el aviso de versiones nuevas y actualizar.
+pub fn can_manage_updates(role: Role) -> bool {
+    role == Role::Admin
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -199,6 +204,8 @@ mod tests {
     fn only_admin_manages_users() {
         assert!(can_manage_users(Role::Admin));
         assert!(!can_manage_users(Role::User));
+        assert!(can_manage_updates(Role::Admin));
+        assert!(!can_manage_updates(Role::User));
     }
 
     #[test]

@@ -64,7 +64,8 @@ toca `/shares` y solo `db` ejecuta SQL.
 | | `text` | Lectura como texto para MCP, incluida la extracción PDF en el hijo. |
 | | `search` | Búsqueda recursiva por nombre sin índice, ≤ 200 resultados y 10 s (ADR 0024). |
 | | `users` | Gestión de usuarios y matriz de permisos; protege al último admin en transacción. |
-| Mantenimiento | `maintenance` | Tarea Tokio horaria: sesiones caducadas, contadores de bloqueo, purga de papelera a 30 días y subidas abandonadas 24 h. |
+| | `updates` | Versión instalada, consulta de la última a GitHub y señales con el script de actualización del host (ADR 0031). |
+| Mantenimiento | `maintenance` | Tarea Tokio horaria: sesiones caducadas, contadores de bloqueo, purga de papelera a 30 días, subidas abandonadas 24 h y, una vez al día, la versión nueva. |
 
 REST y MCP llaman a los mismos servicios de dominio con el mismo `Principal`, así
 que un usuario tiene exactamente los mismos permisos por las dos vías. Los permisos
@@ -74,7 +75,9 @@ se consultan en cada operación, nunca se guardan en la sesión ni en el token.
 
 - **`/data/discodrilo.db`** (SQLite): usuarios, permisos por share, sesiones, tokens
   MCP (solo hash), shares conocidos, entradas de papelera, subidas en curso e
-  historial de subidas de cada usuario.
+  historial de subidas de cada usuario, y la última versión consultada.
+- **`/data/update/`**: señales entre Discodrilo y el script de actualización, y la copia
+  de la base de datos que este hace antes de actualizar.
 - **`<share>/.discodrilo/`**: `uploads/` (staging de subidas) y `trash/` (papelera).
   Está oculto en el listado, la búsqueda, el ZIP y el MCP, y no se puede direccionar.
 - Los archivos subidos o creados heredan `PUID:PGID` y `UMASK` del proceso.
@@ -94,12 +97,16 @@ se consultan en cada operación, nunca se guardan en la sesión ni en el token.
   toma de `X-Forwarded-For` si la conexión viene de `TRUSTED_PROXIES`.
 - **MCP**: solo `Authorization: Bearer` con un token activo (la cookie nunca vale),
   comprobación de `Origin`, límite de cuerpo y de peticiones simultáneas.
+- **Actualización** (ADR 0031): Discodrilo no tiene acceso a Docker. Solo deja un archivo
+  vacío de significado en `/data/update`; el script del host, opcional, mira que exista y
+  usa siempre la misma imagen y las mismas órdenes. La única petición saliente es la
+  consulta diaria a `api.github.com`, sin credenciales.
 
 ## Frontend (`frontend/src`)
 
 React 19 + Vite + TypeScript + Tailwind v4 (ADR 0004). `app` (arranque, rutas y
 marco), `features/<dominio>` (pantallas: auth, shares, explorer, transfers, viewer,
-trash, users, account, errors), `components/ui` (primitivas), `lib` (cliente de la
+trash, users, updates, account, errors), `components/ui` (primitivas), `lib` (cliente de la
 API) y `styles` (tokens). Datos con TanStack Query, listados virtualizados con
 TanStack Virtual, subidas con `tus-js-client` y PDF con `pdf.js`. Diseño:
 `DESIGN_SYSTEM.md`; pantallas: `UI_SPECIFICATION.md`.
@@ -110,4 +117,5 @@ TanStack Virtual, subidas con `tus-js-client` y PDF con `pdf.js`. Diseño:
 binario y compila en cruzado a musl con `cargo-zigbuild` para `amd64` y `arm64`; la
 imagen final es `alpine` con el binario y los datos de zona horaria. CI en cada
 push/PR (`.github/workflows/ci.yml`) y publicación en GHCR con cada tag `v*`
-(`release.yml`). Versiones publicadas: `ROADMAP.md`.
+(`release.yml`). Versiones publicadas: `ROADMAP.md`. `scripts/discodrilo-update.sh`
+actualiza el contenedor desde el host (ADR 0031); no va dentro de la imagen.

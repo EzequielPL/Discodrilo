@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Discodrilo API
-  version: 1.1.0
+  version: 1.1.1
   license:
     name: MIT
     identifier: MIT
@@ -9,7 +9,8 @@ info:
     API REST de Discodrilo. Los endpoints de las fases 1 (setup, auth, me, admin y
     GET /shares), 2 (listado, info, búsqueda, descarga y ZIP), 3 (crear
     carpeta, renombrar, mover, papelera y borrado definitivo), 4 (subida
-    reanudable tus y plan de subida) y 5 (previsualización) están completos.
+    reanudable tus y plan de subida) y 5 (previsualización) están completos, y
+    también el aviso de versiones nuevas y la actualización (1.1.1).
 
     Convenciones: JSON salvo transferencias; rutas relativas al share
     separadas por "/", raíz ""; tamaños en bytes; fechas RFC 3339 UTC con
@@ -44,7 +45,7 @@ tags:
   - name: me
     description: Mi cuenta y tokens MCP (RF-2, RF-11).
   - name: admin
-    description: Usuarios y permisos (RF-3).
+    description: Usuarios y permisos (RF-3), versiones y actualización (RF-12).
   - name: shares
     description: Navegación, gestión, búsqueda, descarga y previsualización (RF-4, RF-6, RF-7, RF-9, RF-10).
   - name: trash
@@ -703,6 +704,138 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
           description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/updates:
+    get:
+      tags: [admin]
+      operationId: getUpdates
+      summary: Versión instalada, última publicada y si se puede actualizar desde la web.
+      description: |
+        Solo admin. No consulta GitHub: devuelve lo guardado en la última consulta
+        (una al día). `installer` se lee en cada petición (ADR 0031).
+      responses:
+        "200":
+          description: Estado de las versiones.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateStatus"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: el usuario no es admin."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      tags: [admin]
+      operationId: setUpdateNotices
+      summary: Activa o desactiva la consulta diaria y su aviso.
+      description: |
+        Solo admin.
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSettings"
+      responses:
+        "200":
+          description: Estado con el ajuste guardado.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateStatus"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido o el usuario no es admin."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/updates/check:
+    post:
+      tags: [admin]
+      operationId: checkUpdates
+      summary: Consulta ahora la última versión en GitHub.
+      description: |
+        Solo admin. También con el aviso desactivado. Si la última consulta fue hace
+        menos de 60 s devuelve lo guardado, sin repetirla.
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Estado tras la consulta.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateStatus"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido o el usuario no es admin."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "UPDATE_CHECK_FAILED: GitHub no respondió (reintentable); se conserva lo guardado."
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/updates/install:
+    post:
+      tags: [admin]
+      operationId: installUpdate
+      summary: Pide al script del host que instale la última versión.
+      description: |
+        Solo admin. Deja una señal en `/data/update` y no espera: el servidor se cierra
+        poco después. El resultado se ve en `installer` y en `current_version`.
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "202":
+          description: Petición recibida; `installer.state` es `installing`.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateStatus"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido o el usuario no es admin."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "CONFLICT: no hay versión nueva, no hay script que la instale o ya se está instalando. SETUP_REQUIRED: falta el primer admin."
         default:
           $ref: "#/components/responses/Error"
 
@@ -2850,6 +2983,7 @@ components:
         - INTERNAL                   # 500
         - SHARE_UNAVAILABLE          # 503
         - SERVER_BUSY                # 503, solo /mcp
+        - UPDATE_CHECK_FAILED        # 503
         - INSUFFICIENT_STORAGE       # 507
     Error:
       type: object
@@ -3135,6 +3269,65 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AdminShare"
+    UpdateSettings:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+    UpdateStatus:
+      type: object
+      required: [current_version, enabled, checked_at, latest, update_available, installer]
+      properties:
+        current_version:
+          type: string
+          examples: ["1.1.1"]
+        enabled:
+          type: boolean
+          description: Consulta diaria y aviso activados.
+        checked_at:
+          type: [string, "null"]
+          format: date-time
+          description: Última consulta que terminó bien; `null` si no hubo ninguna.
+        latest:
+          description: Última versión publicada; `null` si no se sabe o no hay ninguna.
+          oneOf:
+            - $ref: "#/components/schemas/LatestVersion"
+            - type: "null"
+        update_available:
+          type: boolean
+          description: La última versión es posterior a la instalada.
+        installer:
+          type: object
+          description: Script de actualización del host (ADR 0031).
+          required: [state, last_result]
+          properties:
+            state:
+              type: string
+              enum: [none, pinned, ready, installing]
+              description: |
+                `none`: no está instalado; `pinned`: el contenedor usa una versión
+                fija; `ready`: se puede actualizar; `installing`: en marcha.
+            last_result:
+              type: [string, "null"]
+              enum: [failed, unchanged, null]
+              description: |
+                `failed`: se volvió a la versión anterior o nadie atendió la
+                petición; `unchanged`: la imagen publicada es la misma.
+    LatestVersion:
+      type: object
+      required: [version, published_at, url]
+      properties:
+        version:
+          type: string
+        published_at:
+          type: string
+          format: date-time
+        url:
+          type: string
+          format: uri
+          description: Página de la versión en GitHub.
     Share:
       type: object
       required: [id, name, access, read_only, free_bytes]

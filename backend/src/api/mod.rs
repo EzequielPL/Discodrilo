@@ -8,6 +8,7 @@ mod identity;
 pub(crate) mod manage;
 mod me;
 pub(crate) mod shares;
+mod updates;
 mod uploads;
 
 use axum::extract::{DefaultBodyLimit, Request, State};
@@ -55,6 +56,13 @@ pub fn router(state: AppState) -> Router<AppState> {
             put(admin::replace_permissions),
         )
         .route("/admin/shares", get(admin::list_shares))
+        // Versiones nuevas (RF-12, ADR 0031).
+        .route(
+            "/admin/updates",
+            get(updates::get_status).patch(updates::patch_settings),
+        )
+        .route("/admin/updates/check", post(updates::check))
+        .route("/admin/updates/install", post(updates::install))
         .route("/shares", get(shares::list_shares))
         .route("/shares/{share_id}/entries", get(files::list_entries))
         .route("/shares/{share_id}/info", get(files::entry_info))

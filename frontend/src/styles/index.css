@@ -196,6 +196,17 @@ samp {
   }
 }
 
+/* Barra de tiempo de los avisos (ADR 0027 §96): la duración la pone cada aviso. */
+.toast-time {
+  animation: toast-time linear forwards;
+}
+
+@keyframes toast-time {
+  to {
+    transform: scaleX(0);
+  }
+}
+
 /* Sin animaciones ni transiciones si el sistema pide movimiento reducido. */
 @media (prefers-reduced-motion: reduce) {
   *,

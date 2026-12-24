@@ -233,3 +233,16 @@ export interface UploadHistoryPage {
   entries: UploadHistoryEntry[];
   next_cursor: string | null;
 }
+
+/** Qué puede hacer el script de actualización del servidor (ADR 0031). */
+export type InstallerState = "none" | "pinned" | "ready" | "installing";
+
+export interface UpdateStatus {
+  current_version: string;
+  /** Consulta diaria y aviso activados. */
+  enabled: boolean;
+  checked_at: string | null;
+  latest: { version: string; published_at: string; url: string } | null;
+  update_available: boolean;
+  installer: { state: InstallerState; last_result: "failed" | "unchanged" | null };
+}

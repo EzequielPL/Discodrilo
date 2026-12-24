@@ -44,6 +44,7 @@ y oscuro según el sistema y usable en el móvil.
 - Usuarios y permisos por carpeta (`ninguno`, `ver`, `editar`) gestionados desde
   la web.
 - Servidor MCP en `/mcp` con tokens personales.
+- Aviso al admin cuando hay una versión nueva y, si quieres, actualización con un botón.
 
 **Qué no hace (v1):** SMB/WebDAV, HTTPS propio, enlaces públicos, registro
 abierto, reproducción de vídeo/audio, miniaturas, cuotas ni sincronización de
@@ -505,6 +506,42 @@ primer admin). Si hace falta más detalle, mira `docker logs discodrilo`.
 Las versiones se publican por tag en `ghcr.io/ezequielpl/discodrilo`: `X.Y.Z`
 para cada versión y `latest` para la última versión final.
 
+**Aviso.** Una vez al día, Discodrilo pregunta a GitHub cuál es la última versión y, si es
+nueva, avisa a los admins en «Notificaciones». Es la única conexión que hace hacia fuera y
+no envía datos de tus archivos ni usuarios. Se desactiva en «Ajustes».
+
+### Con el script (Linux)
+
+En el servidor donde está Docker:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/EzequielPL/Discodrilo/v1.1.1/scripts/discodrilo-update.sh
+sudo sh discodrilo-update.sh              # actualiza ahora
+sudo sh discodrilo-update.sh --install    # opcional: activa el botón «Actualizar» en la web
+```
+
+Descarga la imagen, crea un contenedor con la misma configuración (vale para `docker run`,
+Compose y Portainer), guarda una copia de la base de datos en `/data/update/backup` y los
+cambia. Si la versión nueva no responde en dos minutos, vuelve sola a la anterior con sus
+datos. Si tienes varios contenedores de Discodrilo, añade el nombre al final.
+
+Con `--install` se copia en `/usr/local/sbin` y systemd (o cron) lo ejecuta como root cada
+minuto, solo para ver si un admin ha pulsado «Actualizar» en Discodrilo. El contenedor no
+recibe acceso a Docker: deja una señal en `/data/update` y el script instala siempre la
+imagen oficial `latest`. Para ver qué ha hecho, `journalctl -u discodrilo-update` (con
+cron, `/var/log/discodrilo-update.log`). Para quitarlo:
+
+```bash
+sudo sh /usr/local/sbin/discodrilo-update --uninstall
+```
+
+No cambia nada y dice por qué si el contenedor usa una versión fija en lugar de `latest`,
+si `/data` no tiene un volumen con nombre ni una carpeta del host, o si se creó con `--rm`,
+`--link` o Swarm. Necesita `curl` y no sirve con Docker sin root (*rootless*). El script
+instalado no se actualiza solo: para renovarlo, descarga el nuevo y repite `--install`.
+
+### A mano
+
 ```bash
 docker pull ghcr.io/ezequielpl/discodrilo:latest
 docker stop discodrilo && docker rm discodrilo
@@ -527,10 +564,11 @@ se reanudan después.
 
 ## Copia de seguridad
 
-`/data` contiene **solo** la base de datos SQLite (`discodrilo.db` y, mientras
-funciona, `discodrilo.db-wal` y `discodrilo.db-shm`): usuarios y hashes de
-contraseñas, permisos, sesiones, hashes de los tokens MCP y los registros de la
-papelera y de las subidas en curso. Guárdala como algo privado.
+`/data` contiene la base de datos SQLite (`discodrilo.db` y, mientras funciona,
+`discodrilo.db-wal` y `discodrilo.db-shm`) y la carpeta `update/`, con las señales del
+script de actualización y la copia de la base de datos que hace antes de actualizar.
+Guarda usuarios y hashes de contraseñas, permisos, sesiones, hashes de los tokens MCP y
+los registros de la papelera y de las subidas en curso. Trátala como algo privado.
 
 **No** contiene tus archivos: lo que hay en `/shares` (incluidas la papelera y
 las subidas en curso de cada `.discodrilo/`) se copia aparte, con tu sistema de
@@ -563,6 +601,10 @@ docker start discodrilo
 Al arrancar, Discodrilo vuelve a dar `/data` a `PUID:PGID` y concilia la
 papelera y las subidas con lo que hay en disco.
 
+Para volver a la versión anterior a la última actualización hecha con el script, para el
+contenedor, sustituye `discodrilo.db*` por los de `/data/update/backup` y créalo de nuevo
+con la versión anterior (`ghcr.io/ezequielpl/discodrilo:X.Y.Z`).
+
 ## Desarrollo local
 
 Requisitos: Rust estable (ver `rust-toolchain.toml`), Node 22.
@@ -571,7 +613,8 @@ Requisitos: Rust estable (ver `rust-toolchain.toml`), Node 22.
 backend/      Rust (axum, tokio, sqlx) — API REST, MCP y SPA embebida en un binario
 frontend/     React + Vite + TypeScript + Tailwind
 docs/         Requisitos, arquitectura, contratos (api/), decisiones (decisions/)
-tests/        End-to-end (Playwright) y procedimientos de aceptación
+scripts/      Script de actualización para el host
+tests/        End-to-end (Playwright), script de actualización y aceptación
 .github/      CI y publicación en GHCR
 ```
 
@@ -581,7 +624,8 @@ vacío, como hace la CI.
 
 ```bash
 # Backend. DISCODRILO_SHARES_DIR y DISCODRILO_DATA_DIR sustituyen a /shares y
-# /data; solo existen para desarrollo y pruebas.
+# /data; solo existen para desarrollo y pruebas, como DISCODRILO_RELEASES_URL (la
+# dirección donde se consulta la última versión).
 mkdir -p dev-data/shares/demo dev-data/data
 DISCODRILO_SHARES_DIR=./dev-data/shares DISCODRILO_DATA_DIR=./dev-data/data \
   cargo run -p discodrilo
@@ -611,6 +655,9 @@ temporales): compila el frontend (`npm run build`) y el backend
 `cd tests/e2e && npm ci && npx playwright install chromium && npm test`.
 Detalles en [`tests/e2e/README.md`](tests/e2e/README.md).
 
+**Script de actualización**: `sh tests/update/run.sh IMAGEN` lo prueba con Docker, Compose
+y systemd de verdad. Está pensado para la CI: instala y quita el temporizador del equipo.
+
 **Capturas de este README.** Se generan con Playwright sobre la aplicación real
 con datos de ejemplo (shares «Películas», «Documentos» y «Fotos», admin `ana`):
 
@@ -637,9 +684,13 @@ imagen, ver [`tests/acceptance/README.md`](tests/acceptance/README.md).
 3. El workflow **Release** repite las comprobaciones de la CI y publica la imagen
    `linux/amd64` y `linux/arm64` en `ghcr.io/ezequielpl/discodrilo` con las
    etiquetas `1.2.3` y `latest`.
+4. Cuando termine, publica la versión en GitHub → Releases → «Draft a new release» con ese
+   tag. Sin este paso las instalaciones no se enteran de que hay una versión nueva; antes
+   de que esté la imagen, avisarían de algo que aún no se puede instalar.
 
 Un tag con guion (`v1.3.0-rc1`) es una prerelease: publica `1.3.0-rc1` pero **no
-mueve `latest`**. No se crean GitHub Releases ni notas de versión. Tras la
+mueve `latest`**; si la publicas en Releases, márcala como «pre-release» para que no se
+avise. Tras la
 primera publicación, revisa en GitHub → Packages que el paquete sea público si
 quieres que se pueda descargar sin iniciar sesión.
 

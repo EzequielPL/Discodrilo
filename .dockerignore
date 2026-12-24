@@ -8,6 +8,7 @@ dev-data
 spikes
 docs
 tests
+scripts
 .git
 .github
 .claude

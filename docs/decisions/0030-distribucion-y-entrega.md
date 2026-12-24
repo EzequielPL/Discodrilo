@@ -59,8 +59,8 @@ arquitecturas, firma de imagen y SBOM.
 - **Versiones fijadas** (publicadas hace ≥ 2 semanas): `node:22.23.5-alpine3.23`,
   `rust:1.99.1-alpine3.22` (aporta Alpine, musl-dev, zig y tzdata del build),
   `cargo-zigbuild@0.24.1` y `alpine:3.22` (recibe parches 3.22.x). El compilador lo
-  fija `rust-toolchain.toml` (`stable`), igual que en la CI; fijarlo a una versión
-  concreta queda como decisión abierta.
+  fija `rust-toolchain.toml`, igual que en la CI (una versión concreta desde el
+  2026-12-09, ver abajo).
 - **Release**: el nombre de la imagen se calcula en minúsculas desde
   `github.repository` (`EzequielPL/Discodrilo` → `ghcr.io/ezequielpl/discodrilo`).
   `latest` solo por la regla explícita (tag sin `-`; `flavor: latest=false`). La CI

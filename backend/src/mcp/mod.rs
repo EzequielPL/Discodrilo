@@ -36,6 +36,7 @@ use axum::Router;
 use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
 use rmcp::transport::{StreamableHttpServerConfig, StreamableHttpService};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tower_http::set_header::SetResponseHeaderLayer;
 
 use crate::auth::{self, network, tokens};
 use crate::error::{AppError, ErrorCode};
@@ -72,6 +73,11 @@ pub fn router(state: AppState) -> Router<AppState> {
     Router::new()
         .route_service("/mcp", service)
         .route_layer(middleware::from_fn_with_state(state, guard))
+        // Toda respuesta, también los rechazos de `guard` (ADR 0028 §2).
+        .route_layer(SetResponseHeaderLayer::overriding(
+            CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        ))
 }
 
 fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -120,24 +126,16 @@ pub async fn acquire_slot(
     }
 }
 
-/// Middleware de acceso a `/mcp` (ADR 0028 §2): toda respuesta, también los
-/// rechazos, sale con `Cache-Control: no-store`.
-async fn guard(State(state): State<AppState>, request: Request, next: Next) -> Response {
-    let mut response = admit(&state, request, next).await;
-    response
-        .headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
-}
-
-async fn admit(state: &AppState, mut request: Request, next: Next) -> Response {
+/// Middleware de acceso a `/mcp` (ADR 0028 §2).
+async fn guard(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
     let peer = request
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED), |c| c.0.ip());
     let headers = request.headers();
     let trusted = &state.config.trusted_proxies;
-    let client = network::client_ip(peer, header(headers, "x-forwarded-for"), trusted);
+    let forwarded_for = network::forwarded_for(headers);
+    let client = network::client_ip(peer, forwarded_for.as_deref(), trusted);
 
     if let Some(origin) = headers.get(ORIGIN) {
         let host = network::public_host(
@@ -159,7 +157,7 @@ async fn admit(state: &AppState, mut request: Request, next: Next) -> Response {
         }
     }
 
-    match auth::setup_required(state).await {
+    match auth::setup_required(&state).await {
         Ok(false) => {}
         Ok(true) => {
             return AppError::new(
@@ -175,7 +173,7 @@ async fn admit(state: &AppState, mut request: Request, next: Next) -> Response {
         tracing::warn!(%client, "petición MCP sin token Bearer");
         return unauthorized();
     };
-    let principal = match tokens::authenticate(state, secret).await {
+    let principal = match tokens::authenticate(&state, secret).await {
         Ok(principal) => principal,
         Err(error) if error.code == ErrorCode::Unauthenticated => {
             // Nunca se registra el token (ADR 0028 §6).

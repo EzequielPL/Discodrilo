@@ -64,3 +64,11 @@ Interfaz de la papelera (no cambia el comportamiento):
     eliminar»).
 17. Vocabulario único con el explorador: «Eliminar», «Eliminar definitivamente» y
     «Vaciar papelera» («Eliminado por», «Se elimina en N días»); no «Borrar».
+18. **Todas las papeleras juntas** (corrige el punto 8: ya no hay selector):
+    `GET /trash` devuelve en una sola lista las entradas de todos los shares montados
+    en los que el usuario tiene `editar` y son escribibles, con el mismo orden y
+    cursor que la de un share, y cuántas hay en cada uno. Los demás shares se omiten
+    sin error. Cada entrada lleva su `share_id`; restaurar y borrar siguen siendo por
+    share. `DELETE /trash` vacía de una vez las de todos los shares montados y
+    escribibles, solo admin (los demás reciben `FORBIDDEN`), y suma los purgados y los
+    fallidos: un fallo no detiene el resto. Sin tablas ni migraciones nuevas.

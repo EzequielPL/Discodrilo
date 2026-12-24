@@ -1,6 +1,7 @@
 import {
   initialUploadsState,
   isActive,
+  panelVisible,
   remainingSeconds,
   summarize,
   uploadsReducer,
@@ -30,12 +31,44 @@ describe("reducer del panel de subidas", () => {
     ]);
   });
 
-  test("mostrar despliega el panel aunque esté vacío y pide el foco; ocultar lo cierra", () => {
-    let state = run([{ type: "minimize", minimized: true }, { type: "show" }]);
-    expect(state).toMatchObject({ shown: true, minimized: false, focusRequest: 1 });
-    state = run([{ type: "show" }, add], state);
-    expect(state).toMatchObject({ shown: true, focusRequest: 2 });
-    expect(run([{ type: "hide" }], state).shown).toBe(false);
+  test("tras el cocodrilo, el panel se abre si una subida falla o choca, o si al acabar queda algo pendiente", () => {
+    const small = run([
+      add,
+      { type: "start", id: "a" },
+      { type: "start", id: "b" },
+      { type: "minimize", minimized: true },
+    ]);
+    const complete = (id: string): UploadsAction => ({ type: "complete", id, finalPath: null });
+    expect(run([complete("a"), complete("b")], small).minimized).toBe(true);
+    const failed = run([{ type: "fail", id: "a", error: "Disco lleno" }], small);
+    expect(failed.minimized).toBe(false);
+    expect(run([{ type: "conflict", id: "a", conflict: "exists" }], small).minimized).toBe(false);
+    // Oculto otra vez después del fallo: sigue así mientras la otra avanza.
+    const again = run([{ type: "minimize", minimized: true }], failed);
+    expect(run([{ type: "progress", id: "b", bytes: 10, at: 0 }], again).minimized).toBe(true);
+    expect(run([complete("b")], again).minimized).toBe(false);
+    expect(run([{ type: "remove", id: "b" }], again).minimized).toBe(false);
+  });
+
+  test("el panel cerrado sigue cerrado con el progreso y vuelve si una subida necesita al usuario", () => {
+    expect(panelVisible(run([]))).toBe(false);
+    expect(panelVisible(run([add]))).toBe(true);
+    const hidden = run([add, { type: "start", id: "a" }, { type: "hide" }]);
+    expect(panelVisible(hidden)).toBe(false);
+    expect(hidden.items).toHaveLength(2);
+    const quiet = run(
+      [
+        { type: "progress", id: "a", bytes: 10, at: 0 },
+        { type: "complete", id: "a", finalPath: null },
+      ],
+      hidden,
+    );
+    expect(panelVisible(quiet)).toBe(false);
+    expect(panelVisible(run([{ type: "fail", id: "a", error: "Disco lleno" }], hidden))).toBe(true);
+    expect(panelVisible(run([{ type: "conflict", id: "a", conflict: "exists" }], hidden))).toBe(true);
+    // El fallo de una subida que ya no está no lo trae de vuelta.
+    expect(panelVisible(run([{ type: "fail", id: "z", error: "x" }], hidden))).toBe(false);
+    expect(panelVisible(run([add], hidden))).toBe(true);
   });
 
   test("progreso: velocidad suavizada y tiempo restante", () => {

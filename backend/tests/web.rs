@@ -105,6 +105,28 @@ async fn missing_assets_are_not_the_spa() {
 }
 
 #[tokio::test]
+async fn explorer_folders_with_dots_are_the_spa() {
+    let app = TestApp::new().await;
+    let paths = ["/s/abc/v1.0", "/s/abc/Dr.%20House", "/s/abc/v1.0/sub.d"];
+    // Antes del setup redirigen a la bienvenida, como cualquier página (ADR 0010).
+    for path in paths {
+        let resp = app.send(Req::get(path)).await;
+        assert_eq!(resp.status, StatusCode::SEE_OTHER, "{path}");
+        assert_eq!(resp.header("location"), Some("/bienvenida"), "{path}");
+    }
+    app.setup_admin().await;
+    for path in paths {
+        let resp = app.send(Req::get(path)).await;
+        assert_eq!(resp.status, StatusCode::OK, "{path}");
+        assert!(
+            resp.header("content-type")
+                .is_some_and(|v| v.starts_with("text/html")),
+            "{path}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn path_traversal_is_rejected() {
     let app = TestApp::new().await;
     app.setup_admin().await;

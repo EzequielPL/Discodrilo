@@ -205,13 +205,13 @@ describe("Explorador › listado", () => {
     expect(nav.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  test("buscador en la barra superior en escritorio, a todo el ancho disponible", async () => {
+  test("en escritorio no hay barra superior: solo la lupa, en la línea del título", async () => {
     setup();
     await dataRows();
-    const box = screen.getByRole("searchbox", { name: "Buscar en peliculas" });
-    expect(box.closest("header")).not.toBeNull();
-    expect(screen.getByRole("main")).not.toContainElement(box);
-    expect(box.closest("[role='search']")).toHaveClass("w-full", "max-w-3xl");
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(title.closest("header")).toContainElement(screen.getByRole("button", { name: "Buscar" }));
+    expect(screen.getByRole("main")).toContainElement(title);
   });
 
   test("migas de pan navegables y ruta con caracteres codificados", async () => {
@@ -615,7 +615,12 @@ function searchReply(results: Entry[], extra: Partial<SearchResult> = {}): MockR
 }
 
 describe("Explorador › búsqueda", () => {
+  beforeEach(() => localStorage.clear());
+
   function search(value: string) {
+    if (!screen.queryByRole("dialog", { name: "Buscar" })) {
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    }
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar en peliculas" }), {
       target: { value },
     });
@@ -644,7 +649,7 @@ describe("Explorador › búsqueda", () => {
 
     fireEvent.click(within(list).getByRole("button", { name: /^Informes/ }));
     await waitFor(() => expect(location()).toBe("/s/s1/Documentos/Informes"));
-    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(screen.queryByRole("dialog", { name: "Buscar" })).not.toBeInTheDocument();
     expect(downloads).toEqual([]);
   });
 
@@ -683,7 +688,7 @@ describe("Explorador › búsqueda", () => {
     expect(downloads).toEqual([]);
   });
 
-  test("sin resultados y Escape limpia la búsqueda", async () => {
+  test("sin resultados; Escape borra lo escrito y, otra vez, cierra", async () => {
     setup({ "GET /shares/s1/search": searchReply([]) });
     await dataRows();
     search("zzz");
@@ -697,7 +702,9 @@ describe("Explorador › búsqueda", () => {
     );
     fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
     expect(screen.getByRole("searchbox")).toHaveValue("");
-    expect(await screen.findByRole("grid")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /Resultados de búsqueda/ })).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Buscar" })).not.toBeInTheDocument();
   });
 
   test("aviso de límite de 200 resultados", async () => {
@@ -719,6 +726,18 @@ describe("Explorador › búsqueda", () => {
     await dataRows();
     search("a");
     expect(await screen.findByText(/La búsqueda se detuvo a los 10 s/)).toBeInTheDocument();
+  });
+
+  test("los resultados anteriores siguen a la vista hasta que llegan los nuevos", async () => {
+    setup({ "GET /shares/s1/search": searchReply([file("abc.pdf")]) });
+    await dataRows();
+    search("ab");
+    const list = await screen.findByRole("list", { name: "Resultados" });
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
+    search("abc");
+    expect(await screen.findByText("Buscando…")).toBeInTheDocument();
+    expect(list).toBeInTheDocument();
+    expect(list).toHaveClass("opacity-60");
   });
 
   test("cambiar la consulta cancela la búsqueda en curso", async () => {

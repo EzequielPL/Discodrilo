@@ -5,10 +5,13 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Loading, QueryError } from "@/components/ui/QueryState";
 import { useCurrentUser } from "@/features/auth/session";
 import { explorerHref } from "@/features/explorer/paths";
+import { useFolderMenu } from "@/features/explorer/useFolderMenu";
+import { SearchButton } from "@/features/search/SearchButton";
 import { api } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import type { Share } from "@/types/api";
+import { canEditShare } from "./access";
 import { PermissionBadge } from "./PermissionBadge";
 
 /**
@@ -18,13 +21,17 @@ import { PermissionBadge } from "./PermissionBadge";
 export function HomePage() {
   const me = useCurrentUser();
   const shares = useQuery({ queryKey: ["shares"], queryFn: api.shares });
+  const folderMenu = useFolderMenu();
   useDocumentTitle("Inicio");
   const list = shares.isSuccess ? shares.data.shares : null;
   const admin = me.role === "admin";
 
   return (
     <>
-      <h1 className="mb-6 text-2xl font-semibold">Carpetas compartidas</h1>
+      <div className="mb-6 flex min-h-10 items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Carpetas compartidas</h1>
+        <SearchButton className="max-md:hidden" />
+      </div>
       {shares.isPending && <Loading />}
       {shares.isError && <QueryError error={shares.error} onRetry={() => void shares.refetch()} />}
       {list &&
@@ -37,15 +44,24 @@ export function HomePage() {
               aria-label="Carpetas compartidas"
             >
               {list.map((share) => (
-                <li key={share.id}>
+                <li
+                  key={share.id}
+                  onContextMenu={folderMenu.openFor({
+                    shareId: share.id,
+                    path: "",
+                    name: share.name,
+                    canEdit: canEditShare(share),
+                  })}
+                >
                   <ShareCard share={share} />
                 </li>
               ))}
             </ul>
+            {folderMenu.menu}
             {/* Solo el admin puede añadir carpetas, y no desde aquí (ADR 0027 §52). */}
             {admin && (
               <p className="mt-6 text-sm text-muted">
-                ¿Más carpetas? Móntalas en <code>/shares</code> y reinicia el contenedor.
+                ¿Más carpetas? Móntalas en <code>/shares</code> y recrea el contenedor.
               </p>
             )}
           </>
@@ -95,7 +111,7 @@ function EmptyShares({ admin }: { admin: boolean }) {
       description={
         <>
           <p>
-            Para añadir carpetas, móntalas en <code>/shares</code> y reinicia el contenedor. Por
+            Para añadir carpetas, móntalas en <code>/shares</code> y recrea el contenedor. Por
             ejemplo:
           </p>
           <p className="mx-auto mt-3 w-fit max-w-full rounded-md border border-line bg-sidebar px-3 py-2 text-left text-fg">

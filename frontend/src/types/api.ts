@@ -147,6 +147,7 @@ export interface BatchResult<T> {
 
 export interface TrashEntry {
   id: string;
+  share_id: string;
   name: string;
   original_path: string;
   kind: "file" | "dir" | "symlink";
@@ -160,6 +161,12 @@ export interface TrashEntry {
 export interface TrashPage {
   entries: TrashEntry[];
   next_cursor: string | null;
+}
+
+/** Papelera de todas las carpetas, con cuántos elementos hay en cada una. */
+export interface AllTrashPage extends TrashPage {
+  /** Solo las que tienen alguno. */
+  counts: { share_id: string; count: number }[];
 }
 
 export interface RestoreResult {
@@ -207,4 +214,22 @@ export interface UploadPlan {
   files: { path: string; status: UploadPlanStatus }[];
   total_size: number;
   free_space: number | null;
+}
+
+/** Cómo terminó una subida: publicada, cancelada por el usuario o borrada sin terminar. */
+export type UploadResult = "completed" | "cancelled" | "abandoned";
+
+export interface UploadHistoryEntry {
+  id: string;
+  share_id: string;
+  /** Ruta con la que se publicó, o la pedida si no llegó a publicarse. */
+  path: string;
+  length: number;
+  result: UploadResult;
+  finished_at: string;
+}
+
+export interface UploadHistoryPage {
+  entries: UploadHistoryEntry[];
+  next_cursor: string | null;
 }

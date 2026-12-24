@@ -3,6 +3,16 @@ import { api, archiveUrl, downloadUrl } from "@/lib/api";
 import type { Entry } from "@/types/api";
 import { startDownload } from "./download";
 
+/** Descarga en ZIP de una carpeta de cualquier share, con el mismo flujo en dos pasos. */
+export function useFolderDownload(onError: (error: Error) => void) {
+  return useMutation({
+    mutationFn: ({ shareId, path }: { shareId: string; path: string }) =>
+      api.prepareArchive(shareId, [path]),
+    onSuccess: (ticket, { shareId }) => startDownload(archiveUrl(shareId, ticket.archive_id)),
+    onError,
+  });
+}
+
 /**
  * Descargas del explorador (RF-6). Un archivo suelto va directo al enlace de
  * descarga; carpetas o varios elementos siguen el flujo ZIP en dos pasos

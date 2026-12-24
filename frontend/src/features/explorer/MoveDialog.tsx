@@ -1,10 +1,11 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Folder, FolderPlus, House } from "lucide-react";
+import { ChevronRight, FolderPlus, House } from "lucide-react";
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { TextField } from "@/components/ui/Field";
+import { FileIcon } from "@/components/ui/FileIcon";
 import { errorMessage } from "@/components/ui/QueryState";
 import { useToast } from "@/components/ui/Toast";
 import { api, ApiError } from "@/lib/api";
@@ -176,7 +177,7 @@ export function MoveDialog({
                     title={blocked ? "No se puede mover una carpeta dentro de sí misma" : undefined}
                     className="flex min-h-11 w-full items-center gap-3 px-3 text-left text-sm hover:bg-selection disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                   >
-                    <Folder aria-hidden="true" className="size-4 shrink-0 text-muted" />
+                    <FileIcon name="folder" className="size-4" />
                     <span className="min-w-0 flex-1 truncate">{dir.name}</span>
                     {blocked ? (
                       <span className="text-xs text-muted">(se está moviendo)</span>

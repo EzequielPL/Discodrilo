@@ -327,7 +327,7 @@ anterior; lo completa; solo frontend):
 52. **Cómo se añaden carpetas** (RF-3, §4 de los requisitos): las carpetas son
     subdirectorios montados en `/shares` y se detectan al arrancar, así que la
     interfaz no las crea; lo explica. Inicio sin carpetas, admin: «Para añadir
-    carpetas, móntalas en `/shares` y reinicia el contenedor. Por ejemplo:» con
+    carpetas, móntalas en `/shares` y recrea el contenedor. Por ejemplo:» con
     `-v /media/fotos:/shares/fotos` en un bloque de código (rutas de ejemplo
     genéricas, nunca rutas reales del host) y «Cada carpeta nueva empieza sin
     acceso para los demás usuarios: dáselo desde «Usuarios»». Sin enlace a la
@@ -335,7 +335,8 @@ anterior; lo completa; solo frontend):
     fiable. Inicio sin carpetas, usuario: «Todavía no tienes acceso a ninguna
     carpeta» / «Pide al administrador que te dé acceso.». Inicio con carpetas,
     solo admin: bajo el mosaico, una línea `text-sm text-muted` (no un aviso)
-    «¿Más carpetas? Móntalas en `/shares` y reinicia el contenedor.».
+    «¿Más carpetas? Móntalas en `/shares` y recrea el contenedor.». (Hasta el
+    2026-12-24 decía «reinicia», que no basta: Docker fija los montajes al crearlo.)
 53. **Aviso de carpetas sin acceso en «Usuarios»**: `Alert` informativo «Nadie más
     tiene acceso a: fotos, películas. Asigna permisos desde cada usuario.» con
     los shares presentes (`available`) que ningún usuario no admin tiene en
@@ -439,8 +440,8 @@ frontend, sin cambios de API):
     único botón primario. Con selección, «Nueva carpeta» se oculta (no actúa
     sobre la selección) y «Descargar carpeta» se queda, como antes: si se
     quedaran las dos, la barra contextual dejaría de caber en la misma línea a
-    1440 px (§22; se comprobó: saltaba a una segunda línea); a 1280 px salta,
-    como ya pasaba. En móvil (compacto) no cambia: «Nueva carpeta» sigue dentro
+    1440 px (§22; se comprobó: saltaba a una segunda línea). A anchos menores
+    saltaba igualmente, hasta el §81. En móvil (compacto) no cambia: «Nueva carpeta» sigue dentro
     del botón flotante «Subir».
 
 ## Precisiones (2026-12-14, bloque 10)
@@ -695,3 +696,169 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
       Supr; `aria-keyshortcuts`). Panel `surface` con borde `line`, `rounded-lg`
       y `shadow-lg`; opciones de 36 px; entrada de 150 ms solo con opacidad y
       escala desde la esquina del puntero.
+
+## Precisiones (2026-12-22, revisión de requisitos)
+
+81. **La barra no cambia de alto al seleccionar** (corrige §22 y §62): por debajo de
+    1440 px, seleccionar una fila hacía saltar la barra contextual a otra línea y
+    bajaba la lista. El segundo clic de un doble clic caía entonces en otra fila y
+    abría una carpeta distinta. Ahora, en escritorio, la barra con selección se queda
+    siempre en una línea y las etiquetas se reducen a su icono (con `title` y nombre
+    accesible) según el ancho de la barra, no el de la ventana (`@container`):
+    - por debajo de 61,5rem, «Descargar carpeta»;
+    - por debajo de 52,5rem, también Descargar, Renombrar, Mover y Eliminar;
+    - por debajo de 34rem, además, menos espacio entre botones.
+
+    A 1440 px se ven todas. Medido entre 640 y 1920 px: mismo alto con y sin
+    selección, sin desbordar.
+82. **Sin conexión**: las peticiones se hacen siempre (`networkMode: "always"`),
+    diga lo que diga `navigator.onLine`: el servidor suele estar en la red local y
+    el navegador no sabe si se llega a él. Antes la pantalla se quedaba en
+    «Cargando…»; ahora muestra «Servidor inalcanzable» con «Reintentar».
+83. **Soltar algo que no se puede leer** (sin permiso, o movido mientras se
+    soltaba): aviso de error y no se sube nada, en lugar de no decir nada.
+84. **Ficha de usuario**: guardar un formulario ya no reinicia el otro. «Cambios
+    guardados.» y «Permisos guardados.» se quedan a la vista y lo editado sin
+    guardar no se pierde.
+85. **Carpetas con punto** («Dr. House», «v1.0»): el servidor las tomaba por un
+    recurso inexistente y al recargar o abrir el enlace respondía 404. Bajo `/s/`
+    todo es ruta de la SPA; fuera de ahí, un último segmento con punto que no existe
+    sigue siendo 404.
+
+## Precisiones (2026-12-23, revisión visual)
+
+86. **Avisos sin franja lateral** (corrige §31): los avisos en línea (`Alert`) y los
+    toasts pierden el borde izquierdo de 4 px. El tono lo dan el fondo, el icono y la
+    etiqueta para lectores de pantalla; los toasts conservan su contorno de 1 px.
+87. **Menú lateral completo y contraíble** (complementa §8 y §67; solo escritorio): la
+    columna va de arriba abajo de la ventana, con la marca en su parte superior, y la
+    barra superior queda sobre el contenido. El botón «Menú lateral», arriba a la
+    derecha de la columna, la contrae a 64 px (a escala 1): quedan el símbolo y un
+    icono por elemento, en el mismo sitio, con su nombre como `title` y para lectores
+    de pantalla; el contenido ocupa lo que se libera. Contraída, el símbolo es el
+    botón que la despliega. Las carpetas comparten icono y se distinguen por el
+    `title`; el filtro no se ve ni se aplica hasta desplegarla. El ancho se anima
+    150 ms, única excepción a §79. La elección se recuerda en el navegador
+    (`localStorage`, sin datos del usuario). En móvil sigue la franja de iconos (§64).
+88. **Logotipo completo en SVG**: símbolo y nombre son un solo dibujo (el nombre, en
+    trazados de Geist 700), no una imagen con texto al lado. Va en línea para que el
+    nombre siga el tema. Se usa en el menú desplegado, la barra superior de móvil y
+    el login; `logo.svg` sigue siendo el símbolo (menú contraído y favicon).
+89. **Usuario al pie del menú lateral** (corrige §46 y §64; solo escritorio): el nombre
+    y «Cerrar sesión» dejan la barra superior. Al pie de la columna, siempre a la
+    vista, hay un botón con la inicial en un círculo, el nombre y, si lo es,
+    «Administrador»; con el menú contraído queda solo la inicial, en el mismo sitio, y
+    el nombre va en el `title`. Al pulsarlo se abre un menú con «Cerrar sesión»:
+    encima si está desplegado; si está contraído, a la derecha y con el nombre y el
+    rol. Teclado y cierre como los demás menús (§80). «Saliendo…» se ve en la propia
+    opción. La barra superior solo lleva ya el buscador, así que en escritorio no se
+    muestra fuera del explorador. En móvil no hay columna: sigue el icono de «Cerrar
+    sesión» en la barra (§64).
+90. **Iconos de tipo de archivo** (completa §73): carpetas y archivos usan los
+    Material Icons de Google en su tema Sharp, rellenos, que se distinguen mejor a
+    20 px que las hojas de contorno anteriores, casi iguales entre sí. El PDF tiene
+    icono propio. El vídeo es una pantalla con «reproducir» (desde el 2026-12-24; las
+    rayas de la claqueta se emborronaban a 20 px). Se aplican en las filas del
+    explorador, la búsqueda, la Papelera, el selector de «Mover» y las carpetas
+    intermedias de las migas, siempre en
+    `muted`. Botones, menús y navegación siguen con Lucide. Solo se copian los
+    trazados que se usan (`FileIcon`), sin dependencia nueva; licencia Apache 2.0 en
+    `docs/licenses/material-icons.txt`.
+91. **Página «Transferencias» y panel que flota** (corrige §8, §58 y §64): la entrada
+    del menú ya no abre el panel, lleva a `/transferencias`. Arriba, «En curso»: lo
+    que esta pestaña está subiendo, con las mismas acciones que el panel. Debajo,
+    «Historial»: las subidas terminadas del usuario, con su resultado (completada,
+    cancelada o sin terminar), carpeta con enlace, tamaño y fecha, de 50 en 50 y con
+    «Borrar historial» (ADR 0026, punto 29).
+
+    El panel flota sobre el contenido y **no reserva sitio**: antes alargaba la lista
+    y la página según su alto, y todo se movía al abrirlo, minimizarlo o cerrarlo. A
+    cambio puede tapar la última fila mientras se ve; por eso se puede cerrar
+    siempre, también con subidas en curso, que siguen (el contador del menú las
+    cuenta), u ocultar tras un icono (§95). Vuelve solo al añadir archivos o si una subida falla o pide una decisión;
+    no se muestra en «Transferencias», que ya lista lo mismo. Lo demás que flota (los
+    avisos y, en móvil, el botón «Subir» y la barra de selección) se pone encima.
+92. **Papelera sin desplegable** (corrige el selector de ADR 0025, punto 8): abre con
+    lo eliminado en todas las carpetas y encima una fila de opciones redondeadas,
+    «Todas» y una por carpeta con algo dentro, con su número de elementos. La elegida
+    va en `accent`. Si no caben en una fila, las últimas quedan tras «+N más», que las
+    despliega en el sitio («Ver menos» las recoge); la elegida siempre está a la
+    vista. Son botones de radio nativos: se recorren con las flechas.
+
+    «Vaciar papelera» (solo admin) vacía lo que se está viendo: con «Todas», la de
+    todas las carpetas; con una elegida, solo la suya. La confirmación dice cuál de
+    las dos es: «Vaciar la papelera de todas las carpetas», con cuántos elementos y
+    carpetas y el botón «Vaciar todo», o el nombre de la carpeta. No hay selección de
+    varios elementos. Con una sola carpeta editable no hay fila de opciones.
+
+    Vaciar y borrar definitivamente un elemento piden confirmación con un aviso
+    destacado (`Alert tone="warning"`): «No se puede deshacer. Lo que elimines aquí ya
+    no se podrá restaurar.» Al terminar, otro aviso dice qué se eliminó.
+93. **Buscador flotante con Ctrl+F e historial** (corrige el sitio del buscador y de los
+    resultados de §39, §46 y §89, y el «sin atajos nuevos» de §46): el campo ya no está
+    siempre a la vista. En Inicio y en el explorador queda solo una lupa, en la línea
+    del título; en móvil, en la barra superior. En escritorio la barra superior
+    desaparece del todo. La lupa o Ctrl+F (⌘F) abren una barra que flota sobre la
+    página, sin borde y sin mover el contenido. Ctrl+F funciona en todas las páginas con
+    sesión; con el visor, un diálogo o el propio buscador abiertos no se intercepta y
+    actúa la búsqueda del navegador (pulsarlo dos veces la abre).
+
+    Vacía muestra las búsquedas recientes; al escribir, los resultados en el mismo
+    panel. Intro busca sin esperar y, con los resultados a la vista, pasa al primero;
+    las flechas recorren la lista; Escape borra lo escrito y, otra vez, cierra. También
+    cierra un clic fuera, y el foco vuelve a donde estaba.
+
+    En el explorador se busca en la carpeta compartida que se ve. Fuera de él, en todas
+    las accesibles (RF-10, ampliado el 2026-12-24) o en una, que se elige en una fila de
+    opciones que empieza por «Todas»; con una sola carpeta no se pregunta.
+    - Buscar en todas son búsquedas independientes, una por carpeta, con la API de
+      siempre: cada una con su autorización y sus límites (200 resultados y 10 s). El
+      navegador las lanza de dos en dos, porque el servidor atiende 4 entre todos los
+      usuarios y la espera de turno gasta los 10 s (ADR 0024).
+    - Los resultados van agrupados por carpeta y salen según termina cada una. De cada
+      una se ven 8 y «Ver los N de…» la elige, sin repetir la petición: así una carpeta
+      con muchos no esconde las siguientes.
+    - Si falla una, lo dice en su sitio con «Reintentar» y las demás se ven igual.
+
+    El historial se guarda solo en el navegador (`localStorage`), separado por usuario:
+    ni en el servidor ni en SQLite, porque es una comodidad y no un dato de la
+    aplicación. Guarda el identificador de la carpeta (o que fue en todas, que no sale en
+    el explorador) y el texto, hasta 20 búsquedas sin
+    repetir, al pulsar Intro, abrir un resultado o repetir una; no al escribir. Se
+    muestran 8, solo de carpetas a las que se tiene acceso, y se pueden quitar una a una
+    o todas («Borrar historial»; en el explorador, las de esa carpeta). Cerrar sesión no
+    lo borra: en un equipo compartido queda en ese perfil del navegador.
+94. **Menú contextual en la cabecera y en cualquier carpeta, y sin el del navegador**
+    (corrige el alcance de §80: ya no es solo sobre las filas ni deja el del navegador
+    en el resto). Sigue sin añadir capacidades, solo otra forma de llegar a ellas:
+    - Cabecera de columnas del listado: con algo seleccionado, el menú de toda la
+      selección; sin nada, el de la carpeta abierta: Seleccionar todo | Nueva carpeta
+      (con `editar`) · Descargar carpeta. En una carpeta vacía, que no tiene
+      cabecera, sale sobre la zona de soltar con Nueva carpeta. Con el teclado, desde
+      los botones y la casilla de la cabecera. Escape devuelve el foco al control
+      pulsado o a la fila activa.
+    - Tarjetas de Inicio, carpetas del menú lateral y migas: Abrir · Nueva carpeta
+      (con `editar`) · Descargar carpeta. Una carpeta compartida no se renombra, mueve
+      ni elimina desde la aplicación. Nueva carpeta la crea dentro de la pulsada, sin
+      salir de la página: el título del diálogo dice en cuál y un aviso lo confirma. Un
+      fallo al preparar el ZIP sale como aviso.
+    - Cuando no se abre sobre una fila, el menú lleva encima el nombre de la carpeta.
+    - El menú del navegador se quita en toda la aplicación (también en el inicio de
+      sesión). Dos excepciones: los campos de texto, donde sirve para pegar, y la
+      pulsación larga con el dedo, con la que se selecciona texto y se abren enlaces.
+    - Los resultados de búsqueda, la Papelera y el visor siguen sin menú propio.
+95. **Panel de subidas oculto tras un cocodrilo** (corrige el minimizado de §58 y §91): el
+    panel minimizado ocupaba casi lo mismo que abierto con una subida. Ahora tiene dos
+    botones:
+    - **Ocultar** (solo con algo en curso): queda abajo a la derecha un botón redondo de
+      52 px con un cocodrilo que asoma del agua, una flecha que sube y un anillo con el
+      progreso total. Al pasar el ratón dice «2 de 3 completadas · 40 %». Al pulsarlo
+      vuelve el panel. Se queda quieto si lo que falta está en pausa o espera una decisión.
+    - **Cerrar**: no queda nada en pantalla, como el «Ocultar» de §91.
+
+    Al terminar todo, el cocodrilo pasa a un ✓ y se va a los 4 segundos. Si una subida
+    falla o choca con un archivo, el panel se abre solo; también si se ocultó después del
+    fallo y ya no queda nada en marcha, para no acabar con un ✓ que no es cierto. En móvil,
+    el botón «Subir» queda encima; la barra de selección va abajo y es el cocodrilo el que
+    se pone sobre ella. Es un SVG en línea animado con CSS, sin dependencias; con movimiento
+    reducido no se anima, pero el anillo sigue avanzando.

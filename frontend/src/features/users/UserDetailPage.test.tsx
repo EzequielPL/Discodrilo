@@ -60,6 +60,29 @@ describe("Admin › Usuario", () => {
     });
   });
 
+  test("guardar los datos deja el aviso a la vista y no pierde los permisos sin guardar", async () => {
+    mockApi({
+      "GET /me": { body: adminMe },
+      "GET /admin/users/u2": { body: baseUser },
+      "GET /admin/shares": { body: shares },
+      "PATCH /admin/users/u2": {
+        body: { ...baseUser, username: "luisa", updated_at: "2026-12-02T10:00:00Z" },
+      },
+    });
+    renderApp("/admin/usuarios/u2");
+    const peliculas = await screen.findByRole("radiogroup", { name: "peliculas" });
+    fireEvent.click(within(peliculas).getByRole("radio", { name: "Editar" }));
+    fireEvent.change(screen.getByLabelText("Usuario"), { target: { value: "luisa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar datos" }));
+
+    expect(await screen.findByRole("heading", { name: "luisa" })).toBeInTheDocument();
+    expect(screen.getByText("Cambios guardados.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Usuario")).toHaveValue("luisa");
+    expect(
+      within(screen.getByRole("radiogroup", { name: "peliculas" })).getByRole("radio", { name: "Editar" }),
+    ).toBeChecked();
+  });
+
   describe("aviso «No se puede degradar al último administrador»", () => {
     const LAST_ADMIN_HINT = "No se puede degradar al último administrador.";
     const summary = (id: string, username: string, role: "admin" | "user") => ({

@@ -200,6 +200,7 @@ pub struct TrashQuery {
 #[derive(Serialize)]
 pub struct TrashEntryBody {
     id: String,
+    share_id: String,
     name: String,
     original_path: String,
     kind: &'static str,
@@ -213,6 +214,7 @@ impl From<TrashEntry> for TrashEntryBody {
     fn from(entry: TrashEntry) -> Self {
         Self {
             id: entry.id,
+            share_id: entry.share_id,
             name: entry.name,
             original_path: entry.original_path,
             kind: entry.kind.as_str(),
@@ -241,6 +243,39 @@ pub async fn list_trash(
     Ok(Json(TrashListBody {
         entries: page.entries.into_iter().map(TrashEntryBody::from).collect(),
         next_cursor: page.next_cursor,
+    }))
+}
+
+#[derive(Serialize)]
+pub struct TrashCountBody {
+    share_id: String,
+    count: i64,
+}
+
+#[derive(Serialize)]
+pub struct AllTrashBody {
+    entries: Vec<TrashEntryBody>,
+    next_cursor: Option<String>,
+    counts: Vec<TrashCountBody>,
+}
+
+pub async fn list_all_trash(
+    State(state): State<AppState>,
+    auth: Authenticated,
+    ApiQuery(query): ApiQuery<TrashQuery>,
+) -> AppResult<Json<AllTrashBody>> {
+    let (limit, cursor) = trash::parse_page(query.limit.as_deref(), query.cursor.as_deref())?;
+    let (page, counts) = trash::list_all(&state, auth.principal(), limit, cursor).await?;
+    Ok(Json(AllTrashBody {
+        entries: page.entries.into_iter().map(TrashEntryBody::from).collect(),
+        next_cursor: page.next_cursor,
+        counts: counts
+            .into_iter()
+            .map(|c| TrashCountBody {
+                share_id: c.share_id,
+                count: c.count,
+            })
+            .collect(),
     }))
 }
 
@@ -283,6 +318,17 @@ pub async fn empty_trash(
     Path(share_id): Path<String>,
 ) -> AppResult<Json<EmptyBody>> {
     let outcome = trash::empty(&state, auth.principal(), &share_id).await?;
+    Ok(Json(EmptyBody {
+        purged: outcome.purged,
+        failed: outcome.failed,
+    }))
+}
+
+pub async fn empty_all_trash(
+    State(state): State<AppState>,
+    auth: Authenticated,
+) -> AppResult<Json<EmptyBody>> {
+    let outcome = trash::empty_all(&state, auth.principal()).await?;
     Ok(Json(EmptyBody {
         purged: outcome.purged,
         failed: outcome.failed,

@@ -18,6 +18,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde_json::json;
+use tower_http::set_header::SetResponseHeaderLayer;
 
 use crate::auth;
 use crate::error::{AppError, ErrorCode};
@@ -73,6 +74,10 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/shares/{share_id}/move", post(manage::move_items))
         .route("/shares/{share_id}/purge", post(manage::purge_paths))
         .route(
+            "/trash",
+            get(manage::list_all_trash).delete(manage::empty_all_trash),
+        )
+        .route(
             "/shares/{share_id}/trash",
             get(manage::list_trash)
                 .post(manage::move_to_trash)
@@ -105,10 +110,15 @@ pub fn router(state: AppState) -> Router<AppState> {
                 .head(uploads::head)
                 .patch(uploads::patch)
                 .delete(uploads::terminate)
+                .post(uploads::method_override)
                 .layer(DefaultBodyLimit::disable())
                 .layer(middleware::from_fn(uploads::tus_layer)),
         )
         .route("/uploads/{upload_id}/finish", post(uploads::finish))
+        .route(
+            "/me/upload-history",
+            get(uploads::list_history).delete(uploads::clear_history),
+        )
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             require_setup_done,
@@ -123,7 +133,11 @@ pub fn router(state: AppState) -> Router<AppState> {
             state,
             extract::session_layer,
         ))
-        .layer(middleware::map_response(no_store))
+        // Las respuestas de la API contienen datos de la cuenta: nunca se cachean.
+        .layer(SetResponseHeaderLayer::if_not_present(
+            CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        ))
 }
 
 async fn require_setup_done(
@@ -140,15 +154,6 @@ async fn require_setup_done(
         .into_response(),
         Err(error) => error.into_response(),
     }
-}
-
-/// Las respuestas de la API contienen datos de la cuenta: nunca se cachean.
-async fn no_store(mut response: Response) -> Response {
-    response
-        .headers_mut()
-        .entry(CACHE_CONTROL)
-        .or_insert(HeaderValue::from_static("no-store"));
-    response
 }
 
 impl IntoResponse for AppError {

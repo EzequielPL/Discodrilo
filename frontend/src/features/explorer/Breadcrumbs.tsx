@@ -1,12 +1,16 @@
-import { ChevronRight, Ellipsis, Folder, House } from "lucide-react";
+import { ChevronRight, Ellipsis, House } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
+import { FileIcon } from "@/components/ui/FileIcon";
 import { crumbs, explorerHref, type Crumb } from "./paths";
+import { useFolderMenu } from "./useFolderMenu";
 
 interface BreadcrumbsProps {
   shareId: string;
   shareName: string;
   path: string;
+  /** Si el menú contextual de cada miga ofrece «Nueva carpeta» (§94). */
+  canEdit: boolean;
   compact: boolean;
 }
 
@@ -16,7 +20,8 @@ interface BreadcrumbsProps {
  * con enlaces de 44 px: `share › … › padre › actual`, donde «…» despliega los
  * niveles intermedios (el nombre completo de la carpeta actual está en el h1).
  */
-export function Breadcrumbs({ shareId, shareName, path, compact }: BreadcrumbsProps) {
+export function Breadcrumbs({ shareId, shareName, path, canEdit, compact }: BreadcrumbsProps) {
+  const folderMenu = useFolderMenu();
   const items: Crumb[] = [{ name: shareName, path: "" }, ...crumbs(path)];
   const hidden = compact && items.length > 3 ? items.slice(1, -2) : [];
   const visible = hidden.length > 0 ? [items[0]!, ...items.slice(-2)] : items;
@@ -61,6 +66,12 @@ export function Breadcrumbs({ shareId, shareName, path, compact }: BreadcrumbsPr
                 to={explorerHref(shareId, item.path)}
                 aria-current={last ? "page" : undefined}
                 title={item.name}
+                onContextMenu={folderMenu.openFor({
+                  shareId,
+                  path: item.path,
+                  name: item.name,
+                  canEdit,
+                })}
                 className={`inline-flex ${height} min-w-0 items-center rounded-sm px-1 hover:text-accent ${
                   compact ? "max-w-full" : "max-w-48"
                 } ${last ? "font-semibold text-fg" : "text-muted"}`}
@@ -71,6 +82,7 @@ export function Breadcrumbs({ shareId, shareName, path, compact }: BreadcrumbsPr
           ];
         })}
       </ol>
+      {folderMenu.menu}
     </nav>
   );
 }
@@ -133,7 +145,7 @@ function HiddenLevels({ shareId, items }: { shareId: string; items: Crumb[] }) {
                 onClick={() => setOpen(false)}
                 className="flex min-h-11 items-center gap-2 rounded-sm px-3 text-sm text-fg hover:bg-selection"
               >
-                <Folder aria-hidden="true" className="size-4 shrink-0 text-muted" />
+                <FileIcon name="folder" className="size-4" />
                 <span className="truncate">{item.name}</span>
               </Link>
             </li>

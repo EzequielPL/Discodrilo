@@ -13,7 +13,7 @@ Fuentes: `docs/REQUIREMENTS.md` §7 (normativa), `docs/UI_SPECIFICATION.md`,
 - `src/app/` — arranque, router, proveedores (QueryClient) y layout.
 - `src/features/<dominio>/` — pantallas y lógica de un dominio
   (`auth`, `explorer`, `transfers`, `trash`, `users`, `account`).
-- `src/components/ui/` — primitivas accesibles reutilizables (sobre Radix).
+- `src/components/ui/` — primitivas accesibles reutilizables (propias, sin Radix).
 - `src/lib/` — cliente API y utilidades. `src/types/` — tipos del contrato API.
 - `src/styles/` — tokens Tailwind del sistema visual.
 

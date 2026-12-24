@@ -24,7 +24,6 @@ import {
   type PointerEvent,
   type SyntheticEvent,
 } from "react";
-import { useUploadPanelSpace } from "@/features/transfers/panelSpace";
 import { useRemPx } from "@/lib/rootScale";
 import type { Entry, SortKey, SortOrder } from "@/types/api";
 import { dateText, kindLabel, sizeText } from "./describe";
@@ -41,8 +40,6 @@ const ROW_REM = 3;
 const COMPACT_ROW_REM = 3.75;
 const BOTTOM_GAP_REM = 1.5;
 const MIN_BOX_HEIGHT_REM = 18;
-/** Separación entre la última fila y el panel de subidas. */
-const PANEL_GAP_REM = 0.5;
 const LONG_PRESS_MS = 500;
 const LONG_PRESS_TOLERANCE = 10;
 /** Filas que faltan por ver cuando se pide la página siguiente. */
@@ -105,6 +102,8 @@ interface EntryGridProps {
    * selección, pasa a ser la única seleccionada.
    */
   onRowContextMenu?: (entry: Entry, offset: MenuPoint, row: HTMLElement) => void;
+  /** Lo mismo sobre la cabecera de columnas (ADR 0027 §94). */
+  onHeaderContextMenu?: (event: MouseEvent<HTMLElement>) => void;
   /** Ruta que debe recibir el foco cuando aparezca en el listado (p. ej. una carpeta nueva). */
   focusPath?: string | null;
   onFocusHandled?: () => void;
@@ -159,6 +158,7 @@ export function EntryGrid({
   onKeyCommand,
   onRowMenu,
   onRowContextMenu,
+  onHeaderContextMenu,
   focusPath = null,
   onFocusHandled,
   highlightPath = null,
@@ -194,7 +194,6 @@ export function EntryGrid({
   // virtualizador de ventana). Escritorio: alto máximo de la caja.
   const [listOffset, setListOffset] = useState(0);
   const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
-  const [boxTop, setBoxTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
 
   useEffect(() => {
@@ -216,7 +215,6 @@ export function EntryGrid({
     const box = scrollRef.current;
     if (!box) return;
     const top = box.getBoundingClientRect().top + window.scrollY;
-    setBoxTop(Math.round(top));
     setMaxHeight(
       Math.max(
         Math.round(MIN_BOX_HEIGHT_REM * rem),
@@ -224,18 +222,6 @@ export function EntryGrid({
       ),
     );
   });
-
-  // Escritorio: el panel de subidas flota abajo a la derecha (ADR 0027 §58). Si
-  // las filas llegarían bajo él, se reserva al final de la lista lo que tapa,
-  // para que la última fila se pueda ver y pulsar; si caben por encima, nada.
-  const panelSpace = useUploadPanelSpace();
-  const panelGap = PANEL_GAP_REM * rem;
-  const reachesPanel =
-    boxTop + headerHeight + entries.length * rowHeight > viewportHeight - panelSpace - panelGap;
-  const panelReserve =
-    !compact && panelSpace > 0 && reachesPanel
-      ? Math.max(0, Math.ceil(panelSpace + panelGap - BOTTOM_GAP_REM * rem))
-      : 0;
 
   const boxVirtualizer = useVirtualizer({
     enabled: !compact,
@@ -245,7 +231,6 @@ export function EntryGrid({
     overscan: 8,
     // La cabecera de columnas fija ocupa la primera fila de la caja.
     scrollMargin: headerHeight,
-    paddingEnd: panelReserve,
     rangeExtractor,
   });
   const windowVirtualizer = useWindowVirtualizer({
@@ -374,7 +359,7 @@ export function EntryGrid({
   /**
    * Abre el menú contextual sobre una fila, en el punto del puntero o (sin
    * `point`, desde el teclado) bajo la fila, tras la casilla. Devuelve false si
-   * no hay menú (móvil o enlace no disponible): queda el del navegador.
+   * no hay menú (móvil o enlace no disponible).
    */
   function openContextMenu(index: number, row: HTMLElement, point?: MenuPoint): boolean {
     const entry = entries[index];
@@ -538,6 +523,7 @@ export function EntryGrid({
             <div
               role="row"
               aria-rowindex={1}
+              onContextMenu={onHeaderContextMenu}
               className={`${COLUMNS_CLASS} h-row border-b border-line text-sm font-medium`}
             >
               <div role="columnheader" className="flex self-stretch">

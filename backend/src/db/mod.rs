@@ -6,6 +6,7 @@ pub mod sessions;
 pub mod shares;
 pub mod tokens;
 pub mod trash;
+pub mod upload_history;
 pub mod uploads;
 pub mod users;
 

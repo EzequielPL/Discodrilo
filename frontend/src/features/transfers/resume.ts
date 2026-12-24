@@ -22,8 +22,24 @@ export function hasStoredUpload(shareId: string, path: string, file: File): bool
   return false;
 }
 
-export function forgetStored(fingerprint: string) {
-  forgetByPrefix(`tus::${fingerprint}::`);
+export function forgetStored(fingerprint: string | undefined) {
+  if (fingerprint) forgetByPrefix(`tus::${fingerprint}::`);
+}
+
+/** URL de las subidas sin terminar que este navegador recuerda. */
+export function storedUploadUrls(): string[] {
+  const urls: string[] = [];
+  try {
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (!key?.startsWith("tus::discodrilo::")) continue;
+      const stored = JSON.parse(localStorage.getItem(key) ?? "null") as { uploadUrl?: unknown } | null;
+      if (typeof stored?.uploadUrl === "string") urls.push(stored.uploadUrl);
+    }
+  } catch {
+    // Sin almacenamiento local (o con datos ajenos) basta con lo que haya.
+  }
+  return urls;
 }
 
 /** Olvida todas las subidas de Discodrilo guardadas en este navegador (al cerrar sesión). */

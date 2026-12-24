@@ -1,17 +1,15 @@
 openapi: 3.1.0
 info:
   title: Discodrilo API
-  version: 1.0.0
+  version: 1.0.1
   license:
     name: MIT
     identifier: MIT
   description: |
     API REST de Discodrilo. Los endpoints de las fases 1 (setup, auth, me, admin y
     GET /shares), 2 (listado, info, búsqueda, descarga y ZIP), 3 (crear
-    carpeta, renombrar, mover, papelera y borrado definitivo) y 4 (subida
-    reanudable tus y plan de subida) están completos. La previsualización
-    conserva solo la ruta y el resumen; sus esquemas se completan en la fase que
-    la implementa (skill discodrilo-backend-dominio).
+    carpeta, renombrar, mover, papelera y borrado definitivo), 4 (subida
+    reanudable tus y plan de subida) y 5 (previsualización) están completos.
 
     Convenciones: JSON salvo transferencias; rutas relativas al share
     separadas por "/", raíz ""; tamaños en bytes; fechas RFC 3339 UTC con
@@ -362,6 +360,76 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
           description: "NOT_FOUND: el token no existe, ya está revocado o es de otro usuario."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
+
+  /me/upload-history:
+    get:
+      tags: [uploads]
+      operationId: listUploadHistory
+      summary: Historial de las subidas terminadas del usuario.
+      description: |
+        Solo las propias, también para el admin, ordenadas por `finished_at`
+        descendente (empates por `id`). Incluye las de shares sin montar o a los
+        que ya no se tiene acceso. Se conservan las 5000 últimas de cada usuario;
+        lo que no llegó a crear una subida no se anota. El cursor es opaco y
+        codifica la última entrada devuelta.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Entradas por página.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          description: Valor `next_cursor` de la página anterior; se omite para la primera.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Página del historial.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadHistoryPage"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: `limit` fuera de rango o cursor no válido."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [uploads]
+      operationId: clearUploadHistory
+      summary: Borra el historial de subidas del usuario.
+      description: No toca los archivos subidos ni las subidas en curso.
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token ausente o distinto del de la sesión."
         "409":
           $ref: "#/components/responses/Error"
           description: "SETUP_REQUIRED: falta crear el primer admin."
@@ -1446,6 +1514,85 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /trash:
+    get:
+      tags: [trash]
+      operationId: listAllTrash
+      summary: Papelera de todos los shares en los que el usuario puede restaurar.
+      description: |
+        Junta las entradas de los shares montados y escribibles en los que el
+        usuario tiene `edit` (el admin, todos), con el mismo orden y cursor que
+        `GET /shares/{share_id}/trash`. Los demás shares se omiten sin error; si no
+        hay ninguno, las listas van vacías.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Entradas por página.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 200
+        - name: cursor
+          in: query
+          required: false
+          description: Valor `next_cursor` de la página anterior; se omite para la primera.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Página de la papelera y recuento por share.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AllTrashPage"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: `limit` fuera de rango o cursor no válido."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [trash]
+      operationId: emptyAllTrash
+      summary: Vacía la papelera de todos los shares; solo admin.
+      description: |
+        Como `DELETE /shares/{share_id}/trash` en cada share montado y escribible;
+        los demás se omiten sin error. Un fallo no detiene el resto: se cuenta en
+        `failed`.
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Recuento de entradas purgadas y fallidas, sumando todos los shares.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyTrashResult"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido o el usuario no es admin."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
+
   /shares/{share_id}/trash:
     parameters:
       - $ref: "#/components/parameters/ShareId"
@@ -1859,6 +2006,9 @@ paths:
         `Upload-Offset` son los bytes confirmados (persistidos con `fsync`); el
         cliente reanuda desde ahí. Otro usuario (también el admin) recibe 404.
         Como `GET`, no exige permisos sobre el share.
+
+        `Upload-Metadata` devuelve `share_id`, `path` y `policy`; las demás claves
+        enviadas al crear (como `filename`) no se guardan.
       parameters:
         - $ref: "#/components/parameters/TusResumable"
       responses:
@@ -1869,6 +2019,8 @@ paths:
               $ref: "#/components/headers/UploadOffset"
             Upload-Length:
               $ref: "#/components/headers/UploadLength"
+            Upload-Metadata:
+              $ref: "#/components/headers/UploadMetadata"
             Tus-Resumable:
               $ref: "#/components/headers/TusResumable"
             Cache-Control:
@@ -1884,6 +2036,64 @@ paths:
           description: "Falta `Tus-Resumable: 1.0.0` (sin cuerpo; lleva `Tus-Version`)."
         default:
           $ref: "#/components/responses/ErrorHead"
+    post:
+      tags: [uploads]
+      operationId: tusMethodOverride
+      summary: "tus: `PATCH`, `DELETE` o `HEAD` enviados como `POST`."
+      description: |
+        Para clientes cuya red no deja pasar esos métodos (tus 1.0). La petición se
+        trata como el método de `X-HTTP-Method-Override`: mismas cabeceras, cuerpo,
+        permisos y respuestas que `tusPatch`, `tusTerminate` o `tusHead`. Como todo
+        `POST`, exige `X-CSRF-Token`, también con `HEAD`.
+      parameters:
+        - $ref: "#/components/parameters/TusResumable"
+        - $ref: "#/components/parameters/CsrfHeader"
+        - name: X-HTTP-Method-Override
+          in: header
+          required: true
+          description: Método que se quiere usar, en mayúsculas.
+          schema:
+            type: string
+            enum: [PATCH, DELETE, HEAD]
+        - name: Upload-Offset
+          in: header
+          description: Obligatoria con `PATCH`; igual al offset confirmado.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+      requestBody:
+        description: Solo con `PATCH`.
+        content:
+          application/offset+octet-stream:
+            schema:
+              type: string
+              contentMediaType: application/octet-stream
+      responses:
+        "200":
+          description: Con `HEAD`, las mismas cabeceras que `tusHead`.
+          headers:
+            Upload-Offset:
+              $ref: "#/components/headers/UploadOffset"
+            Upload-Length:
+              $ref: "#/components/headers/UploadLength"
+            Upload-Metadata:
+              $ref: "#/components/headers/UploadMetadata"
+            Tus-Resumable:
+              $ref: "#/components/headers/TusResumable"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+        "204":
+          description: Con `PATCH`, bytes confirmados (con `Upload-Offset`); con `DELETE`, subida cancelada.
+          headers:
+            Tus-Resumable:
+              $ref: "#/components/headers/TusResumable"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+        "405":
+          description: Falta `X-HTTP-Method-Override` o pide otro método (sin cuerpo; lleva `Allow`).
+        default:
+          $ref: "#/components/responses/TusError"
     patch:
       tags: [uploads]
       operationId: tusPatch
@@ -1902,7 +2112,9 @@ paths:
         de la subida está en curso, otro responde `423 UPLOAD_LOCKED`; tras un
         corte de red el `PATCH` viejo puede retener la subida hasta esos 20 s.
 
-        Al confirmar el último byte se publica en la misma petición: se revalidan
+        Al confirmar el último byte se publica en la misma petición: se comprueban
+        otra vez el rol y el permiso actuales (si se retiró mientras llegaba el
+        cuerpo → 403, no se publica y los bytes quedan confirmados), se revalidan
         conflictos, se crean los padres que falten (las carpetas existentes se
         fusionan; un padre que es un archivo o un symlink es un conflicto) y se
         hace un `rename` atómico. Responde 204 aunque la subida quede en
@@ -2305,6 +2517,10 @@ components:
       schema:
         type: string
         const: creation,termination
+    UploadMetadata:
+      description: "Pares `clave valor-base64` separados por comas: `share_id`, `path` y `policy`."
+      schema:
+        type: string
     UploadOffset:
       description: Bytes confirmados (persistidos con `fsync`).
       schema:
@@ -3194,10 +3410,13 @@ components:
             $ref: "#/components/schemas/TrashResult"
     TrashEntry:
       type: object
-      required: [id, name, original_path, kind, deleted_by, deleted_at, purge_after, days_left]
+      required: [id, share_id, name, original_path, kind, deleted_by, deleted_at, purge_after, days_left]
       properties:
         id:
           $ref: "#/components/schemas/Id"
+        share_id:
+          $ref: "#/components/schemas/Id"
+          description: Share en el que está el elemento.
         name:
           type: string
           description: Nombre original (último componente de `original_path`).
@@ -3236,6 +3455,32 @@ components:
           oneOf:
             - type: string
             - type: "null"
+    AllTrashPage:
+      type: object
+      required: [entries, next_cursor, counts]
+      properties:
+        entries:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/TrashEntry"
+        next_cursor:
+          description: Cursor opaco de la página siguiente; null en la última.
+          oneOf:
+            - type: string
+            - type: "null"
+        counts:
+          type: array
+          description: Entradas de cada share en total, no solo en esta página; los que no tienen ninguna no aparecen.
+          items:
+            type: object
+            required: [share_id, count]
+            properties:
+              share_id:
+                $ref: "#/components/schemas/Id"
+              count:
+                type: integer
+                minimum: 1
     RestoreResult:
       type: object
       required: [path, renamed]
@@ -3324,6 +3569,47 @@ components:
       properties:
         policy:
           $ref: "#/components/schemas/UploadPolicy"
+    UploadHistoryEntry:
+      type: object
+      required: [id, share_id, path, length, result, finished_at]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+          description: Id de la subida.
+        share_id:
+          $ref: "#/components/schemas/Id"
+        path:
+          type: string
+          description: |
+            Ruta relativa al share con la que se publicó, o la pedida si no se
+            publicó. El archivo puede haberse movido o borrado después.
+        length:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Tamaño del archivo en bytes.
+        result:
+          type: string
+          description: |
+            `completed`; `cancelled` (la canceló el usuario) o `abandoned` (se
+            borró sin terminar: 24 h sin actividad o staging perdido).
+          enum: [completed, cancelled, abandoned]
+        finished_at:
+          $ref: "#/components/schemas/Timestamp"
+    UploadHistoryPage:
+      type: object
+      required: [entries, next_cursor]
+      properties:
+        entries:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/UploadHistoryEntry"
+        next_cursor:
+          description: Cursor opaco de la página siguiente; null en la última.
+          oneOf:
+            - type: string
+            - type: "null"
     UploadPlanRequest:
       type: object
       additionalProperties: false

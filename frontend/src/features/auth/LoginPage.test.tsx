@@ -14,7 +14,7 @@ describe("Login", () => {
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Bienvenido a Discodrilo");
     expect(screen.getByText("Entra con tu usuario y contraseña.")).toBeInTheDocument();
-    expect(screen.getByRole("banner")).toHaveTextContent("discodrilo");
+    expect(within(screen.getByRole("banner")).getByRole("img", { name: "discodrilo" })).toBeInTheDocument();
     expect(within(screen.getByRole("main")).getByRole("button", { name: "Entrar" })).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe("Iniciar sesión — Discodrilo"));
     // La ilustración es SVG en línea (sin recursos externos) y no se anuncia.

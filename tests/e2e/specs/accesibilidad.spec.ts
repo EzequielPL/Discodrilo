@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type TestInfo, expect, test } from "@playwright/test";
-import { apiAs, explorerUrl, row, shareId, testFolder } from "../support/api";
+import { API, apiAs, explorerUrl, openSearch, row, shareId, testFolder } from "../support/api";
 import { expectNoSeriousViolations } from "../support/axe";
 import { USERS, authFile } from "../support/entorno";
 
@@ -41,7 +41,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     test.describe("admin", () => {
       test.use({ storageState: authFile("admin") });
 
-      test("inicio, explorador, visor y panel de subidas", async ({ page }, info) => {
+      test("inicio, explorador, visor, panel de subidas y transferencias", async ({ page }, info) => {
         await page.goto("/");
         await expect(page.getByRole("heading", { name: "Carpetas compartidas", level: 1 })).toBeVisible();
         await expectNoSeriousViolations(page, "inicio");
@@ -50,7 +50,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(row(page, "notas.txt")).toBeVisible();
         await expectNoSeriousViolations(page, "explorador");
 
-        await page.getByRole("searchbox", { name: /Buscar en/ }).fill("notas");
+        await (await openSearch(page)).fill("notas");
         await expect(page.getByRole("list", { name: "Resultados" })).toBeVisible();
         await expectNoSeriousViolations(page, "búsqueda");
 
@@ -61,19 +61,34 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(page.getByText("No se puede previsualizar")).toBeVisible();
         await expectNoSeriousViolations(page, "visor (no previsualizable)");
 
-        await page.goto("/cuenta");
-        await page
-          .getByRole("navigation", { name: "Principal" })
-          .getByRole("button", { name: /Transferencias/ })
-          .click();
-        await expect(page.getByRole("region", { name: "Subidas" })).toBeVisible();
+        await page.goto(explorerUrl(await shareId(), notesFolder(info, `panel-${colorScheme}`)));
+        await page.getByTestId("subir-archivos").setInputFiles({
+          name: "subida.txt",
+          mimeType: "text/plain",
+          buffer: Buffer.from("hola\n"),
+        });
+        const panel = page.getByRole("region", { name: "Subidas" });
+        await expect(panel.getByText("Completado", { exact: true })).toBeVisible();
         await expectNoSeriousViolations(page, "panel de subidas");
+
+        await page.goto("/transferencias");
+        await expect(page.getByRole("list", { name: "Historial de subidas" })).toBeVisible();
+        await expectNoSeriousViolations(page, "transferencias");
       });
 
-      test("papelera, mi cuenta, usuarios, usuario y 404", async ({ page }) => {
+      test("papelera, mi cuenta, usuarios, usuario y 404", async ({ page }, info) => {
+        // Con algo dentro: vacía no hay filtro ni lista.
+        const session = await apiAs("admin");
+        const folder = notesFolder(info, `papelera-${colorScheme}`);
+        const moved = await session.api.post(`${API}/shares/${await shareId()}/trash`, {
+          headers: { "X-CSRF-Token": session.csrf },
+          data: { paths: [`${folder}/notas.txt`] },
+        });
+        expect(moved.ok()).toBe(true);
+        await session.api.dispose();
         await page.goto("/papelera");
         await expect(page.getByRole("heading", { name: "Papelera", level: 1 })).toBeVisible();
-        await expect(page.getByLabel("Carpeta compartida")).toBeVisible();
+        await expect(page.getByRole("radiogroup", { name: "Filtrar por carpeta" })).toBeVisible();
         await expectNoSeriousViolations(page, "papelera");
 
         await page.goto("/cuenta");
@@ -129,6 +144,11 @@ for (const colorScheme of ["light", "dark"] as const) {
         await row(page, "notas.txt").click({ button: "right" });
         await expect(page.getByRole("menu", { name: "Acciones de notas.txt" })).toBeVisible();
         await expectNoSeriousViolations(page, "menú contextual");
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        await page.getByRole("columnheader", { name: "Tipo" }).click({ button: "right" });
+        await expect(page.getByRole("menu", { name: /^Acciones de la carpeta/ })).toBeVisible();
+        await expectNoSeriousViolations(page, "menú contextual de la carpeta");
         await page.keyboard.press("Escape");
       });
     });

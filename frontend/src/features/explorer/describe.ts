@@ -64,6 +64,7 @@ export type IconKind =
   | "image"
   | "video"
   | "audio"
+  | "pdf"
   | "text"
   | "archive"
   | "code"
@@ -81,6 +82,7 @@ export function iconKind(entry: Entry): IconKind {
   if (label === "Archivo comprimido") return "archive";
   if (label === "Hoja de cálculo") return "sheet";
   if (["Código", "JSON", "XML", "HTML"].includes(label)) return "code";
-  if (mime.startsWith("text/") || label === "PDF" || label === "Documento") return "text";
+  if (label === "PDF") return "pdf";
+  if (mime.startsWith("text/") || label === "Documento") return "text";
   return "file";
 }

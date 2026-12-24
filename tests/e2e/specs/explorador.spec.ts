@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { API, apiAs, explorerUrl, isMobile, row, shareId } from "../support/api";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { API, apiAs, explorerUrl, isMobile, openSearch, row, shareId, testFolder } from "../support/api";
 import { authFile, SHARES, type Role } from "../support/entorno";
 
 const EDIT_ACTIONS = ["Nueva carpeta", "Renombrar", "Mover", "Eliminar"];
@@ -9,6 +11,60 @@ async function openDocs(page: Page) {
   await expect(page.getByRole("heading", { name: SHARES.documentos, level: 1 })).toBeVisible();
   await expect(row(page, "notas.txt")).toBeVisible();
 }
+
+test.describe("abrir carpetas", () => {
+  test.use({ storageState: authFile("editora") });
+
+  test("doble clic abre la carpeta pulsada: la barra no cambia de alto al seleccionar", async ({
+    page,
+  }, info) => {
+    test.skip(isMobile(info), "Solo escritorio: en móvil se abre con un toque.");
+    const folder = testFolder(info, "doble-clic");
+    for (const name of ["uno", "dos", "tres", "cuatro"]) mkdirSync(join(folder.dir, name), { recursive: true });
+    const url = explorerUrl(await shareId(), folder.path);
+    const toolbar = page.getByRole("toolbar", { name: "Acciones" });
+    for (const width of [768, 1024, 1280, 1366, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(url);
+      const target = row(page, "tres");
+      await expect(target).toBeVisible();
+      const height = (await toolbar.boundingBox())!.height;
+
+      // Dos clics con el ratón en el mismo punto, dejando que la barra se pinte entre
+      // ellos: `dblclick()` podría terminar antes de que React la actualizara.
+      const box = (await target.boundingBox())!;
+      await page.mouse.move(box.x + 120, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect(toolbar.getByRole("group", { name: "Selección" })).toBeVisible();
+      expect((await toolbar.boundingBox())!.height, `alto a ${width} px`).toBe(height);
+      expect(
+        await toolbar.evaluate((element) => element.scrollWidth - element.clientWidth),
+        `desborde a ${width} px`,
+      ).toBeLessThanOrEqual(0);
+      await page.mouse.down({ clickCount: 2 });
+      await page.mouse.up({ clickCount: 2 });
+      await expect(page.getByRole("heading", { level: 1 }), `a ${width} px`).toHaveText("tres");
+    }
+  });
+
+  test("una carpeta con punto se abre, se recarga y admite enlace directo", async ({ page }, info) => {
+    const folder = testFolder(info, "con-punto");
+    const dir = join(folder.dir, "Dr. House");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "episodio.txt"), "1\n");
+    const id = await shareId();
+    await page.goto(explorerUrl(id, folder.path));
+    if (isMobile(info)) await row(page, "Dr. House").click();
+    else await row(page, "Dr. House").dblclick();
+    await expect(row(page, "episodio.txt")).toBeVisible();
+    await page.reload();
+    await expect(row(page, "episodio.txt")).toBeVisible();
+    const response = await page.goto(explorerUrl(id, `${folder.path}/Dr. House`));
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dr. House");
+  });
+});
 
 for (const role of ["admin", "editora"] as const satisfies Role[]) {
   test.describe(`explorador como ${role}`, () => {
@@ -107,11 +163,109 @@ for (const role of ["admin", "editora"] as const satisfies Role[]) {
       await page.getByRole("heading", { level: 1 }).click();
       await expect(menu).toBeHidden();
     });
+
+    test("menú contextual en la cabecera, sobre la carpeta o la selección (§94)", async ({
+      page,
+    }, info) => {
+      test.skip(isMobile(info), "En móvil no hay cabecera de columnas.");
+      const folder = testFolder(info, `cabecera-${role}`, { "a.txt": "a", "b.txt": "b" });
+      await page.goto(explorerUrl(await shareId(), folder.path));
+      await expect(row(page, "a.txt")).toBeVisible();
+      const header = page.getByRole("columnheader", { name: "Tipo" });
+      const ofFolder = page.getByRole("menu", { name: `Acciones de la carpeta ${folder.name}` });
+      await header.click({ button: "right" });
+      await expect(ofFolder.getByRole("menuitem")).toHaveCount(3);
+      await ofFolder.getByRole("menuitem", { name: "Seleccionar todo" }).click();
+      await expect(row(page, "a.txt")).toBeFocused();
+
+      // Con todo seleccionado, el mismo sitio ofrece las acciones de la selección.
+      await header.click({ button: "right" });
+      const ofSelection = page.getByRole("menu", { name: "Acciones de 2 elementos" });
+      await expect(ofSelection.getByRole("menuitem", { name: "Eliminar" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(ofSelection).toBeHidden();
+
+      // Desde el teclado, en un botón de la cabecera; Escape devuelve el foco a él.
+      const sort = page.getByRole("button", { name: "Nombre", exact: true });
+      await sort.focus();
+      await page.keyboard.press("Shift+F10");
+      await expect(ofSelection).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(sort).toBeFocused();
+
+      // En la miga de la carpeta: Nueva carpeta la crea dentro y sale en el listado.
+      const crumb = page
+        .getByRole("navigation", { name: "Ruta" })
+        .getByRole("link", { name: folder.name });
+      await crumb.click({ button: "right" });
+      await ofFolder.getByRole("menuitem", { name: "Nueva carpeta" }).click();
+      const dialog = page.getByRole("dialog", { name: `Nueva carpeta en «${folder.name}»` });
+      await dialog.getByLabel("Nombre de la carpeta").fill("Desde el menú");
+      await page.keyboard.press("Enter");
+      await expect(row(page, "Desde el menú")).toBeVisible();
+
+      // En Inicio, el mismo diálogo para la carpeta compartida; se cancela.
+      await page.goto("/");
+      const card = page
+        .getByRole("list", { name: "Carpetas compartidas" })
+        .getByRole("link", { name: SHARES.documentos });
+      await card.click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Nueva carpeta" }).click();
+      await expect(
+        page.getByRole("dialog", { name: `Nueva carpeta en «${SHARES.documentos}»` }),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(card).toBeFocused();
+    });
   });
 }
 
 test.describe("explorador como lector (`ver`)", () => {
   test.use({ storageState: authFile("lector") });
+
+  test("menú contextual de las carpetas en Inicio, menú lateral y migas; el del navegador, no (§94)", async ({
+    page,
+  }, info) => {
+    test.skip(isMobile(info), "Solo escritorio.");
+    // Se apunta si algún clic derecho dejó pasar el menú del navegador.
+    await page.addInitScript(() => {
+      window.addEventListener("contextmenu", (event) =>
+        setTimeout(() => (document.documentElement.dataset.nativo = String(!event.defaultPrevented))),
+      );
+    });
+    const native = () => page.locator("html").getAttribute("data-nativo");
+    await page.goto("/");
+    const card = page
+      .getByRole("list", { name: "Carpetas compartidas" })
+      .getByRole("link", { name: SHARES.documentos });
+    const menu = page.getByRole("menu", { name: `Acciones de la carpeta ${SHARES.documentos}` });
+    await card.click({ button: "right" });
+    await expect(menu.getByRole("menuitem")).toHaveText(["Abrir", "Descargar carpeta"]);
+    await page.keyboard.press("Escape");
+    await expect(card).toBeFocused();
+    await page.keyboard.press("Shift+F10");
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // Fuera de las carpetas no sale ningún menú; en un campo de texto, el del navegador.
+    await page.getByRole("heading", { level: 1 }).click({ button: "right" });
+    await expect.poll(native).toBe("false");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await page.goto("/cuenta");
+    await page.locator('input[type="password"]').first().click({ button: "right" });
+    await expect.poll(native).toBe("true");
+
+    const nav = page.getByRole("navigation", { name: "Principal" });
+    await nav.getByRole("link", { name: SHARES.documentos }).click({ button: "right" });
+    await menu.getByRole("menuitem", { name: "Abrir" }).click();
+    await expect(page.getByRole("heading", { name: SHARES.documentos, level: 1 })).toBeVisible();
+
+    const crumb = page.getByRole("navigation", { name: "Ruta" }).getByRole("link", { name: SHARES.documentos });
+    await crumb.click({ button: "right" });
+    const download = page.waitForEvent("download");
+    await menu.getByRole("menuitem", { name: "Descargar carpeta" }).click();
+    expect((await download).suggestedFilename()).toMatch(/\.zip$/);
+  });
 
   test("solo ve, busca y descarga: sin acciones de edición", async ({ page }, info) => {
     await openDocs(page);
@@ -137,7 +291,7 @@ test.describe("explorador como lector (`ver`)", () => {
     }
 
     // Búsqueda: resultados con la carpeta que los contiene (ADR 0027 §39).
-    const box = page.getByRole("searchbox", { name: /Buscar en/ });
+    const box = await openSearch(page);
     await expect(box).toHaveAttribute("placeholder", `Buscar en ${SHARES.documentos}…`);
     await box.fill("notas");
     const results = page.getByRole("list", { name: "Resultados" });
@@ -146,10 +300,15 @@ test.describe("explorador como lector (`ver`)", () => {
     // Visible: la carpeta («en» solo para lectores de pantalla).
     await expect(results.getByText(/^en Documentos\/Visor$/)).toBeVisible();
     await expect(results.getByRole("button", { name: /^notas\.txt en Documentos(?!\/)/ })).toBeVisible();
-    await page.getByRole("searchbox", { name: /Buscar en/ }).fill("no-existe-nada");
+    await box.fill("no-existe-nada");
     await expect(
       page.getByRole("heading", { name: `No hay resultados para «no-existe-nada» en ${SHARES.documentos}` }),
     ).toBeVisible();
+    // La primera vez Escape borra lo escrito; la segunda, cierra.
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveValue("");
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
 
     // Sin otras carpetas: el menú lateral solo ofrece Documentos y no hay Usuarios.
     // En móvil la franja no lista carpetas (ADR 0027 §64).

@@ -34,8 +34,9 @@ impl Client {
         let peer = peer.map_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED), |p| p.ip());
         let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
         let trusted = &state.config.trusted_proxies;
+        let forwarded_for = network::forwarded_for(headers);
         Self {
-            ip: network::client_ip(peer, header("x-forwarded-for"), trusted),
+            ip: network::client_ip(peer, forwarded_for.as_deref(), trusted),
             https: network::is_https(peer, header("x-forwarded-proto"), trusted),
         }
     }

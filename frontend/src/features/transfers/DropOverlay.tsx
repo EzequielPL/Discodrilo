@@ -1,6 +1,7 @@
 import { Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useToast } from "@/components/ui/Toast";
 import { hasFiles } from "./fileDrop";
 import { collectDropped, entriesFromDataTransfer, type Picked } from "./files";
 
@@ -20,10 +21,13 @@ export function DropOverlay({
 }) {
   const [active, setActive] = useState(false);
   const depth = useRef(0);
+  const toast = useToast();
   const onDropRef = useRef(onDrop);
+  const toastRef = useRef(toast);
 
   useEffect(() => {
     onDropRef.current = onDrop;
+    toastRef.current = toast;
   });
 
   useEffect(() => {
@@ -51,9 +55,16 @@ export function DropOverlay({
       setActive(false);
       // Las entradas solo están disponibles durante el evento.
       const roots = entriesFromDataTransfer(event.dataTransfer);
-      void collectDropped(roots).then((picked) => {
-        if (picked.files.length > 0 || picked.excluded > 0) onDropRef.current(picked);
-      });
+      collectDropped(roots).then(
+        (picked) => {
+          if (picked.files.length > 0 || picked.excluded > 0) onDropRef.current(picked);
+        },
+        // El navegador no pudo leer algo (sin permiso, o se movió mientras se soltaba).
+        () =>
+          toastRef.current.error(
+            "No se pudo leer lo que soltaste, así que no se subió nada. Comprueba que los archivos siguen ahí y que puedes abrirlos.",
+          ),
+      );
     }
     document.addEventListener("dragenter", onDragEnter);
     document.addEventListener("dragover", onDragOver);

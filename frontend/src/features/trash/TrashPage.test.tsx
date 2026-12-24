@@ -17,6 +17,7 @@ const SHARES = {
 function trashEntry(id: string, originalPath: string, extra: Partial<TrashEntry> = {}): TrashEntry {
   return {
     id,
+    share_id: "s1",
     name: originalPath.split("/").at(-1) ?? originalPath,
     original_path: originalPath,
     kind: "file",
@@ -34,15 +35,29 @@ const ENTRIES = [
   trashEntry("t3", "notas.txt", { days_left: 1 }),
 ];
 
+const TEMA = trashEntry("m1", "tema.mp3", { share_id: "s4" });
+
 function trashPage(entries: TrashEntry[], nextCursor: string | null = null): MockReply {
   return { body: { entries, next_cursor: nextCursor } };
+}
+
+/** `GET /trash`, con los recuentos de `all` (por defecto, los de la página). */
+function allTrash(entries: TrashEntry[], nextCursor: string | null = null, all = entries): MockReply {
+  const ids = [...new Set(all.map((entry) => entry.share_id))];
+  const counts = ids.map((id) => ({
+    share_id: id,
+    count: all.filter((entry) => entry.share_id === id).length,
+  }));
+  return { body: { entries, next_cursor: nextCursor, counts } };
 }
 
 function setup(routes: Parameters<typeof mockApi>[0] = {}, me = userMe, route = "/papelera") {
   const mock = mockApi({
     "GET /me": { body: me },
     "GET /shares": { body: SHARES },
+    "GET /trash": allTrash([...ENTRIES, TEMA]),
     "GET /shares/s1/trash": trashPage(ENTRIES),
+    "GET /shares/s4/trash": trashPage([TEMA]),
     ...routes,
   });
   return { ...mock, ...renderApp(route) };
@@ -56,6 +71,24 @@ async function item(name: string) {
   if (!found) throw new Error(`Sin elemento ${name}`);
   return found;
 }
+
+/** Opción del filtro por carpeta. */
+function chip(name: string) {
+  return screen.getByRole("radio", { name: new RegExp(`^${name}`) });
+}
+
+function filterNames() {
+  const group = screen.getByRole("radiogroup", { name: "Filtrar por carpeta" });
+  return within(group)
+    .getAllByRole("radio")
+    .map((radio) => {
+      const label = radio.closest("label")?.cloneNode(true) as HTMLElement;
+      label.querySelectorAll("[aria-hidden]").forEach((element) => element.remove());
+      return label.textContent;
+    });
+}
+
+afterEach(() => vi.restoreAllMocks());
 
 test("texto de días restantes", () => {
   expect(daysLeftText(0)).toBe("Se elimina hoy");
@@ -90,7 +123,7 @@ test("plurales al vaciar la papelera", () => {
   expect(emptiedText({ purged: 0, failed: 2 })).toBe("2 elementos no se pudieron eliminar.");
 });
 
-test("la navegación muestra Papelera entre Inicio y Usuarios", async () => {
+test("la navegación muestra Papelera entre Transferencias y Usuarios", async () => {
   setup({}, adminMe);
   const nav = await screen.findByRole("navigation", { name: "Principal" });
   // Aparece cuando llegan las carpetas y hay alguna con papelera.
@@ -102,6 +135,7 @@ test("la navegación muestra Papelera entre Inicio y Usuarios", async () => {
     .map((link) => link.textContent);
   expect(links).toEqual([
     "Inicio",
+    "Transferencias",
     "Papelera",
     "Usuarios",
     "Mi cuenta",
@@ -113,18 +147,12 @@ test("la navegación muestra Papelera entre Inicio y Usuarios", async () => {
   await waitFor(() => expect(document.title).toBe("Papelera — Discodrilo"));
 });
 
-test("selector con los shares editables y entradas con ruta, autor y días", async () => {
-  const { calls } = setup({ "GET /shares/s4/trash": trashPage([]) });
-  const select = await screen.findByLabelText("Carpeta compartida");
-  expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
-    "peliculas",
-    "musica",
-  ]);
-
-  // Aviso visible de la purga a los 30 días (RF-8).
-  expect(screen.getByText(/Puedes restaurar lo que elimines durante 30 días/)).toBeVisible();
+test("abre con lo de todas las carpetas: ruta, autor y días", async () => {
+  const { calls } = setup();
 
   const informe = await item("informe.pdf");
+  // Aviso visible de la purga a los 30 días (RF-8).
+  expect(screen.getByText(/Puedes restaurar lo que elimines durante 30 días/)).toBeVisible();
   expect(informe).toHaveTextContent("Ubicación original: peliculas/Documentos");
   expect(informe).not.toHaveTextContent("Documentos/informe.pdf");
   expect(informe).toHaveTextContent("Eliminado por luis");
@@ -133,18 +161,74 @@ test("selector con los shares editables y entradas con ruta, autor y días", asy
   expect(await item("Fotos")).toHaveTextContent("Eliminado por ana");
   expect(await item("notas.txt")).toHaveTextContent("Ubicación original: peliculas");
   expect(await item("notas.txt")).toHaveTextContent("Se elimina en 1 día");
+  // Cada elemento, con el nombre de su carpeta.
+  expect(await item("tema.mp3")).toHaveTextContent("Ubicación original: musica");
+  expect(screen.getByText("4 elementos")).toBeInTheDocument();
   // Iconos en gris, también las carpetas, como en el explorador (ADR 0027 §73).
   expect(informe.querySelector("svg")).toHaveClass("text-muted");
   expect((await item("Fotos")).querySelector("svg")).toHaveClass("text-muted");
-  expect(calls.find((c) => c.path === "/shares/s1/trash")?.params).toMatchObject({ limit: "100" });
+  expect(calls.find((c) => c.path === "/trash")?.params).toMatchObject({ limit: "100" });
 
   // Usuario sin rol admin: ni borrar definitivamente ni vaciar.
   expect(screen.queryByRole("button", { name: /Eliminar definitivamente/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Vaciar papelera" })).not.toBeInTheDocument();
+});
 
-  fireEvent.change(select, { target: { value: "s4" } });
-  expect(await screen.findByText("La papelera está vacía")).toBeInTheDocument();
+test("filtra por carpeta y vuelve a «Todas»", async () => {
+  const { calls } = setup();
+  await item("informe.pdf");
+  // Solo las que tienen algo, en el orden de las carpetas.
+  expect(filterNames()).toEqual(["Todas, 4 elementos", "peliculas, 3 elementos", "musica, 1 elemento"]);
+  expect(chip("Todas")).toBeChecked();
+
+  const musica = chip("musica");
+  musica.focus();
+  fireEvent.click(musica);
+  expect(await screen.findByText("musica · 1 elemento")).toBeInTheDocument();
+  expect(await item("tema.mp3")).toBeInTheDocument();
+  expect(screen.queryByText("informe.pdf")).not.toBeInTheDocument();
   expect(screen.getByTestId("location")).toHaveTextContent("/papelera?share=s4");
+  expect(chip("musica")).toBeChecked();
+  // La fila no se vuelve a crear mientras carga: el foco del teclado sigue ahí.
+  expect(musica).toHaveFocus();
+
+  fireEvent.click(chip("Todas"));
+  expect(await item("informe.pdf")).toBeInTheDocument();
+  expect(screen.getByTestId("location").textContent).toBe("/papelera");
+  expect(calls.some((c) => c.path === "/shares/s1/trash")).toBe(false);
+});
+
+test("las carpetas que no caben quedan tras «+N más»", async () => {
+  // La fila mide 300 px; cada opción, 80, y «+3 más», también.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(300);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 80, 36));
+  const shares = ["a", "b", "c", "d"].map((id) => ({ ...SHARES.shares[0], id, name: id }));
+  setup({
+    "GET /shares": { body: { shares } },
+    "GET /trash": allTrash(shares.map(({ id }) => trashEntry(`e-${id}`, `${id}.txt`, { share_id: id }))),
+    "GET /shares/d/trash": trashPage([trashEntry("e-d", "d.txt", { share_id: "d" })]),
+  });
+  await item("a.txt");
+  expect(filterNames()).toEqual(["Todas, 4 elementos", "a, 1 elemento"]);
+
+  fireEvent.click(screen.getByRole("button", { name: "+3 más" }));
+  expect(filterNames()).toHaveLength(5);
+  const less = screen.getByRole("button", { name: "Ver menos" });
+  expect(less).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(chip("d"));
+  expect(await screen.findByText("d · 1 elemento")).toBeInTheDocument();
+  fireEvent.click(less);
+  // La elegida sigue a la vista.
+  expect(filterNames()).toEqual(["Todas, 4 elementos", "d, 1 elemento"]);
+  expect(screen.getByRole("button", { name: "+3 más" })).toHaveAttribute("aria-expanded", "false");
+});
+
+test("con una sola carpeta no hay filtro y se puede vaciar", async () => {
+  setup({ "GET /shares": { body: { shares: [SHARES.shares[0]] } }, "GET /trash": allTrash(ENTRIES) }, adminMe);
+  expect(await item("informe.pdf")).toBeInTheDocument();
+  expect(screen.getByText("3 elementos")).toBeInTheDocument();
+  expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Vaciar papelera" })).toBeInTheDocument();
 });
 
 test("restaurar muestra la ruta final y avisa si se renombró", async () => {
@@ -198,13 +282,18 @@ test("admin: borrar definitivamente una entrada y vaciar la papelera", async () 
   expect(purge).toHaveTextContent("");
   fireEvent.click(purge);
   const confirm = screen.getByRole("dialog", { name: "Eliminar «Fotos» definitivamente" });
-  expect(confirm).toHaveTextContent("No se puede deshacer.");
+  expect(within(confirm).getByRole("status")).toHaveTextContent("No se puede deshacer.");
   fireEvent.click(within(confirm).getByRole("button", { name: "Eliminar definitivamente" }));
   expect(await toasts().findByText("«Fotos» se eliminó definitivamente.")).toBeInTheDocument();
   expect(calls.some((c) => c.method === "DELETE" && c.path === "/shares/s1/trash/t2")).toBe(true);
 
+  // Con una carpeta elegida se vacía solo esa.
+  fireEvent.click(chip("peliculas"));
+  await screen.findByText("peliculas · 3 elementos");
   fireEvent.click(screen.getByRole("button", { name: "Vaciar papelera" }));
   const empty = screen.getByRole("dialog", { name: "Vaciar papelera" });
+  expect(empty).toHaveTextContent("todos los elementos de la papelera de «peliculas»");
+  expect(within(empty).getByRole("status")).toHaveTextContent("No se puede deshacer.");
   fireEvent.click(within(empty).getByRole("button", { name: "Vaciar papelera" }));
   expect(
     await toasts("assertive").findByText(
@@ -213,19 +302,73 @@ test("admin: borrar definitivamente una entrada y vaciar la papelera", async () 
   ).toBeInTheDocument();
   const emptyCall = calls.find((c) => c.method === "DELETE" && c.path === "/shares/s1/trash");
   expect(emptyCall?.headers["X-CSRF-Token"]).toBe("csrf-ana");
+  expect(calls.some((c) => c.method === "DELETE" && c.path === "/trash")).toBe(false);
+});
+
+test("admin: con «Todas» se vacían todas las carpetas", async () => {
+  let emptied = false;
+  const { calls } = setup(
+    {
+      "GET /trash": () => (emptied ? allTrash([]) : allTrash([...ENTRIES, TEMA])),
+      "DELETE /trash": () => {
+        emptied = true;
+        return { body: { purged: 4, failed: 0 } };
+      },
+    },
+    adminMe,
+  );
+  await item("informe.pdf");
+  const open = () => fireEvent.click(screen.getByRole("button", { name: "Vaciar papelera" }));
+  const dialog = () =>
+    screen.getByRole("dialog", { name: "Vaciar la papelera de todas las carpetas" });
+
+  open();
+  expect(dialog()).toHaveTextContent(
+    "Se eliminará definitivamente todo lo que hay en la papelera: 4 elementos en 2 carpetas.",
+  );
+  expect(within(dialog()).getByRole("status")).toHaveTextContent("No se puede deshacer.");
+  fireEvent.click(within(dialog()).getByRole("button", { name: "Cancelar" }));
+  expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+
+  open();
+  fireEvent.click(within(dialog()).getByRole("button", { name: "Vaciar todo" }));
+  expect(
+    await toasts().findByText("Papelera vaciada. Se eliminaron 4 elementos."),
+  ).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "La papelera está vacía" })).toBeInTheDocument();
+  expect(calls.filter((c) => c.method === "DELETE").map((c) => c.path)).toEqual(["/trash"]);
+});
+
+test("si falla al vaciar todas, el diálogo lo dice y la lista se actualiza", async () => {
+  const { calls } = setup(
+    { "DELETE /trash": apiError(500, "INTERNAL_ERROR", "Error interno.") },
+    adminMe,
+  );
+  await item("informe.pdf");
+  fireEvent.click(screen.getByRole("button", { name: "Vaciar papelera" }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Vaciar todo" }));
+  expect(await within(dialog).findByText("Error interno.")).toBeInTheDocument();
+  // Puede haberse vaciado una parte.
+  await waitFor(() =>
+    expect(calls.filter((c) => c.method === "GET" && c.path === "/trash")).toHaveLength(2),
+  );
 });
 
 test("carga más con next_cursor", async () => {
+  const all = [...ENTRIES, trashEntry("t9", "z.txt")];
   const { calls } = setup({
-    "GET /shares/s1/trash": (_init, url) =>
+    "GET /trash": (_init, url) =>
       url.searchParams.get("cursor") === "c2"
-        ? trashPage([trashEntry("t9", "z.txt")])
-        : trashPage(ENTRIES, "c2"),
+        ? allTrash([trashEntry("t9", "z.txt")], null, all)
+        : allTrash(ENTRIES, "c2", all),
   });
   await item("informe.pdf");
+  // El número es el del total, no el de lo cargado.
+  expect(screen.getByText("4 elementos")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Cargar más" }));
   expect(await item("z.txt")).toBeInTheDocument();
-  expect(calls.filter((c) => c.path === "/shares/s1/trash").map((c) => c.params.cursor)).toEqual([
+  expect(calls.filter((c) => c.path === "/trash").map((c) => c.params.cursor)).toEqual([
     undefined,
     "c2",
   ]);
@@ -233,12 +376,25 @@ test("carga más con next_cursor", async () => {
 });
 
 test("papelera vacía", async () => {
-  setup({ "GET /shares/s1/trash": trashPage([]) }, adminMe);
+  setup({ "GET /trash": allTrash([]) }, adminMe);
   expect(await screen.findByRole("heading", { name: "La papelera está vacía" })).toBeInTheDocument();
   expect(
-    screen.getByText("Lo que elimines en «peliculas» aparecerá aquí durante 30 días."),
+    screen.getByText("Lo que elimines en tus carpetas aparecerá aquí durante 30 días."),
   ).toBeInTheDocument();
+  expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Vaciar papelera" })).not.toBeInTheDocument();
+});
+
+test("carpeta elegida y vacía: sigue en el filtro, con 0", async () => {
+  setup(
+    { "GET /trash": allTrash(ENTRIES), "GET /shares/s4/trash": trashPage([]) },
+    userMe,
+    "/papelera?share=s4",
+  );
+  expect(
+    await screen.findByText("Lo que elimines en «musica» aparecerá aquí durante 30 días."),
+  ).toBeInTheDocument();
+  expect(filterNames()).toEqual(["Todas, 3 elementos", "peliculas, 3 elementos", "musica, 0 elementos"]);
 });
 
 test("sin shares editables no hay papelera que mostrar", async () => {
@@ -259,14 +415,26 @@ test.each([
   [403, "SHARE_READ_ONLY", "Carpeta compartida de solo lectura"],
   [503, "SHARE_UNAVAILABLE", "La carpeta compartida no está montada"],
 ])("error %i %s al listar", async (status, code, title) => {
-  setup({ "GET /shares/s1/trash": apiError(status, code, `Mensaje ${code}`) });
+  setup(
+    { "GET /shares/s1/trash": apiError(status, code, `Mensaje ${code}`) },
+    userMe,
+    "/papelera?share=s1",
+  );
   expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
   expect(screen.getByRole("alert")).toHaveTextContent(`Mensaje ${code}`);
   expect(screen.getByRole("button", { name: "Reintentar" })).toBeInTheDocument();
+  // El filtro sigue para ir a otra carpeta.
+  expect(chip("Todas")).toBeInTheDocument();
 });
 
-test("el share de la URL se respeta", async () => {
-  const { calls } = setup({ "GET /shares/s4/trash": trashPage([trashEntry("m1", "tema.mp3")]) }, userMe, "/papelera?share=s4");
+test("el share de la URL se respeta; si no tiene papelera, «Todas»", async () => {
+  const { unmount } = setup({}, userMe, "/papelera?share=s4");
   expect(await item("tema.mp3")).toBeInTheDocument();
-  await waitFor(() => expect(calls.some((c) => c.path === "/shares/s1/trash")).toBe(false));
+  expect(screen.queryByText("informe.pdf")).not.toBeInTheDocument();
+  unmount();
+
+  const { calls } = setup({}, userMe, "/papelera?share=s2");
+  expect(await item("informe.pdf")).toBeInTheDocument();
+  expect(chip("Todas")).toBeChecked();
+  expect(calls.some((c) => c.path === "/shares/s2/trash")).toBe(false);
 });

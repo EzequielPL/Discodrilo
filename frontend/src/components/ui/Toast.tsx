@@ -128,7 +128,7 @@ function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: () => void }) 
   const Icon = error ? CircleAlert : CircleCheck;
   return (
     <div
-      className={`pointer-events-auto flex items-start gap-3 rounded-md border border-l-4 bg-surface px-3 py-2 text-sm text-fg shadow-lg ${
+      className={`pointer-events-auto flex items-start gap-3 rounded-md border bg-surface px-3 py-2 text-sm text-fg shadow-lg ${
         error ? "border-danger" : "border-accent"
       }`}
     >

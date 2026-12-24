@@ -90,8 +90,9 @@
     escribible. La limpieza relee la fila con el candado y omite las subidas que
     se reanudaron durante la pasada.
 21. **Cliente**: tras el último `PATCH`, si el estado es `receiving` completa o
-    `committing`, llama a `finish`. Al cerrar sesión borra las huellas de
-    reanudación (`tus::discodrilo::…`) de `localStorage`. Si la sesión caduca a
+    `committing`, llama a `finish`. Al cerrar sesión cancela lo que no terminó
+    (§28) y borra las huellas de reanudación (`tus::discodrilo::…`) de
+    `localStorage`. Si la sesión caduca a
     mitad, conserva la URL de la subida para reanudarla tras volver a iniciar
     sesión. El plan se trocea en llamadas de hasta 10000 rutas y unos 4 MiB de JSON.
 
@@ -105,3 +106,47 @@
     un corte de red (`ERR_CONNECTION_ABORTED`) en lugar del 507: el panel mostraba
     «Sin conexión · reintentando…» y no «Disco lleno» (RF-5). Se vio en la
     aceptación con la v0.1.0 y un share en tmpfs de 50 MiB.
+
+## Precisiones tras la revisión de requisitos (2026-12-22)
+
+23. **Permiso al publicar** (complementa el punto 3): además de al empezar cada
+    `PATCH`, el rol y el permiso se leen otra vez de la base de datos cuando ha
+    llegado el último byte, justo antes de publicar. Si se retiraron mientras
+    llegaba el cuerpo: 403, no se publica nada y el staging se conserva.
+24. **`Upload-Metadata` en `HEAD`**: tus 1.0 exige devolverla si se envió al crear.
+    Se devuelven las claves que el servidor usa (`share_id`, `path`, `policy`);
+    `filename` y las demás no se guardan.
+25. **`X-HTTP-Method-Override`**: tus 1.0 pide que el servidor lo interprete.
+    `POST /uploads/{id}` admite `PATCH`, `DELETE` y `HEAD`, con el mismo CSRF y los
+    mismos permisos; sin la cabecera, o con otro método, 405.
+26. **Un fallo de `HEAD` no crea otra subida**: ante un 502 del proxy o un 401,
+    tus-js-client olvida la URL y prueba con un `POST`, que chocaba (409) con la
+    propia subida y la dejaba en error. El cliente fija `uploadUrl` con la URL
+    conocida, así que cada reintento reanuda la misma; solo la descarta si `HEAD`
+    responde 404 o 410. Ese 409 de `POST` se reintenta únicamente mientras haya una
+    `uploadUrl`.
+27. **La huella dura hasta completar**: transferir todos los bytes no es publicar.
+    Se olvida cuando el estado es `completed` (o al cancelar), no en `onSuccess`;
+    así un conflicto pendiente se puede decidir tras cerrar la pestaña, volviendo a
+    elegir el archivo. Si la política elegida entonces es distinta de la que tenía
+    la subida, se publica con ella sin preguntar otra vez.
+28. **Cerrar sesión cancela en el servidor** las subidas sin terminar de ese
+    navegador, también las de pestañas ya cerradas, antes de `POST /auth/logout`. Si
+    no, ocupaban sus destinos hasta la limpieza de 24 h y nadie podía reanudarlas.
+    Espera como mucho 3 s y un fallo no impide salir.
+
+## Precisiones: historial de subidas (2026-12-23)
+
+29. **Historial por usuario**, pedido para la página «Transferencias» (ADR 0027 §91).
+    Tabla `upload_history`: `uploads` no sirve, porque es el estado de trabajo de
+    tus y borra las canceladas al momento y las completadas a las 24 h. Guarda
+    metadatos de la operación (share, ruta, tamaño, resultado y fecha), ni contenidos
+    ni un catálogo: el archivo puede haberse movido o borrado después.
+    - Se anota en la misma transacción que cierra la subida: `completed` (con la
+      ruta final), `cancelled` (la canceló su creador, también al cerrar sesión) o
+      `abandoned` (borrada sin terminar: 24 h sin actividad o staging perdido).
+    - No se anota lo que no llegó a crear una subida: archivos omitidos o un
+      `POST /uploads` rechazado (sin permiso, sin espacio…).
+    - `GET` y `DELETE /me/upload-history` solo tratan lo propio, también para el
+      admin. Se conservan las 5000 últimas de cada usuario y se van con él.
+    - La migración lo empieza con las completadas de las últimas 24 h.

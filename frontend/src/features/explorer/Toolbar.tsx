@@ -11,6 +11,18 @@ import {
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 
+/**
+ * Con selección, la barra se queda en una sola línea a cualquier ancho de
+ * escritorio (ADR 0027 §81): si creciera al seleccionar, la lista bajaría entre
+ * los dos clics de un doble clic y el segundo caería en otra fila. Según el ancho
+ * de la barra, las etiquetas pasan a ser solo del lector de pantalla: primero la
+ * de «Descargar carpeta» y después las de la selección.
+ */
+const FOLDER_LABEL = "@max-[61.5rem]:sr-only";
+const FOLDER_BUTTON = "@max-[61.5rem]:px-3! @max-[34rem]:px-2!";
+const ACTION_LABEL = "@max-[52.5rem]:sr-only";
+const ACTION_BUTTON = "@max-[52.5rem]:px-3! @max-[34rem]:px-2!";
+
 /** Acciones de edición sobre la selección (renombrar exige exactamente un elemento). */
 export interface EditHandlers {
   onNewFolder: () => void;
@@ -62,55 +74,67 @@ export function Toolbar({
 }: ToolbarProps) {
   const inline = !compact && selected > 0;
   return (
-    <div role="toolbar" aria-label="Acciones" className="flex min-h-10 flex-wrap items-center gap-2 sm:min-h-12">
-      {canEdit && !compact && (
-        <>
-          {upload}
-          {/* Con selección se oculta: deja sitio a la barra contextual, que así
-              sigue en la misma línea a 1440 px (§22, §62). */}
-          {selected === 0 && (
-            <Button variant="secondary" onClick={edit.onNewFolder}>
-              <FolderPlus aria-hidden="true" className="size-4" />
-              Nueva carpeta
+    // El contenedor (`@container`) crea su propio contexto de apilado: por encima de
+    // la cabecera fija de la lista (z-10), para no tapar el menú «Subir».
+    <div className="relative z-20 @container">
+      <div
+        role="toolbar"
+        aria-label="Acciones"
+        className={`flex min-h-10 items-center gap-2 sm:min-h-12 ${inline ? "" : "flex-wrap"}`}
+      >
+        {canEdit && !compact && (
+          <>
+            {upload}
+            {/* Con selección se oculta: deja sitio a la barra contextual (§22, §62). */}
+            {selected === 0 && (
+              <Button variant="secondary" onClick={edit.onNewFolder}>
+                <FolderPlus aria-hidden="true" className="size-4" />
+                Nueva carpeta
+              </Button>
+            )}
+          </>
+        )}
+        <Button
+          variant="secondary"
+          onClick={onDownloadFolder}
+          disabled={folderEmpty || archivePending}
+          title="Descargar carpeta"
+          className={inline ? FOLDER_BUTTON : ""}
+        >
+          <FolderDown aria-hidden="true" className="size-4" />
+          <span className={inline ? FOLDER_LABEL : undefined}>Descargar carpeta</span>
+        </Button>
+        {/* Siempre montado (vacío sin selección): contiene la región viva del recuento. */}
+        <div
+          role={inline ? "group" : undefined}
+          aria-label={inline ? "Selección" : undefined}
+          className={
+            inline
+              ? "ml-auto flex items-center gap-1 rounded-md bg-selection py-1 pl-1 pr-2 @min-[52.5rem]:gap-2"
+              : "contents"
+          }
+        >
+          {inline && (
+            <Button variant="ghost" onClick={onClear} aria-label="Quitar selección" className="px-3 @max-[34rem]:px-2!">
+              <X aria-hidden="true" className="size-4" />
             </Button>
           )}
-        </>
-      )}
-      <Button
-        variant="secondary"
-        onClick={onDownloadFolder}
-        disabled={folderEmpty || archivePending}
-      >
-        <FolderDown aria-hidden="true" className="size-4" />
-        Descargar carpeta
-      </Button>
-      {/* Siempre montado (vacío sin selección): contiene la región viva del recuento. */}
-      <div
-        role={inline ? "group" : undefined}
-        aria-label={inline ? "Selección" : undefined}
-        className={
-          inline
-            ? "flex flex-wrap items-center gap-2 rounded-md bg-selection py-1 pl-1 pr-2 sm:ml-auto"
-            : "contents"
-        }
-      >
-        {inline && (
-          <Button variant="ghost" onClick={onClear} aria-label="Quitar selección" className="px-3">
-            <X aria-hidden="true" className="size-4" />
-          </Button>
-        )}
-        <p aria-live="polite" className={inline ? "mr-1 text-sm font-medium" : "sr-only"}>
-          {selected > 0 && selectedText(selected)}
-        </p>
-        {inline && (
-          <SelectionActions
-            selected={selected}
-            canEdit={canEdit}
-            archivePending={archivePending}
-            onDownload={onDownload}
-            edit={edit}
-          />
-        )}
+          <p
+            aria-live="polite"
+            className={inline ? "mr-1 whitespace-nowrap text-sm font-medium tabular-nums" : "sr-only"}
+          >
+            {selected > 0 && selectedText(selected)}
+          </p>
+          {inline && (
+            <SelectionActions
+              selected={selected}
+              canEdit={canEdit}
+              archivePending={archivePending}
+              onDownload={onDownload}
+              edit={edit}
+            />
+          )}
+        </div>
       </div>
     </div>
   );
@@ -134,34 +158,61 @@ function SelectionActions({
 }: SelectionActionsProps) {
   return (
     <>
-      <Button
-        variant="secondary"
+      <ActionButton
+        icon={Download}
+        label={archivePending ? "Preparando…" : "Descargar"}
         onClick={onDownload}
-        pending={archivePending}
-        pendingLabel="Preparando ZIP…"
-      >
-        <Download aria-hidden="true" className="size-4" />
-        Descargar
-      </Button>
+        busy={archivePending}
+      />
       {canEdit && (
         <>
           {selected === 1 && (
-            <Button variant="secondary" onClick={edit.onRename} title="Renombrar (F2)">
-              <Pencil aria-hidden="true" className="size-4" />
-              Renombrar
-            </Button>
+            <ActionButton
+              icon={Pencil}
+              label="Renombrar"
+              title="Renombrar (F2)"
+              onClick={edit.onRename}
+            />
           )}
-          <Button variant="secondary" onClick={edit.onMove}>
-            <FolderInput aria-hidden="true" className="size-4" />
-            Mover
-          </Button>
-          <Button variant="secondary" onClick={edit.onDelete} title="Eliminar (Supr)">
-            <Trash2 aria-hidden="true" className="size-4" />
-            Eliminar
-          </Button>
+          <ActionButton icon={FolderInput} label="Mover" onClick={edit.onMove} />
+          <ActionButton
+            icon={Trash2}
+            label="Eliminar"
+            title="Eliminar (Supr)"
+            onClick={edit.onDelete}
+          />
         </>
       )}
     </>
+  );
+}
+
+/** Acción de la selección en escritorio: icono y etiqueta, o solo el icono si no cabe. */
+function ActionButton({
+  icon: Icon,
+  label,
+  title = label,
+  onClick,
+  busy = false,
+}: {
+  icon: LucideIcon;
+  label: string;
+  title?: string;
+  onClick: () => void;
+  busy?: boolean;
+}) {
+  return (
+    <Button
+      variant="secondary"
+      onClick={onClick}
+      title={title}
+      disabled={busy}
+      aria-busy={busy || undefined}
+      className={ACTION_BUTTON}
+    >
+      <Icon aria-hidden="true" className="size-4" />
+      <span className={ACTION_LABEL}>{label}</span>
+    </Button>
   );
 }
 
@@ -172,14 +223,13 @@ interface SelectionBarProps {
   onDownload: () => void;
   onClear: () => void;
   edit: EditHandlers;
-  /** Deja sitio debajo para el panel de subidas minimizado. */
-  raised?: boolean;
 }
 
 /**
  * Barra inferior de la selección en móvil: una sola fila con «Quitar selección»,
  * el recuento y las acciones (icono sobre etiqueta corta, ≥ 44 px). El
- * recuento lo anuncia la región viva de la barra de herramientas.
+ * recuento lo anuncia la región viva de la barra de herramientas. Va encima del
+ * panel de subidas si se ve.
  */
 export function SelectionBar({
   selected,
@@ -188,13 +238,14 @@ export function SelectionBar({
   onDownload,
   onClear,
   edit,
-  raised = false,
 }: SelectionBarProps) {
   return (
     <div
       role="region"
       aria-label="Selección"
-      className={`fixed inset-x-0 ${raised ? "bottom-14" : "bottom-0"} z-20 flex items-center gap-1 border-t border-line bg-surface px-2 py-1`}
+      data-selection-bar=""
+      // Sobre el panel de subidas; con el cocodrilo, abajo, y es él quien sube (§95).
+      className="fixed inset-x-0 bottom-[var(--upload-panel-space,0px)] [html:has([data-upload-panel=croc])_&]:bottom-0 z-20 flex items-center gap-1 border-t border-line bg-surface px-2 py-1"
     >
       <button
         type="button"

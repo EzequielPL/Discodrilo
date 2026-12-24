@@ -4,23 +4,20 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Search, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { CopyCheck, FolderDown, FolderPlus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
-import { useHeaderSlot } from "@/app/headerSlot";
 import { Alert } from "@/components/ui/Alert";
 import { errorMessage } from "@/components/ui/QueryState";
 import { useToast } from "@/components/ui/Toast";
 import { useCurrentUser } from "@/features/auth/session";
+import { SearchButton } from "@/features/search/SearchButton";
+import { canEditShare } from "@/features/shares/access";
 import { PermissionBadge } from "@/features/shares/PermissionBadge";
 import { DropOverlay } from "@/features/transfers/DropOverlay";
-import { useUploadPanelSpace } from "@/features/transfers/panelSpace";
 import { UploadMenu } from "@/features/transfers/UploadMenu";
-import { useUploads } from "@/features/transfers/UploadsProvider";
 import { useUploadFlow } from "@/features/transfers/useUploadFlow";
 import { useFolderViewer, type MoreEntries } from "@/features/viewer/useFolderViewer";
-import { viewerHref } from "@/features/viewer/useViewerUrl";
 import { Viewer } from "@/features/viewer/Viewer";
 import { api } from "@/lib/api";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
@@ -28,27 +25,24 @@ import { BATCH_LIMIT_MESSAGE, MAX_BATCH_PATHS } from "@/lib/validation";
 import type { Entry, Share, SortKey, SortOrder } from "@/types/api";
 import { countText } from "./BatchSummary";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { ContextMenu, type MenuPoint } from "./ContextMenu";
+import { ContextMenu, EntryContextMenu, menuOffset, type MenuItem, type MenuPoint } from "./ContextMenu";
 import { DeleteDialog } from "./DeleteDialog";
 import { EntryGrid } from "./EntryGrid";
 import { EntryMenu, type EntryAction } from "./EntryMenu";
 import { MoveDialog } from "./MoveDialog";
 import { NameDialog } from "./NameDialog";
 import { EmptyFolder, ExplorerError, ListingSkeleton } from "./ExplorerStates";
-import { useCompactLayout, useDebouncedValue } from "./hooks";
+import { useCompactLayout } from "./hooks";
 import { arrivalFocus, explorerHref, pathFromPathname, splitPath, type Arrival } from "./paths";
-import { SearchResults } from "./SearchResults";
 import { SelectionBar, Toolbar, type EditHandlers } from "./Toolbar";
 import { useDownloads } from "./useDownloads";
-
-const SEARCH_DELAY_MS = 300;
 
 /** `/s/:shareId/*`: la ruta dentro del share sale del pathname, segmento a segmento. */
 export function ExplorerRoute() {
   const { shareId = "" } = useParams();
   const location = useLocation();
   const path = pathFromPathname(location.pathname);
-  // Cambiar de share reinicia búsqueda y orden.
+  // Cambiar de share reinicia el orden.
   return <ExplorerPage key={shareId} shareId={shareId} path={path} />;
 }
 
@@ -62,7 +56,6 @@ const SORT_LABELS: Record<SortKey, string> = {
 function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
   const navigate = useNavigate();
   const compact = useCompactLayout();
-  const headerSlot = useHeaderSlot();
   const shares = useQuery({ queryKey: ["shares"], queryFn: api.shares });
   const share = shares.data?.shares.find((item) => item.id === shareId);
   const shareName = share?.name ?? shareId;
@@ -79,23 +72,10 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
     );
   }, []);
 
-  const [searchText, setSearchText] = useState("");
-  const trimmed = searchText.trim();
-  const debounced = useDebouncedValue(trimmed, SEARCH_DELAY_MS);
-  // Vaciar la caja cierra los resultados al momento, sin esperar al retardo.
-  const activeQuery = trimmed ? debounced : "";
-
   const downloads = useDownloads(shareId);
 
   function openFolder(target: string) {
-    setSearchText("");
     navigate(explorerHref(shareId, target));
-  }
-
-  /** Un archivo de la búsqueda se abre en el visor, dentro de su carpeta. */
-  function openFile(filePath: string) {
-    setSearchText("");
-    navigate(viewerHref(shareId, filePath), { state: { viewer: true } });
   }
 
   const folderName = splitPath(path).at(-1) ?? shareName;
@@ -109,36 +89,34 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
   });
   if (arrival.path !== path) setArrival({ path, focus: arrivalFocus(arrival.path, path) });
 
-  // Recuento de la carpeta (lo da el listado; se conserva mientras se busca).
+  // Recuento de la carpeta (lo da el listado).
   const [count, setCount] = useState<{ path: string; total: number } | null>(null);
   const onTotal = useCallback((total: number) => setCount({ path, total }), [path]);
 
-  const searchBox = (
-    <SearchBox
-      shareName={shareName}
-      value={searchText}
-      onChange={setSearchText}
-      wide={!compact && headerSlot !== null}
-    />
-  );
-
   return (
     <div className="flex flex-1 flex-col gap-4 pb-20 sm:pb-0">
-      {/* Escritorio: el buscador ocupa la barra superior (ADR 0027 §46). */}
-      {!compact && headerSlot && createPortal(searchBox, headerSlot)}
-      {/* Migas encima del título; el título, grande y con su insignia al lado (§45). */}
-      <header className="flex flex-col gap-1">
-        <Breadcrumbs shareId={shareId} shareName={shareName} path={path} compact={compact} />
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="min-w-0 max-w-full truncate text-2xl font-semibold" title={folderName}>
-            {folderName}
-          </h1>
-          {share && <PermissionBadge share={share} />}
-          {count?.path === path && (
-            <span className="text-sm text-muted">{countText(count.total)}</span>
-          )}
+      {/* Migas encima del título; el título, grande y con su insignia al lado (ADR 0027
+          §45). A la derecha, la lupa (en móvil, en la barra superior, §93). */}
+      <header className="flex items-end gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <Breadcrumbs
+            shareId={shareId}
+            shareName={shareName}
+            path={path}
+            canEdit={share !== undefined && canEditShare(share)}
+            compact={compact}
+          />
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="min-w-0 max-w-full truncate text-2xl font-semibold" title={folderName}>
+              {folderName}
+            </h1>
+            {share && <PermissionBadge share={share} />}
+            {count?.path === path && (
+              <span className="text-sm text-muted">{countText(count.total)}</span>
+            )}
+          </div>
         </div>
-        {(compact || !headerSlot) && <div className="mt-2">{searchBox}</div>}
+        <SearchButton className="max-md:hidden" />
       </header>
 
       {share?.read_only && (
@@ -152,79 +130,22 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
         <Alert tone="error">{errorMessage(downloads.archive.error)}</Alert>
       )}
 
-      {activeQuery ? (
-        <SearchResults
-          shareId={shareId}
-          shareName={shareName}
-          query={activeQuery}
-          onOpenFolder={openFolder}
-          onOpenFile={openFile}
-        />
-      ) : (
-        <FolderView
-          key={path}
-          shareId={shareId}
-          share={share}
-          shareName={shareName}
-          path={path}
-          folderName={folderName}
-          sort={sort.key}
-          order={sort.order}
-          onSort={onSort}
-          compact={compact}
-          downloads={downloads}
-          onOpenFolder={openFolder}
-          arrival={arrival.path === path ? arrival.focus : null}
-          onTotal={onTotal}
-        />
-      )}
-    </div>
-  );
-}
-
-function SearchBox({
-  shareName,
-  value,
-  onChange,
-  wide,
-}: {
-  shareName: string;
-  value: string;
-  onChange: (value: string) => void;
-  /** En la barra superior: ocupa el hueco disponible (hasta `max-w-3xl`). */
-  wide: boolean;
-}) {
-  return (
-    <div role="search" className={`relative w-full ${wide ? "max-w-3xl" : "sm:max-w-md"}`}>
-      <Search
-        aria-hidden="true"
-        className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+      <FolderView
+        key={path}
+        shareId={shareId}
+        share={share}
+        shareName={shareName}
+        path={path}
+        folderName={folderName}
+        sort={sort.key}
+        order={sort.order}
+        onSort={onSort}
+        compact={compact}
+        downloads={downloads}
+        onOpenFolder={openFolder}
+        arrival={arrival.path === path ? arrival.focus : null}
+        onTotal={onTotal}
       />
-      <input
-        type="search"
-        aria-label={`Buscar en ${shareName}`}
-        placeholder={`Buscar en ${shareName}…`}
-        maxLength={255}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            onChange("");
-          }
-        }}
-        className="min-h-11 w-full rounded-sm border border-control bg-surface pl-9 pr-11 text-base text-fg sm:min-h-10 sm:pr-9 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
-      />
-      {value && (
-        <button
-          type="button"
-          onClick={() => onChange("")}
-          aria-label="Borrar búsqueda"
-          className="absolute right-0 top-1/2 inline-flex size-11 -translate-y-1/2 sm:right-1 sm:size-8 items-center justify-center rounded-sm text-muted hover:text-fg"
-        >
-          <X aria-hidden="true" className="size-4" />
-        </button>
-      )}
     </div>
   );
 }
@@ -293,16 +214,14 @@ function FolderView({
   }, [loaded, total, onTotal]);
 
   const [selection, setSelection] = useState<Set<string>>(() => new Set());
-  const selectedEntries = entries.filter((entry) => selection.has(entry.path) && !entry.disabled);
-  const canEdit = share?.access === "edit" && !share.read_only;
+  const selectable = entries.filter((entry) => !entry.disabled);
+  const selectedEntries = selectable.filter((entry) => selection.has(entry.path));
+  const canEdit = share !== undefined && canEditShare(share);
   const isAdmin = useCurrentUser().role === "admin";
   const toast = useToast();
   const queryClient = useQueryClient();
 
   const uploadFlow = useUploadFlow({ shareId, shareName, folder: path });
-  // En móvil, el panel de subidas ocupa la franja inferior: lo flotante se eleva.
-  const panelShown = useUploads().state.items.length > 0;
-  const panelSpace = useUploadPanelSpace();
 
   const { fetchNextPage } = listing;
   const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage]);
@@ -328,9 +247,12 @@ function FolderView({
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [menu, setMenu] = useState<{ entry: Entry; anchor: HTMLElement } | null>(null);
   const [contextMenu, setContextMenu] = useState<{
+    /** Elementos sobre los que actúa; vacío, la carpeta abierta (§94). */
     targets: Entry[];
     offset: MenuPoint;
-    row: HTMLElement;
+    anchor: HTMLElement;
+    /** Quien recupera el foco: la fila o, desde la cabecera, su botón o la fila activa. */
+    returnFocus: HTMLElement | null;
   } | null>(null);
   const [focusPath, setFocusPath] = useState<string | null>(null);
   const clearFocusPath = useCallback(() => setFocusPath(null), []);
@@ -413,10 +335,14 @@ function FolderView({
     refreshListings();
   }
 
+  function activeRow() {
+    return listRef.current?.querySelector<HTMLElement>('[role="row"][tabindex="0"]') ?? null;
+  }
+
   /** Limpia la selección y devuelve el foco a la fila activa (el botón desaparece). */
   function clearSelection() {
     setSelection(new Set());
-    listRef.current?.querySelector<HTMLElement>('[role="row"][tabindex="0"]')?.focus();
+    activeRow()?.focus();
   }
 
   function startMove(targets: Entry[]) {
@@ -479,16 +405,38 @@ function FolderView({
    */
   function openContextMenu(entry: Entry, offset: MenuPoint, row: HTMLElement) {
     const targets = selection.has(entry.path) ? selectedEntries : [entry];
-    setContextMenu({ targets, offset, row });
+    setContextMenu({ targets, offset, anchor: row, returnFocus: row });
+  }
+
+  /**
+   * Clic derecho sobre la cabecera de columnas o la carpeta vacía (§94): con algo
+   * seleccionado, el menú de la selección; si no, el de la carpeta abierta.
+   */
+  function openFolderMenu(event: MouseEvent<HTMLElement>) {
+    event.preventDefault();
+    const control =
+      event.target instanceof Element ? event.target.closest<HTMLElement>("button, input") : null;
+    setContextMenu({
+      targets: selectedEntries,
+      offset: menuOffset(event),
+      anchor: event.currentTarget,
+      returnFocus: control ?? activeRow() ?? emptyHeadingRef.current,
+    });
+  }
+
+  function selectAll() {
+    closeContextMenu(false);
+    setSelection(new Set(selectable.map((entry) => entry.path)));
+    // En las filas, para seguir con Supr, Escape o las flechas.
+    activeRow()?.focus();
   }
 
   function onContextAction(action: EntryAction) {
     if (!contextMenu) return;
-    const { targets, row } = contextMenu;
+    const { targets } = contextMenu;
     const [first] = targets;
-    setContextMenu(null);
     // El diálogo que se abre a continuación devolverá el foco a la fila.
-    if (row.isConnected) row.focus();
+    closeContextMenu(true);
     if (action === "open") {
       if (first) open(first);
     } else if (action === "download") download(targets);
@@ -499,11 +447,43 @@ function FolderView({
 
   const closeContextMenu = useCallback(
     (restoreFocus: boolean) => {
-      if (restoreFocus && contextMenu?.row.isConnected) contextMenu.row.focus();
+      const target = contextMenu?.returnFocus;
+      if (restoreFocus && target?.isConnected) target.focus();
       setContextMenu(null);
     },
     [contextMenu],
   );
+
+  /** Opciones de la carpeta abierta: las de la barra y «Seleccionar todo» (§94). */
+  function folderGroups(): MenuItem[][] {
+    const select: MenuItem = {
+      label: listing.hasNextPage ? "Seleccionar todo lo cargado" : "Seleccionar todo",
+      icon: CopyCheck,
+      shortcut: { label: "Ctrl+A", aria: "Control+A" },
+      onSelect: selectAll,
+    };
+    const create: MenuItem = {
+      label: "Nueva carpeta",
+      icon: FolderPlus,
+      onSelect: () => {
+        closeContextMenu(true);
+        edit.onNewFolder();
+      },
+    };
+    const download: MenuItem = {
+      label: "Descargar carpeta",
+      icon: FolderDown,
+      onSelect: () => {
+        closeContextMenu(true);
+        downloads.downloadFolder(path);
+      },
+    };
+    return [
+      selectable.length > 0 ? [select] : [],
+      // Vacía no hay nada que descargar (el botón de la barra se deshabilita).
+      [...(canEdit ? [create] : []), ...(total > 0 ? [download] : [])],
+    ];
+  }
 
   function open(entry: Entry) {
     if (entry.disabled) return;
@@ -560,6 +540,7 @@ function FolderView({
           canEdit={canEdit}
           compact={compact}
           onNewFolder={edit.onNewFolder}
+          onContextMenu={compact ? undefined : openFolderMenu}
           upload={
             // El mismo menú «Subir» de la barra, abierto desde el texto (§44).
             <UploadMenu
@@ -587,6 +568,7 @@ function FolderView({
           onKeyCommand={canEdit ? onKeyCommand : undefined}
           onRowMenu={compact ? (entry, anchor) => setMenu({ entry, anchor }) : undefined}
           onRowContextMenu={compact ? undefined : openContextMenu}
+          onHeaderContextMenu={openFolderMenu}
           focusPath={focusPath}
           onFocusHandled={clearFocusPath}
           highlightPath={highlightPath}
@@ -600,24 +582,15 @@ function FolderView({
           onDownload={() => download(selectedEntries)}
           onClear={clearSelection}
           edit={edit}
-          raised={panelShown}
         />
       )}
       {compact && canEdit && selectedEntries.length === 0 && (
         <UploadMenu
           variant="fab"
-          raised={panelShown}
           onPicked={(picked) => void uploadFlow.start(picked)}
           pending={uploadFlow.pending}
           onNewFolder={edit.onNewFolder}
         />
-      )}
-      {/* Móvil: la lista se desplaza con la página; el panel de subidas y la
-          barra o el botón flotante no deben tapar la última fila. */}
-      {compact && panelShown && (
-        // Lo que mide el panel (minimizado o desplegado, §58), al menos la franja
-        // del panel minimizado.
-        <div aria-hidden="true" className="min-h-14" style={{ height: panelSpace }} />
       )}
       {canEdit && (
         <DropOverlay
@@ -640,14 +613,24 @@ function FolderView({
           onDownload={(entry) => downloads.downloadFile(entry.path)}
         />
       )}
-      {contextMenu && !compact && (
-        <ContextMenu
+      {contextMenu && !compact && contextMenu.targets.length > 0 && (
+        <EntryContextMenu
           targets={contextMenu.targets}
-          anchor={contextMenu.row}
+          anchor={contextMenu.anchor}
           offset={contextMenu.offset}
           canEdit={canEdit}
           onAction={onContextAction}
           onClose={closeContextMenu}
+        />
+      )}
+      {contextMenu && !compact && contextMenu.targets.length === 0 && (
+        <ContextMenu
+          label={`Acciones de la carpeta ${folderName}`}
+          heading={folderName}
+          anchor={contextMenu.anchor}
+          offset={contextMenu.offset}
+          onClose={closeContextMenu}
+          groups={folderGroups()}
         />
       )}
       {menu && (
@@ -702,7 +685,7 @@ function FolderView({
           onClose={() => setDialog(null)}
           onDone={(removed) => {
             afterBatch(removed);
-            void queryClient.invalidateQueries({ queryKey: ["trash", shareId] });
+            void queryClient.invalidateQueries({ queryKey: ["trash"] });
           }}
         />
       )}

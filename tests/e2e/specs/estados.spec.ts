@@ -5,7 +5,7 @@
 import { expect, test, type TestInfo } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { explorerUrl, isMobile, row, shareId, testFolder } from "../support/api";
+import { explorerUrl, isMobile, openSearch, row, shareId, testFolder } from "../support/api";
 import { expectNoSeriousViolations } from "../support/axe";
 import { SHARES, authFile } from "../support/entorno";
 
@@ -110,7 +110,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(page.getByRole("heading", { name: "Esta carpeta está vacía" })).toBeVisible();
       await expectNoSeriousViolations(page, "carpeta vacía");
 
-      await page.getByRole("searchbox", { name: /Buscar en/ }).fill("zzz-sin-nada");
+      await (await openSearch(page)).fill("zzz-sin-nada");
       await expect(page.getByRole("heading", { name: /No hay resultados para/ })).toBeVisible();
       await expectNoSeriousViolations(page, "búsqueda sin resultados");
 

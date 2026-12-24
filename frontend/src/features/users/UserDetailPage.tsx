@@ -46,8 +46,9 @@ export function UserDetailPage() {
         ) : (
           <QueryError error={user.error} onRetry={() => void user.refetch()} />
         ))}
-      {/* key: al cambiar de usuario o recargar, los formularios parten de los datos guardados. */}
-      {user.isSuccess && <UserDetail key={user.data.updated_at} user={user.data} />}
+      {/* key: otro usuario, otros formularios. Al recargar el mismo no se vuelven a
+          montar: lo que no se ha tocado sigue los datos guardados. */}
+      {user.isSuccess && <UserDetail key={user.data.id} user={user.data} />}
     </>
   );
 }
@@ -71,9 +72,8 @@ function UserDetail({ user }: { user: UserDetail }) {
 function useRefreshUser(userId: string) {
   const queryClient = useQueryClient();
   const me = useCurrentUser();
-  return (updated?: UserDetail) => {
-    if (updated) queryClient.setQueryData(userKey(userId), updated);
-    else void queryClient.invalidateQueries({ queryKey: userKey(userId) });
+  return (updated: UserDetail) => {
+    queryClient.setQueryData(userKey(userId), updated);
     void queryClient.invalidateQueries({ queryKey: usersKey, exact: true });
     if (userId === me.id) void queryClient.invalidateQueries({ queryKey: meKey, exact: true });
   };
@@ -94,8 +94,11 @@ function useIsLastAdmin(user: Pick<UserDetail, "id" | "role">): boolean {
 function ProfileForm({ user }: { user: UserDetail }) {
   const refresh = useRefreshUser(user.id);
   const lastAdmin = useIsLastAdmin(user);
-  const [username, setUsername] = useState(user.username);
-  const [role, setRole] = useState<Role>(user.role);
+  // Solo lo editado; null = el valor guardado, que puede cambiar al recargar.
+  const [editedUsername, setUsername] = useState<string | null>(null);
+  const [editedRole, setRole] = useState<Role | null>(null);
+  const username = editedUsername ?? user.username;
+  const role = editedRole ?? user.role;
   const [usernameError, setUsernameError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -103,6 +106,8 @@ function ProfileForm({ user }: { user: UserDetail }) {
     mutationFn: (body: { username?: string; role?: Role }) => api.updateUser(user.id, body),
     onSuccess: (updated) => {
       setSaved(true);
+      setUsername(null);
+      setRole(null);
       refresh(updated);
     },
   });
@@ -178,15 +183,21 @@ function PermissionsSection({ user }: { user: UserDetail }) {
 function PermissionsEditor({ user }: { user: UserDetail }) {
   const shares = useAdminShares();
   const refresh = useRefreshUser(user.id);
-  const [value, setValue] = useState<PermissionMap>(() => toPermissionMap(user.permissions));
+  // null = lo guardado, mientras no se edite.
+  const [edited, setEdited] = useState<PermissionMap | null>(null);
+  const value = edited ?? toPermissionMap(user.permissions);
   const [saved, setSaved] = useState(false);
 
   const save = useMutation({
-    mutationFn: (map: PermissionMap) =>
-      api.setPermissions(user.id, toPermissionList(shares.data?.shares ?? [], map)),
-    onSuccess: () => {
+    mutationFn: async (map: PermissionMap) => {
+      const permissions = toPermissionList(shares.data?.shares ?? [], map);
+      await api.setPermissions(user.id, permissions);
+      return permissions;
+    },
+    onSuccess: (permissions) => {
       setSaved(true);
-      refresh();
+      setEdited(null);
+      refresh({ ...user, permissions });
     },
   });
 
@@ -212,7 +223,7 @@ function PermissionsEditor({ user }: { user: UserDetail }) {
             value={value}
             onChange={(next) => {
               setSaved(false);
-              setValue(next);
+              setEdited(next);
             }}
             disabled={save.isPending}
           />

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { explorerUrl, isMobile, shareId } from "../support/api";
+import { explorerUrl, isMobile, logout, shareId } from "../support/api";
 import { USERS } from "../support/entorno";
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -8,7 +8,7 @@ test("login: marca, formulario y panel decorativo solo en escritorio", async ({ 
   await page.goto("/login");
   await expect(page).toHaveTitle("Iniciar sesión — Discodrilo");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(page.getByRole("banner").getByText("discodrilo")).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("img", { name: "discodrilo" })).toBeVisible();
   await expect(page.getByText("Entra con tu usuario y contraseña.")).toBeVisible();
   const main = page.getByRole("main");
   await expect(main.getByLabel("Usuario")).toBeVisible();
@@ -79,7 +79,7 @@ test("cerrar sesión vuelve al login y la ruta protegida lo pide de nuevo", asyn
   await page.getByLabel("Contraseña").fill(USERS.editora.password);
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("heading", { name: "Carpetas compartidas", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await logout(page);
   await expect(page).toHaveURL(/\/login$/);
   await page.goto("/cuenta");
   await expect(page).toHaveURL(/\/login\?next=%2Fcuenta$/);

@@ -14,7 +14,14 @@ type NameDialogProps = {
   onClose: () => void;
   onDone: (entry: Entry) => void;
 } & (
-  | { mode: "create"; /** Carpeta donde se crea. */ parent: string; entry?: undefined }
+  | {
+      mode: "create";
+      /** Carpeta donde se crea. */
+      parent: string;
+      /** Su nombre, si no es la que se está viendo: el título lo dice (ADR 0027 §94). */
+      parentName?: string;
+      entry?: undefined;
+    }
   | { mode: "rename"; entry: Entry; parent?: undefined }
 );
 
@@ -84,7 +91,11 @@ export function NameDialog(props: NameDialogProps) {
   const serverField = mutation.isError ? fieldError(mutation.error, submitted) : null;
   const serverOther = mutation.isError && !serverField ? errorMessage(mutation.error) : null;
   // El nombre actual ya está en el campo: el título no lo repite (ADR 0027 §41).
-  const title = mode === "create" ? "Nueva carpeta" : "Renombrar";
+  const createTitle =
+    mode === "create" && props.parentName
+      ? `Nueva carpeta en «${props.parentName}»`
+      : "Nueva carpeta";
+  const title = mode === "create" ? createTitle : "Renombrar";
 
   return (
     <Dialog title={title} onClose={onClose}>

@@ -133,7 +133,8 @@ de descarga.
 ### RF-10 Búsqueda
 Por nombre, sin distinguir mayúsculas ni acentos, recursiva en la carpeta
 compartida actual. Sin índice. Máximo 200 resultados y 10 s; se avisa si hay
-más.
+más. Fuera de una carpeta compartida se puede buscar en todas las accesibles;
+los límites se aplican a cada una.
 
 ### RF-11 MCP
 - Endpoint `/mcp` en el mismo binario y puerto.
@@ -173,7 +174,8 @@ más.
 | Navegador | Listado, acciones según permiso, menú Subir (archivos/carpeta), aviso de solo lectura, vacío, cargando, error |
 | Navegador (móvil) | Lista compacta, menú por elemento, selección por pulsación larga, botón flotante de subida |
 | Overlay de arrastre | Solo con permiso `editar` |
-| Panel de subidas | Progreso, pausa, error con motivo, conflicto pendiente, completado, minimizado; aviso al cerrar la pestaña |
+| Panel de subidas | Progreso, pausa, error con motivo, conflicto pendiente, completado, minimizado, oculto; aviso al cerrar la pestaña |
+| Transferencias | Subidas en curso; historial de las subidas propias; vacío (añadida a petición el 2026-12-23) |
 | Diálogo de conflicto | Reemplazar / renombrar / omitir, aplicar a todos |
 | Nueva carpeta / Renombrar | Validación de nombre |
 | Mover a… | Selector de carpeta, crear carpeta, destinos inválidos deshabilitados |

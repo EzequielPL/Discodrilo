@@ -20,8 +20,6 @@ interface UploadMenuProps {
    * `link`: «Subir ▾» con aspecto de enlace dentro de un texto (carpeta vacía).
    */
   variant?: "toolbar" | "fab" | "link";
-  /** Desplaza el botón flotante para no tapar el panel de subidas minimizado. */
-  raised?: boolean;
   /** Añade «Nueva carpeta» al final del menú (botón flotante del explorador móvil). */
   onNewFolder?: () => void;
 }
@@ -37,7 +35,6 @@ export function UploadMenu({
   onPicked,
   pending = false,
   variant = "toolbar",
-  raised = false,
   onNewFolder,
 }: UploadMenuProps) {
   const [open, setOpen] = useState(false);
@@ -125,8 +122,9 @@ export function UploadMenu({
     <div
       className={
         fab
-          ? // Se eleva con transform (no anima `bottom`: evita recalcular el diseño).
-            `fixed right-4 bottom-4 z-20 transition-transform duration-150 ${raised ? "-translate-y-16" : ""}`
+          ? // Encima del panel de subidas, con transform (no anima `bottom`: evita
+            // recalcular el diseño).
+            "fixed right-4 bottom-4 z-20 translate-y-[calc(-1*var(--upload-panel-space,0px))] transition-transform duration-150"
           : link
             ? "relative inline-block"
             : "relative"

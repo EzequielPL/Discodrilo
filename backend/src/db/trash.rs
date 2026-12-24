@@ -3,6 +3,9 @@
 //! completa o deshace lo que quedó a medias. Las transiciones son condicionales
 //! (`WHERE state = …`) para que dos peticiones no actúen sobre la misma entrada.
 
+use std::collections::HashMap;
+
+use serde_json::json;
 use sqlx::Row;
 
 use super::Db;
@@ -166,11 +169,11 @@ pub struct Position {
     pub id: String,
 }
 
-/// Entradas `trashed` del share, de la más reciente a la más antigua (y por id a
-/// igualdad), a partir de `after` (excluida).
+/// Entradas `trashed` de esos shares, de la más reciente a la más antigua (y por id
+/// a igualdad), a partir de `after` (excluida).
 pub async fn list_trashed(
     db: &Db,
-    share_id: &str,
+    share_ids: &[&str],
     after: Option<&Position>,
     limit: u32,
 ) -> Result<Vec<TrashRow>, sqlx::Error> {
@@ -180,12 +183,12 @@ pub async fn list_trashed(
     };
     sqlx::query(&format!(
         "SELECT {COLUMNS} FROM trash_entries
-         WHERE share_id = ?1 AND state = 'trashed'
+         WHERE share_id IN (SELECT value FROM json_each(?1)) AND state = 'trashed'
            AND (?2 IS NULL OR deleted_at < ?2 OR (deleted_at = ?2 AND id < ?3))
          ORDER BY deleted_at DESC, id DESC
          LIMIT ?4"
     ))
-    .bind(share_id)
+    .bind(json!(share_ids).to_string())
     .bind(deleted_at)
     .bind(id)
     .bind(i64::from(limit))
@@ -193,6 +196,24 @@ pub async fn list_trashed(
     .await?
     .iter()
     .map(row_to_entry)
+    .collect()
+}
+
+/// Número de entradas `trashed` por share; los que no tienen ninguna no salen.
+pub async fn count_trashed(
+    db: &Db,
+    share_ids: &[&str],
+) -> Result<HashMap<String, i64>, sqlx::Error> {
+    sqlx::query(
+        "SELECT share_id, COUNT(*) AS total FROM trash_entries
+         WHERE share_id IN (SELECT value FROM json_each(?)) AND state = 'trashed'
+         GROUP BY share_id",
+    )
+    .bind(json!(share_ids).to_string())
+    .fetch_all(db.pool())
+    .await?
+    .iter()
+    .map(|row| Ok((row.try_get("share_id")?, row.try_get("total")?)))
     .collect()
 }
 

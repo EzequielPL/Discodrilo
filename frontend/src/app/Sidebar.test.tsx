@@ -25,20 +25,20 @@ test("el menú lateral lista las carpetas autorizadas con su enlace y el solo le
   expect(within(nav).queryByRole("link", { name: "Usuarios" })).not.toBeInTheDocument();
 });
 
-test("«Transferencias» abre el panel de subidas, aunque esté vacío, y le da el foco", async () => {
-  mockApi({ "GET /me": { body: adminMe }, "GET /shares": { body: { shares: [] } } });
+test("«Transferencias» lleva a su página", async () => {
+  mockApi({
+    "GET /me": { body: adminMe },
+    "GET /shares": { body: { shares: [] } },
+    "GET /me/upload-history": { body: { entries: [], next_cursor: null } },
+  });
   renderApp("/cuenta");
   const nav = await screen.findByRole("navigation", { name: "Principal" });
   expect(within(nav).getByRole("link", { name: "Usuarios" })).toBeInTheDocument();
-  expect(screen.queryByRole("region", { name: "Subidas" })).not.toBeInTheDocument();
 
-  fireEvent.click(within(nav).getByRole("button", { name: "Transferencias" }));
-  const panel = screen.getByRole("region", { name: "Subidas" });
-  expect(panel).toHaveFocus();
-  expect(within(panel).getByText("No hay subidas en curso.")).toBeInTheDocument();
-
-  fireEvent.click(within(panel).getByRole("button", { name: "Cerrar el panel de subidas" }));
-  expect(screen.queryByRole("region", { name: "Subidas" })).not.toBeInTheDocument();
+  const link = within(nav).getByRole("link", { name: "Transferencias" });
+  fireEvent.click(link);
+  expect(await screen.findByRole("heading", { name: "Transferencias", level: 1 })).toBeInTheDocument();
+  expect(link).toHaveAttribute("aria-current", "page");
 });
 
 describe("«Papelera» según el acceso (RF-8)", () => {
@@ -73,12 +73,159 @@ describe("«Papelera» según el acceso (RF-8)", () => {
   });
 });
 
-test("escritorio: «Cerrar sesión» con texto", async () => {
-  mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: shares } });
-  renderApp("/cuenta");
-  const logout = await screen.findByRole("button", { name: "Cerrar sesión" });
-  expect(logout).toHaveTextContent("Cerrar sesión");
-  expect(logout.querySelector("svg")).toBeNull();
+describe("contraer el menú lateral en escritorio (ADR 0027 §87)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  const toggleOf = (nav: HTMLElement) => within(nav).getByRole("button", { name: "Menú lateral" });
+
+  test("quedan los iconos y el símbolo, que lo vuelve a desplegar, y se recuerda", async () => {
+    mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: shares } });
+    const { unmount } = renderApp("/cuenta");
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+    await within(nav).findByRole("list", { name: "Carpetas" });
+    expect(toggleOf(nav)).toHaveAttribute("aria-expanded", "true");
+    expect(within(nav).getByRole("img", { name: "discodrilo" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Inicio" })).not.toHaveAttribute("title");
+
+    fireEvent.click(toggleOf(nav));
+    expect(toggleOf(nav)).toHaveAttribute("aria-expanded", "false");
+    expect(toggleOf(nav)).toHaveFocus();
+    expect(toggleOf(nav).querySelector("img")).toHaveAttribute("src", "/logo.svg");
+    expect(within(nav).queryByRole("img", { name: "discodrilo" })).not.toBeInTheDocument();
+    // Los mismos elementos, con su nombre para lectores de pantalla y como `title`.
+    for (const name of ["Inicio", "Transferencias", "Papelera", "Mi cuenta", "Películas"]) {
+      const link = within(nav).getByRole("link", { name });
+      expect(link).toHaveAttribute("title", name);
+      expect(within(link).getByText(name)).toHaveClass("sr-only");
+    }
+    expect(within(nav).getByRole("list", { name: "Carpetas" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Archivo (solo lectura)" })).toBeInTheDocument();
+
+    // Al volver a abrir la aplicación sigue contraído.
+    unmount();
+    renderApp("/cuenta");
+    const again = await screen.findByRole("navigation", { name: "Principal" });
+    expect(toggleOf(again)).toHaveAttribute("aria-expanded", "false");
+    expect(toggleOf(again)).not.toHaveFocus();
+    fireEvent.click(toggleOf(again));
+    expect(toggleOf(again)).toHaveAttribute("aria-expanded", "true");
+    expect(toggleOf(again)).toHaveFocus();
+  });
+
+  test("contraído se ven todas las carpetas y, al desplegarlo, el filtro sigue puesto", async () => {
+    const many = Array.from({ length: 9 }, (_, index) => ({ ...shares.shares[0], id: `m${index}`, name: `c${index}` }));
+    mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: { shares: many } } });
+    renderApp("/cuenta");
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+    fireEvent.change(await within(nav).findByRole("searchbox"), { target: { value: "c3" } });
+    const folders = () => within(within(nav).getByRole("list", { name: "Carpetas" })).getAllByRole("link");
+    expect(folders()).toHaveLength(1);
+
+    fireEvent.click(toggleOf(nav));
+    expect(within(nav).queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(folders()).toHaveLength(9);
+
+    fireEvent.click(toggleOf(nav));
+    expect(within(nav).getByRole("searchbox")).toHaveValue("c3");
+    expect(folders()).toHaveLength(1);
+  });
+
+  test("con el almacenamiento del navegador bloqueado también funciona", async () => {
+    const blocked = () => {
+      throw new Error("bloqueado");
+    };
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
+    mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: shares } });
+    renderApp("/cuenta");
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+    fireEvent.click(toggleOf(nav));
+    expect(toggleOf(nav)).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
+describe("usuario al pie del menú de escritorio (ADR 0027 §89)", () => {
+  afterEach(() => localStorage.clear());
+
+  async function pie(me = adminMe, extra: Parameters<typeof mockApi>[0] = {}) {
+    const { calls } = mockApi({ "GET /me": { body: me }, "GET /shares": { body: shares }, ...extra });
+    renderApp("/cuenta");
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+    return { nav, calls, user: within(nav).getByRole("button", { name: /^Usuario: / }) };
+  }
+
+  test("desplegado: inicial, nombre y rol; sin barra superior", async () => {
+    const { user } = await pie();
+    expect(user).toHaveAccessibleName(`Usuario: ${adminMe.username}, Administrador`);
+    expect(within(user).getByText(adminMe.username.charAt(0).toUpperCase())).toBeInTheDocument();
+    expect(within(user).getByText(adminMe.username)).toBeInTheDocument();
+    expect(within(user).getByText("Administrador")).toBeInTheDocument();
+    expect(screen.queryByRole("banner")).not.toBeInTheDocument();
+    // «Cerrar sesión» solo está dentro del menú.
+    expect(screen.queryByText("Cerrar sesión")).not.toBeInTheDocument();
+  });
+
+  test("sin rol de administrador, solo el nombre", async () => {
+    const { user } = await pie(userMe);
+    expect(user).toHaveAccessibleName(`Usuario: ${userMe.username}`);
+    expect(user).not.toHaveTextContent("Administrador");
+  });
+
+  test("contraído: solo la inicial; el nombre, en el título y en el menú", async () => {
+    const { nav, user } = await pie();
+    fireEvent.click(within(nav).getByRole("button", { name: "Menú lateral" }));
+    expect(within(user).getByText(adminMe.username.charAt(0).toUpperCase())).toBeInTheDocument();
+    expect(within(user).queryByText(adminMe.username)).not.toBeInTheDocument();
+    expect(user).toHaveAccessibleName(`Usuario: ${adminMe.username}, Administrador`);
+    expect(user).toHaveAttribute("title", adminMe.username);
+    fireEvent.click(user);
+    const menu = within(nav).getByRole("menu", { name: `Usuario: ${adminMe.username}` });
+    expect(within(menu).getByText(adminMe.username)).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Cerrar sesión" })).toHaveFocus();
+  });
+
+  test("el menú se cierra con Escape (devuelve el foco), con otro clic y al pulsar fuera", async () => {
+    const { nav, user } = await pie();
+    const menu = () => within(nav).queryByRole("menu");
+    fireEvent.click(user);
+    expect(user).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(within(nav).getByRole("menuitem", { name: "Cerrar sesión" }), { key: "Escape" });
+    expect(menu()).not.toBeInTheDocument();
+    expect(user).toHaveFocus();
+
+    fireEvent.click(user);
+    fireEvent.click(user);
+    expect(menu()).not.toBeInTheDocument();
+
+    fireEvent.keyDown(user, { key: "ArrowUp" });
+    expect(menu()).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(menu()).not.toBeInTheDocument();
+  });
+
+  test("«Cerrar sesión» sale y no se repite mientras tanto", async () => {
+    const { nav, user, calls } = await pie(adminMe, { "POST /auth/logout": { status: 204 } });
+    // La respuesta espera, para ver el estado intermedio.
+    const reply = globalThis.fetch;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+      const response = await reply(...args);
+      if (String(args[0]).endsWith("/auth/logout")) await held;
+      return response;
+    });
+    fireEvent.click(user);
+    fireEvent.click(within(nav).getByRole("menuitem", { name: "Cerrar sesión" }));
+    const pending = await within(nav).findByRole("menuitem", { name: "Saliendo…" });
+    expect(pending).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(pending);
+    release();
+    expect(await screen.findByRole("heading", { name: "Bienvenido a Discodrilo" })).toBeInTheDocument();
+    expect(calls.filter((call) => call.path === "/auth/logout")).toHaveLength(1);
+  });
 });
 
 describe("móvil: franja de iconos (ADR 0027 §64)", () => {
@@ -113,7 +260,7 @@ describe("móvil: franja de iconos (ADR 0027 §64)", () => {
     expect(within(nav).queryByRole("link", { name: /Películas|Archivo/ })).toBeNull();
     const items = [
       within(nav).getByRole("link", { name: "Inicio" }),
-      within(nav).getByRole("button", { name: "Transferencias" }),
+      within(nav).getByRole("link", { name: "Transferencias" }),
       within(nav).getByRole("link", { name: "Papelera" }),
       within(nav).getByRole("link", { name: "Usuarios" }),
       within(nav).getByRole("link", { name: "Mi cuenta" }),
@@ -135,7 +282,7 @@ describe("móvil: franja de iconos (ADR 0027 §64)", () => {
     expect(label(trash!, "Papelera")).toHaveClass("sr-only");
     expect(label(users!, "Usuarios")).toHaveClass("sr-only");
     expect(label(account!, "Mi cuenta")).toHaveClass("sr-only");
-    for (const item of [trash, users, account]) expect(item).not.toHaveAttribute("aria-current");
+    for (const item of [transfers, trash, users, account]) expect(item).not.toHaveAttribute("aria-current");
     // Sin degradado ni desplazamiento: la fila reparte el ancho.
     expect(document.querySelector("[data-fade]")).toBeNull();
     expect(nav).not.toHaveClass("overflow-x-auto");

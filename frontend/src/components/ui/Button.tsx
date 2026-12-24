@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ComponentProps } from "react";
 
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 
@@ -22,7 +22,7 @@ export function buttonClass(variant: Variant = "primary", className = ""): strin
   return `${BASE} ${VARIANTS[variant]} ${className}`;
 }
 
-interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps extends ComponentProps<"button"> {
   variant?: Variant;
   /** Muestra el texto de progreso y deshabilita el botón. */
   pending?: boolean;

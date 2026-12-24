@@ -1,3 +1,4 @@
+import { canEditShare } from "@/features/shares/access";
 import type { Share } from "@/types/api";
 
 /**
@@ -7,5 +8,5 @@ import type { Share } from "@/types/api";
  * qué mostrar.
  */
 export function trashShares(shares: Share[]): Share[] {
-  return shares.filter((share) => share.access === "edit" && !share.read_only);
+  return shares.filter(canEditShare);
 }

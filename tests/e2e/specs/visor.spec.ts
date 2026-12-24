@@ -252,6 +252,16 @@ test.describe("visor: PDF de varias páginas y cabecera", () => {
     await expect(field).toHaveValue("1");
     await page.keyboard.press("PageDown");
     await expect.poll(() => pages.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
+    // El desplazamiento nativo es suave: hasta que se detiene movería el salto siguiente.
+    await expect
+      .poll(() =>
+        pages.evaluate(async (el) => {
+          const before = el.scrollTop;
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          return el.scrollTop - before;
+        }),
+      )
+      .toBe(0);
     await expect(page).toHaveURL(/\?ver=manual-largo\.pdf$/);
 
     // Ir a página: Intro desplaza hasta ella (arriba, con el hueco encima) y el

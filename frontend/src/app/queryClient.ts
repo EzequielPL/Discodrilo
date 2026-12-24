@@ -19,7 +19,13 @@ export function createQueryClient({ retry = true }: { retry?: boolean } = {}) {
         // Los errores de dominio no se reintentan; los de red, una vez.
         retry: (count, error) => retry && error instanceof NetworkError && count < 1,
         refetchOnWindowFocus: true,
+        // El servidor suele estar en la red local: `navigator.onLine` no dice si se
+        // llega a él. Se pide siempre y, si falla, se muestra el error de red (con
+        // el modo por defecto la consulta quedaba en pausa, «Cargando…» sin fin).
+        networkMode: "always",
+        refetchOnReconnect: true,
       },
+      mutations: { networkMode: "always" },
     },
   });
 

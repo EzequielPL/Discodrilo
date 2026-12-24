@@ -1,4 +1,5 @@
 import type {
+  AllTrashPage,
   AdminShare,
   ApiErrorBody,
   ArchiveTicket,
@@ -22,6 +23,7 @@ import type {
   SortOrder,
   TrashItemResult,
   TrashPage,
+  UploadHistoryPage,
   UploadInfo,
   UploadPlan,
   UploadPlanFile,
@@ -283,6 +285,8 @@ export const api = {
     request<BatchResult<TrashItemResult>>("POST", `/shares/${id(shareId)}/purge`, {
       body: { paths },
     }),
+  allTrash: (params: { cursor?: string | null; limit?: number } = {}, signal?: AbortSignal) =>
+    request<AllTrashPage>("GET", `/trash${query({ ...params })}`, { signal }),
   trashEntries: (
     shareId: string,
     params: { cursor?: string | null; limit?: number } = {},
@@ -295,6 +299,7 @@ export const api = {
     request<void>("DELETE", `/shares/${id(shareId)}/trash/${id(entryId)}`),
   emptyTrash: (shareId: string) =>
     request<EmptyTrashResult>("DELETE", `/shares/${id(shareId)}/trash`),
+  emptyAllTrash: () => request<EmptyTrashResult>("DELETE", "/trash"),
 
   // Subida reanudable (RF-5, ADR 0026). La transferencia va por tus-js-client.
   uploadPlan: (shareId: string, files: UploadPlanFile[]) =>
@@ -306,4 +311,8 @@ export const api = {
     request<void>("DELETE", `/uploads/${id(uploadId)}`, {
       headers: { "Tus-Resumable": "1.0.0" },
     }),
+  /** Subidas terminadas del usuario, de la más reciente a la más antigua. */
+  uploadHistory: (params: { cursor?: string | null; limit?: number } = {}, signal?: AbortSignal) =>
+    request<UploadHistoryPage>("GET", `/me/upload-history${query({ ...params })}`, { signal }),
+  clearUploadHistory: () => request<void>("DELETE", "/me/upload-history"),
 };

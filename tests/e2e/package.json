@@ -1,7 +1,7 @@
 {
   "name": "discodrilo-e2e",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Pruebas end-to-end de Discodrilo (Playwright, solo Chromium) contra el binario real.",
   "scripts": {

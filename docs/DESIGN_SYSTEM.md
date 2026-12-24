@@ -271,6 +271,11 @@ sistema, como exige §6.
   `divide-y`. Resultado con icono y texto, no solo color: «Completada» (`accent`,
   `CircleCheck`), «Cancelada» (`muted`, `CircleX`), «Sin terminar» (`warning`,
   `TriangleAlert`).
+- **Filtro en fila** (§92, Papelera): opciones `rounded-full`, `surface` con borde
+  `line` y texto en peso medio, con el recuento en `muted`; la elegida, `accent` con
+  `on-accent`. 44 px de alto en móvil y 36 px desde `sm`. Nombres de más de 160 px
+  cortados, enteros en el `title`. Las que no caben, tras «+N más» (borde
+  discontinuo `control`, texto `accent`).
 - **Pesos** (§76): `h1` de página en `font-semibold`; botones `primary` y `danger`
   en `font-semibold`, `secondary` y `ghost` en `font-medium`. Etiqueta «Carpetas»
   del menú en tipo oración: `text-xs font-medium text-muted`, sin `uppercase` ni

@@ -191,6 +191,36 @@ pub async fn access(
     Ok(ShareAccess { share, root, level })
 }
 
+/// Ids de los shares montados en los que el usuario tiene `capability`, en el orden
+/// del registro: los mismos que aceptaría [`access`].
+pub async fn accessible_ids<'a>(
+    state: &'a AppState,
+    principal: &Principal,
+    capability: Capability,
+) -> AppResult<Vec<&'a str>> {
+    let levels = levels(state, principal).await?;
+    Ok(state
+        .shares
+        .all()
+        .iter()
+        .filter(|share| {
+            let level = levels.get(&share.id).copied().unwrap_or(Level::None);
+            state.shares.root(&share.id).is_some()
+                && check(principal.role, level, share.read_only, capability).is_ok()
+        })
+        .map(|share| share.id.as_str())
+        .collect())
+}
+
+/// Nivel del usuario en cada share en el que tiene uno.
+async fn levels(state: &AppState, principal: &Principal) -> AppResult<HashMap<String, Level>> {
+    Ok(perms_db::for_user(&state.db, &principal.user_id)
+        .await?
+        .into_iter()
+        .map(|row| (row.share_id, row.level))
+        .collect())
+}
+
 /// Share visible para un usuario.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VisibleShare {
@@ -204,11 +234,7 @@ pub struct VisibleShare {
 
 /// Shares montados a los que el usuario tiene acceso (RF-3: solo ve esos).
 pub async fn list_for(state: &AppState, principal: &Principal) -> AppResult<Vec<VisibleShare>> {
-    let levels: HashMap<String, Level> = perms_db::for_user(&state.db, &principal.user_id)
-        .await?
-        .into_iter()
-        .map(|row| (row.share_id, row.level))
-        .collect();
+    let levels = levels(state, principal).await?;
     let mut visible = Vec::new();
     for share in state.shares.all().iter().filter(|s| s.available) {
         let level = levels.get(&share.id).copied().unwrap_or(Level::None);

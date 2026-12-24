@@ -1,18 +1,11 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Archive,
-  RotateCcw,
-  Trash2,
-  TriangleAlert,
-  Unplug,
-} from "lucide-react";
+import { Archive, RotateCcw, Trash2, TriangleAlert, Unplug } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
-import { SelectField } from "@/components/ui/Field";
 import { FileIcon } from "@/components/ui/FileIcon";
 import { Loading, QueryError, ServerUnreachable, errorMessage } from "@/components/ui/QueryState";
 import { PageHeader } from "@/components/ui/Section";
@@ -24,10 +17,9 @@ import { api, ApiError, NetworkError } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { EmptyTrashResult, RestoreResult, Share, TrashEntry } from "@/types/api";
 import { trashShares } from "./access";
+import { FolderFilter } from "./FolderFilter";
 
 const PAGE_SIZE = 100;
-
-export const trashKey = (shareId: string) => ["trash", shareId] as const;
 
 /** «Se elimina hoy», «Se elimina en 1 día», «Se elimina en 12 días». */
 export function daysLeftText(days: number): string {
@@ -57,17 +49,13 @@ export function emptiedText({ purged, failed }: EmptyTrashResult): string {
 }
 
 /**
- * Papelera (§7, RF-8, ADR 0025 punto 8): selector de los shares con `editar`,
- * entradas con ruta original, autor y días restantes; restaurar; borrar
- * definitivamente y vaciar solo para admin.
+ * Papelera (§7, RF-8, ADR 0025 puntos 8 y 18): lo eliminado en todos los shares con
+ * `editar` o en uno (`?share=`), con ruta original, autor y días restantes;
+ * restaurar; borrar definitivamente y vaciar (lo que se está viendo) solo para admin.
  */
 export function TrashPage() {
   const shares = useQuery({ queryKey: ["shares"], queryFn: api.shares });
-  const [params, setParams] = useSearchParams();
-
   const options = shares.data ? trashShares(shares.data.shares) : [];
-  const requested = params.get("share");
-  const current = options.find((share) => share.id === requested) ?? options[0];
 
   return (
     <>
@@ -75,7 +63,7 @@ export function TrashPage() {
       {shares.isPending && <Loading />}
       {shares.isError && <QueryError error={shares.error} onRetry={() => void shares.refetch()} />}
       {shares.isSuccess &&
-        (!current ? (
+        (options.length === 0 ? (
           <EmptyState
             icon={Archive}
             title="No hay papeleras disponibles"
@@ -88,20 +76,7 @@ export function TrashPage() {
               Puedes restaurar lo que elimines durante 30 días, en su ubicación original; después se
               elimina automáticamente.
             </Alert>
-            <div className="sm:w-80">
-              <SelectField
-                label="Carpeta compartida"
-                value={current.id}
-                onChange={(event) => setParams({ share: event.target.value }, { replace: true })}
-              >
-                {options.map((share) => (
-                  <option key={share.id} value={share.id}>
-                    {share.name}
-                  </option>
-                ))}
-              </SelectField>
-            </div>
-            <TrashList key={current.id} share={current} />
+            <TrashList shares={options} />
           </div>
         ))}
     </>
@@ -118,33 +93,80 @@ function listErrorTitle(error: unknown): string {
   return "No se pudo cargar la papelera";
 }
 
-function TrashList({ share }: { share: Share }) {
+function TrashListError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  if (error instanceof NetworkError) return <ServerUnreachable onRetry={onRetry} />;
+  const unmounted = error instanceof ApiError && error.status === 503;
+  return (
+    <ErrorState
+      icon={unmounted ? Unplug : TriangleAlert}
+      title={listErrorTitle(error)}
+      description={errorMessage(error)}
+      actions={<Button onClick={onRetry}>Reintentar</Button>}
+    />
+  );
+}
+
+/** `shares`: los que tienen papelera, al menos uno. */
+function TrashList({ shares }: { shares: Share[] }) {
+  const [params, setParams] = useSearchParams();
+  const requested = params.get("share");
+  // Con un solo share no hay nada que filtrar: «Todas» ya es él.
+  const only = shares.length === 1 ? shares[0] : undefined;
+  const filtered = only ? undefined : shares.find((share) => share.id === requested);
+  const target = only ?? filtered;
+
   const isAdmin = useCurrentUser().role === "admin";
   const toast = useToast();
   const queryClient = useQueryClient();
   const [toPurge, setToPurge] = useState<TrashEntry | null>(null);
-  const [emptying, setEmptying] = useState(false);
+  // Lo que se confirmó vaciar: una carpeta o, sin `share`, todas.
+  const [emptying, setEmptying] = useState<{ share?: Share } | null>(null);
 
-  const trash = useInfiniteQuery({
-    queryKey: trashKey(share.id),
+  // La de todas se pide siempre: trae también cuántos elementos hay en cada carpeta.
+  const all = useInfiniteQuery({
+    queryKey: ["trash"],
     queryFn: ({ pageParam, signal }) =>
-      api.trashEntries(share.id, { cursor: pageParam, limit: PAGE_SIZE }, signal),
+      api.allTrash({ cursor: pageParam, limit: PAGE_SIZE }, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
   });
+  const one = useInfiniteQuery({
+    queryKey: ["trash", filtered?.id],
+    queryFn: ({ pageParam, signal }) =>
+      api.trashEntries(filtered?.id ?? "", { cursor: pageParam, limit: PAGE_SIZE }, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next_cursor,
+    enabled: filtered !== undefined,
+  });
+  const trash = filtered ? one : all;
   const entries = trash.data?.pages.flatMap((page) => page.entries) ?? [];
 
-  function refresh() {
-    void queryClient.invalidateQueries({ queryKey: trashKey(share.id) });
-    void queryClient.invalidateQueries({ queryKey: ["entries", share.id] });
-    void queryClient.invalidateQueries({ queryKey: ["folder-picker", share.id] });
+  const counts = all.data?.pages.at(-1)?.counts ?? [];
+  const folders = shares
+    .map(({ id, name }) => ({
+      id,
+      name,
+      count: counts.find((c) => c.share_id === id)?.count ?? 0,
+    }))
+    .filter((folder) => folder.count > 0 || folder.id === filtered?.id);
+  const total = folders.reduce((sum, folder) => sum + folder.count, 0);
+  const listed = filtered ? folders.find((f) => f.id === filtered.id)?.count : total;
+
+  const shareName = (id: string) => shares.find((share) => share.id === id)?.name ?? "";
+
+  /** Sin `shareId`, de todas las carpetas. */
+  function refresh(shareId?: string) {
+    const scope = shareId === undefined ? [] : [shareId];
+    void queryClient.invalidateQueries({ queryKey: ["trash"] });
+    void queryClient.invalidateQueries({ queryKey: ["entries", ...scope] });
+    void queryClient.invalidateQueries({ queryKey: ["folder-picker", ...scope] });
   }
 
   const restore = useMutation({
-    mutationFn: (entry: TrashEntry) => api.restore(share.id, entry.id),
+    mutationFn: (entry: TrashEntry) => api.restore(entry.share_id, entry.id),
     onSuccess: (result, entry) => {
-      refresh();
-      toast.success(restoredText(entry.name, share.name, result));
+      refresh(entry.share_id);
+      toast.success(restoredText(entry.name, shareName(entry.share_id), result));
     },
     onError: (error, entry) => {
       toast.error(`No se pudo restaurar «${entry.name}»: ${errorMessage(error)}`);
@@ -152,60 +174,72 @@ function TrashList({ share }: { share: Share }) {
   });
 
   const purge = useMutation({
-    mutationFn: (entry: TrashEntry) => api.purgeTrashEntry(share.id, entry.id),
+    mutationFn: (entry: TrashEntry) => api.purgeTrashEntry(entry.share_id, entry.id),
     onSuccess: (_result, entry) => {
       setToPurge(null);
-      refresh();
+      refresh(entry.share_id);
       toast.success(`«${entry.name}» se eliminó definitivamente.`);
     },
   });
 
   const empty = useMutation({
-    mutationFn: () => api.emptyTrash(share.id),
+    mutationFn: ({ share }: { share?: Share }) =>
+      share ? api.emptyTrash(share.id) : api.emptyAllTrash(),
+    // También si falla: puede haberse vaciado una parte.
+    onSettled: (_result, _error, { share }) => refresh(share?.id),
     onSuccess: (result) => {
-      setEmptying(false);
-      refresh();
+      setEmptying(null);
       if (result.failed > 0) toast.error(emptiedText(result));
       else toast.success(emptiedText(result));
     },
   });
 
-  if (trash.isPending) return <Loading label="Cargando papelera…" />;
-  if (trash.isError && !trash.data) {
-    const retry = () => void trash.refetch();
-    if (trash.error instanceof NetworkError) return <ServerUnreachable onRetry={retry} />;
-    const unmounted = trash.error instanceof ApiError && trash.error.status === 503;
-    return (
-      <ErrorState
-        icon={unmounted ? Unplug : TriangleAlert}
-        title={listErrorTitle(trash.error)}
-        description={errorMessage(trash.error)}
-        actions={<Button onClick={retry}>Reintentar</Button>}
-      />
-    );
-  }
+  if (all.isPending) return <Loading label="Cargando papelera…" />;
 
   return (
-    <section aria-label={`Papelera de ${share.name}`} className="flex flex-col gap-3">
-      {/* Única acción peligrosa visible: vaciar (solo admin). */}
-      {isAdmin && entries.length > 0 && (
-        <div className="flex justify-end">
-          <Button
-            variant="danger"
-            onClick={() => setEmptying(true)}
-            className="w-full sm:w-auto"
-          >
-            <Trash2 aria-hidden="true" className="size-4" />
-            Vaciar papelera
-          </Button>
+    <section
+      aria-label={target ? `Papelera de ${target.name}` : "Papelera de todas las carpetas"}
+      className="flex flex-col gap-3"
+    >
+      {!only && (total > 0 || filtered) && (
+        <FolderFilter
+          options={folders}
+          total={total}
+          selected={filtered?.id ?? null}
+          onSelect={(id) => setParams(id ? { share: id } : {}, { replace: true })}
+        />
+      )}
+      {entries.length > 0 && (
+        // Mismo alto con y sin botón: al filtrar, la lista no se mueve.
+        <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-10">
+          <p className="min-w-0 break-words text-sm text-muted">
+            {filtered && `${filtered.name} · `}
+            {/* Espacio duro: el número no se separa de «elementos». */}
+            {countText(listed || entries.length).replace(" ", "\u00a0")}
+          </p>
+          {/* Única acción peligrosa visible: vaciar lo que se está viendo (solo admin). */}
+          {isAdmin && (
+            <Button
+              variant="danger"
+              onClick={() => setEmptying({ share: target })}
+              className="shrink-0"
+            >
+              <Trash2 aria-hidden="true" className="size-4" />
+              Vaciar papelera
+            </Button>
+          )}
         </div>
       )}
 
-      {entries.length === 0 ? (
+      {trash.isPending ? (
+        <Loading label="Cargando papelera…" />
+      ) : trash.isError && !trash.data ? (
+        <TrashListError error={trash.error} onRetry={() => void trash.refetch()} />
+      ) : entries.length === 0 ? (
         <EmptyState
           icon={Trash2}
           title="La papelera está vacía"
-          description={`Lo que elimines en «${share.name}» aparecerá aquí durante 30 días.`}
+          description={`Lo que elimines en ${target ? `«${target.name}»` : "tus carpetas"} aparecerá aquí durante 30 días.`}
         />
       ) : (
         <ul aria-label="Elementos en la papelera" className="flex flex-col gap-2">
@@ -213,7 +247,7 @@ function TrashList({ share }: { share: Share }) {
             <TrashItem
               key={entry.id}
               entry={entry}
-              shareName={share.name}
+              shareName={shareName(entry.share_id)}
               isAdmin={isAdmin}
               restoring={restore.isPending && restore.variables?.id === entry.id}
               onRestore={() => restore.mutate(entry)}
@@ -251,30 +285,40 @@ function TrashList({ share }: { share: Share }) {
             purge.reset();
           }}
         >
-          <p>
-            «{toPurge.name}» se eliminará del disco. <strong>No se puede deshacer.</strong>
-          </p>
+          <p>«{toPurge.name}» se eliminará del disco.</p>
+          <IrreversibleAlert />
         </ConfirmDialog>
       )}
       {emptying && (
         <ConfirmDialog
-          title="Vaciar papelera"
-          confirmLabel="Vaciar papelera"
+          title={emptying.share ? "Vaciar papelera" : "Vaciar la papelera de todas las carpetas"}
+          confirmLabel={emptying.share ? "Vaciar papelera" : "Vaciar todo"}
           pending={empty.isPending}
           error={empty.isError ? errorMessage(empty.error) : null}
-          onConfirm={() => empty.mutate()}
+          onConfirm={() => empty.mutate(emptying)}
           onCancel={() => {
-            setEmptying(false);
+            setEmptying(null);
             empty.reset();
           }}
         >
           <p>
-            Se eliminarán definitivamente todos los elementos de la papelera de «{share.name}».{" "}
-            <strong>No se puede deshacer.</strong>
+            {emptying.share
+              ? `Se eliminarán definitivamente todos los elementos de la papelera de «${emptying.share.name}».`
+              : `Se eliminará definitivamente todo lo que hay en la papelera: ${countText(total)} en ${folders.length} ${folders.length === 1 ? "carpeta" : "carpetas"}.`}
           </p>
+          <IrreversibleAlert />
         </ConfirmDialog>
       )}
     </section>
+  );
+}
+
+/** Aviso de las confirmaciones que borran definitivamente. */
+function IrreversibleAlert() {
+  return (
+    <Alert tone="warning" className="mt-3">
+      <strong>No se puede deshacer.</strong> Lo que elimines aquí ya no se podrá restaurar.
+    </Alert>
   );
 }
 

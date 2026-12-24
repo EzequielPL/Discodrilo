@@ -74,6 +74,10 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/shares/{share_id}/move", post(manage::move_items))
         .route("/shares/{share_id}/purge", post(manage::purge_paths))
         .route(
+            "/trash",
+            get(manage::list_all_trash).delete(manage::empty_all_trash),
+        )
+        .route(
             "/shares/{share_id}/trash",
             get(manage::list_trash)
                 .post(manage::move_to_trash)

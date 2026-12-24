@@ -1514,6 +1514,85 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /trash:
+    get:
+      tags: [trash]
+      operationId: listAllTrash
+      summary: Papelera de todos los shares en los que el usuario puede restaurar.
+      description: |
+        Junta las entradas de los shares montados y escribibles en los que el
+        usuario tiene `edit` (el admin, todos), con el mismo orden y cursor que
+        `GET /shares/{share_id}/trash`. Los demás shares se omiten sin error; si no
+        hay ninguno, las listas van vacías.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Entradas por página.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 200
+        - name: cursor
+          in: query
+          required: false
+          description: Valor `next_cursor` de la página anterior; se omite para la primera.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Página de la papelera y recuento por share.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AllTrashPage"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: `limit` fuera de rango o cursor no válido."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [trash]
+      operationId: emptyAllTrash
+      summary: Vacía la papelera de todos los shares; solo admin.
+      description: |
+        Como `DELETE /shares/{share_id}/trash` en cada share montado y escribible;
+        los demás se omiten sin error. Un fallo no detiene el resto: se cuenta en
+        `failed`.
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Recuento de entradas purgadas y fallidas, sumando todos los shares.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyTrashResult"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido o el usuario no es admin."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
+
   /shares/{share_id}/trash:
     parameters:
       - $ref: "#/components/parameters/ShareId"
@@ -3331,10 +3410,13 @@ components:
             $ref: "#/components/schemas/TrashResult"
     TrashEntry:
       type: object
-      required: [id, name, original_path, kind, deleted_by, deleted_at, purge_after, days_left]
+      required: [id, share_id, name, original_path, kind, deleted_by, deleted_at, purge_after, days_left]
       properties:
         id:
           $ref: "#/components/schemas/Id"
+        share_id:
+          $ref: "#/components/schemas/Id"
+          description: Share en el que está el elemento.
         name:
           type: string
           description: Nombre original (último componente de `original_path`).
@@ -3373,6 +3455,32 @@ components:
           oneOf:
             - type: string
             - type: "null"
+    AllTrashPage:
+      type: object
+      required: [entries, next_cursor, counts]
+      properties:
+        entries:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/TrashEntry"
+        next_cursor:
+          description: Cursor opaco de la página siguiente; null en la última.
+          oneOf:
+            - type: string
+            - type: "null"
+        counts:
+          type: array
+          description: Entradas de cada share en total, no solo en esta página; los que no tienen ninguna no aparecen.
+          items:
+            type: object
+            required: [share_id, count]
+            properties:
+              share_id:
+                $ref: "#/components/schemas/Id"
+              count:
+                type: integer
+                minimum: 1
     RestoreResult:
       type: object
       required: [path, renamed]

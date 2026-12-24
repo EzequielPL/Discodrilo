@@ -253,6 +253,116 @@ async fn trash_is_paginated_newest_first() {
     }
 }
 
+/// `GET /trash`: `(share_id, nombre)` de cada entrada y `(share_id, count)`.
+async fn all_trash(
+    fx: &EditFixture,
+    session: &common::Session,
+) -> (Vec<(String, String)>, Vec<(String, i64)>) {
+    let resp = fx
+        .app
+        .send(Req::get("/api/v1/trash").session(session))
+        .await;
+    assert_eq!(resp.status, StatusCode::OK, "{}", resp.text());
+    let body = resp.json();
+    let text = |v: &serde_json::Value| v.as_str().expect("texto").to_owned();
+    let entries = body["entries"].as_array().expect("entries").iter();
+    let counts = body["counts"].as_array().expect("counts").iter();
+    (
+        entries
+            .map(|e| (text(&e["share_id"]), text(&e["name"])))
+            .collect(),
+        counts
+            .map(|c| (text(&c["share_id"]), c["count"].as_i64().expect("count")))
+            .collect(),
+    )
+}
+
+#[tokio::test]
+async fn all_trash_joins_only_the_shares_the_user_can_edit() {
+    let mut fx = EditFixture::new().await;
+    let (peliculas, archivos) = (fx.peliculas.clone(), fx.archivos.clone());
+    let pair = |share: &String, name: &str| (share.clone(), name.to_owned());
+    assert_eq!(all_trash(&fx, &fx.admin).await, (vec![], vec![]));
+
+    // Se alternan los dos shares: la lista va por fecha, no por carpeta.
+    for (share, dir, name) in [
+        (&peliculas, "peliculas", "uno.txt"),
+        (&archivos, "archivos", "dos.txt"),
+        (&peliculas, "peliculas", "tres.txt"),
+    ] {
+        std::fs::write(fx.app.shares_dir().join(dir).join(name), b"x").expect("archivo");
+        let resp = fx
+            .app
+            .send(
+                Req::post(&format!("/api/v1/shares/{share}/trash"))
+                    .session(&fx.admin)
+                    .json(json!({ "paths": [name] })),
+            )
+            .await;
+        assert_eq!(resp.json()["results"][0]["ok"], true, "{}", resp.text());
+        fx.app.advance(Duration::minutes(1));
+    }
+
+    let (entries, counts) = all_trash(&fx, &fx.admin).await;
+    assert_eq!(
+        entries,
+        [
+            pair(&peliculas, "tres.txt"),
+            pair(&archivos, "dos.txt"),
+            pair(&peliculas, "uno.txt"),
+        ]
+    );
+    // Los recuentos, en el orden de los shares (por nombre).
+    assert_eq!(counts, [(archivos.clone(), 1), (peliculas.clone(), 2)]);
+
+    // La editora solo edita `peliculas`; quien solo ve o no tiene acceso, nada.
+    let (entries, counts) = all_trash(&fx, &fx.editor).await;
+    assert_eq!(
+        entries,
+        [pair(&peliculas, "tres.txt"), pair(&peliculas, "uno.txt")]
+    );
+    assert_eq!(counts, [(peliculas.clone(), 2)]);
+    assert_eq!(all_trash(&fx, &fx.viewer).await, (vec![], vec![]));
+    assert_eq!(all_trash(&fx, &fx.outsider).await, (vec![], vec![]));
+    let resp = fx.app.send(Req::get("/api/v1/trash")).await;
+    fx.app
+        .assert_error(&resp, StatusCode::UNAUTHORIZED, "UNAUTHENTICATED");
+
+    // Paginada: el cursor pasa de un share a otro y los recuentos son del total.
+    let mut names = Vec::new();
+    let mut url = "/api/v1/trash?limit=1".to_owned();
+    loop {
+        let body = fx.app.send(Req::get(&url).session(&fx.admin)).await.json();
+        assert_eq!(body["entries"].as_array().expect("entries").len(), 1);
+        assert_eq!(body["counts"].as_array().expect("counts").len(), 2);
+        names.push(
+            body["entries"][0]["name"]
+                .as_str()
+                .expect("name")
+                .to_owned(),
+        );
+        match body["next_cursor"].as_str() {
+            Some(next) => url = format!("/api/v1/trash?limit=1&cursor={next}"),
+            None => break,
+        }
+    }
+    assert_eq!(names, ["tres.txt", "dos.txt", "uno.txt"]);
+    for query in ["limit=0", "limit=501", "cursor=basura"] {
+        let resp = fx
+            .app
+            .send(Req::get(&format!("/api/v1/trash?{query}")).session(&fx.admin))
+            .await;
+        fx.app
+            .assert_error(&resp, StatusCode::BAD_REQUEST, "INVALID_INPUT");
+    }
+
+    // Un share de solo lectura no tiene papelera, tampoco para el admin.
+    fx.app.mark_read_only(&peliculas);
+    let (entries, counts) = all_trash(&fx, &fx.admin).await;
+    assert_eq!(entries, [pair(&archivos, "dos.txt")]);
+    assert_eq!(counts, [(archivos, 1)]);
+}
+
 #[tokio::test]
 async fn automatic_purge_after_thirty_days() {
     let fx = EditFixture::new().await;
@@ -359,6 +469,86 @@ async fn only_admin_purges_and_empties() {
         .send(Req::delete(&fx.url("trash")).session(&fx.admin))
         .await;
     assert_eq!(resp.json(), json!({ "purged": 0, "failed": 0 }));
+}
+
+#[tokio::test]
+async fn only_admin_empties_every_share_at_once() {
+    let mut fx = EditFixture::new().await;
+    let (peliculas, archivos) = (fx.peliculas.clone(), fx.archivos.clone());
+    for (share, dir, names) in [
+        (&peliculas, "peliculas", vec!["a.txt", "b.txt"]),
+        (&archivos, "archivos", vec!["c.txt"]),
+    ] {
+        for name in &names {
+            std::fs::write(fx.app.shares_dir().join(dir).join(name), b"x").expect("archivo");
+        }
+        let resp = fx
+            .app
+            .send(
+                Req::post(&format!("/api/v1/shares/{share}/trash"))
+                    .session(&fx.admin)
+                    .json(json!({ "paths": names })),
+            )
+            .await;
+        assert_eq!(resp.status, StatusCode::OK, "{}", resp.text());
+    }
+    let empty = || Req::delete("/api/v1/trash");
+
+    // Ni con `editar`, ni sin sesión, ni sin CSRF.
+    for session in [&fx.editor, &fx.viewer, &fx.outsider] {
+        let resp = fx.app.send(empty().session(session)).await;
+        fx.app
+            .assert_error(&resp, StatusCode::FORBIDDEN, "FORBIDDEN");
+    }
+    let resp = fx.app.send(empty()).await;
+    fx.app
+        .assert_error(&resp, StatusCode::UNAUTHORIZED, "UNAUTHENTICATED");
+    let resp = fx.app.send(empty().cookie(&fx.admin.token)).await;
+    fx.app
+        .assert_error(&resp, StatusCode::FORBIDDEN, "FORBIDDEN");
+    assert_eq!(all_trash(&fx, &fx.admin).await.0.len(), 3);
+
+    // El de solo lectura no se toca: `ro` prevalece también para el admin.
+    fx.app.mark_read_only(&archivos);
+    let resp = fx.app.send(empty().session(&fx.admin)).await;
+    assert_eq!(resp.status, StatusCode::OK, "{}", resp.text());
+    assert_eq!(resp.json(), json!({ "purged": 2, "failed": 0 }));
+    assert!(fx.trash_dir_names().is_empty());
+    assert!(rows(&fx).await.is_empty());
+    let left = trash_db::all_for_share(&fx.app.state.db, &archivos)
+        .await
+        .expect("consulta");
+    assert_eq!(left.len(), 1);
+}
+
+#[tokio::test]
+async fn emptying_all_sums_every_share() {
+    let fx = EditFixture::new().await;
+    for (share, dir, name) in [
+        (&fx.peliculas, "peliculas", "a.txt"),
+        (&fx.archivos, "archivos", "b.txt"),
+    ] {
+        std::fs::write(fx.app.shares_dir().join(dir).join(name), b"x").expect("archivo");
+        let resp = fx
+            .app
+            .send(
+                Req::post(&format!("/api/v1/shares/{share}/trash"))
+                    .session(&fx.admin)
+                    .json(json!({ "paths": [name] })),
+            )
+            .await;
+        assert_eq!(resp.json()["results"][0]["ok"], true, "{}", resp.text());
+    }
+
+    for purged in [2, 0] {
+        let resp = fx
+            .app
+            .send(Req::delete("/api/v1/trash").session(&fx.admin))
+            .await;
+        assert_eq!(resp.json(), json!({ "purged": purged, "failed": 0 }));
+        assert_eq!(all_trash(&fx, &fx.admin).await, (vec![], vec![]));
+    }
+    assert!(rows(&fx).await.is_empty());
 }
 
 #[tokio::test]

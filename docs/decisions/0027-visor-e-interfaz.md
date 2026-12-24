@@ -775,3 +775,19 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     cuenta). Vuelve solo al añadir archivos o si una subida falla o pide una decisión;
     no se muestra en «Transferencias», que ya lista lo mismo. Lo demás que flota (los
     avisos y, en móvil, el botón «Subir» y la barra de selección) se pone encima.
+92. **Papelera sin desplegable** (corrige el selector de ADR 0025, punto 8): abre con
+    lo eliminado en todas las carpetas y encima una fila de opciones redondeadas,
+    «Todas» y una por carpeta con algo dentro, con su número de elementos. La elegida
+    va en `accent`. Si no caben en una fila, las últimas quedan tras «+N más», que las
+    despliega en el sitio («Ver menos» las recoge); la elegida siempre está a la
+    vista. Son botones de radio nativos: se recorren con las flechas.
+
+    «Vaciar papelera» (solo admin) vacía lo que se está viendo: con «Todas», la de
+    todas las carpetas; con una elegida, solo la suya. La confirmación dice cuál de
+    las dos es: «Vaciar la papelera de todas las carpetas», con cuántos elementos y
+    carpetas y el botón «Vaciar todo», o el nombre de la carpeta. No hay selección de
+    varios elementos. Con una sola carpeta editable no hay fila de opciones.
+
+    Vaciar y borrar definitivamente un elemento piden confirmación con un aviso
+    destacado (`Alert tone="warning"`): «No se puede deshacer. Lo que elimines aquí ya
+    no se podrá restaurar.» Al terminar, otro aviso dice qué se eliminó.

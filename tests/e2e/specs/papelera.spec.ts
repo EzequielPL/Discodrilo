@@ -32,7 +32,6 @@ test("borrar a la papelera y restaurar", async ({ page }, info) => {
     .getByRole("navigation", { name: "Principal" })
     .getByRole("link", { name: "Papelera" })
     .click();
-  await page.getByLabel("Carpeta compartida").selectOption({ label: SHARES.documentos });
   // Aviso visible de la purga automática (RF-8).
   await expect(page.getByText(/Puedes restaurar lo que elimines durante 30 días/)).toBeVisible();
   const location = `Ubicación original: ${SHARES.documentos}/${folder.path}`;
@@ -77,7 +76,29 @@ test.describe("admin", () => {
     expect(moved.ok()).toBe(true);
     await api.dispose();
 
-    await page.goto(`/papelera?share=${id}`);
+    // Abre con todas: «Vaciar papelera» las abarca. Se cancela, porque las demás
+    // pruebas usan la misma papelera.
+    await page.goto("/papelera");
+    const filter = page.getByRole("radiogroup", { name: "Filtrar por carpeta" });
+    await expect(filter.getByRole("radio", { name: /^Todas/ })).toBeChecked();
+    const empty = page.getByRole("button", { name: "Vaciar papelera" });
+    await empty.click();
+    const emptyAll = page.getByRole("dialog", { name: "Vaciar la papelera de todas las carpetas" });
+    await expect(emptyAll.getByText("No se puede deshacer.")).toBeVisible();
+    await expect(emptyAll.getByRole("button", { name: "Vaciar todo" })).toBeVisible();
+    await emptyAll.getByRole("button", { name: "Cancelar" }).click();
+    await expect(emptyAll).toHaveCount(0);
+    const chip = filter.locator("label", { hasText: SHARES.documentos });
+    if (isMobile(info)) expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await chip.click();
+    await expect(filter.getByRole("radio", { name: new RegExp(`^${SHARES.documentos}`) })).toBeChecked();
+    await expect(page).toHaveURL(new RegExp(`/papelera\\?share=${id}$`));
+    // Con una carpeta elegida, solo la suya.
+    await empty.click();
+    const emptyOne = page.getByRole("dialog", { name: "Vaciar papelera" });
+    await expect(emptyOne).toContainText(`la papelera de «${SHARES.documentos}»`);
+    await emptyOne.getByRole("button", { name: "Cancelar" }).click();
+    await expect(emptyOne).toHaveCount(0);
     const items = page
       .getByRole("list", { name: "Elementos en la papelera" })
       .getByRole("listitem")

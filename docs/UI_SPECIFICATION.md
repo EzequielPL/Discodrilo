@@ -15,7 +15,7 @@ Fuente normativa: sección 7 de REQUIREMENTS.md. Navegación: Inicio, carpetas m
 | Borrado | Confirmación papelera; definitivo solo admin |
 | Visor | PDF, texto <=1 MB, imagen, anterior/siguiente, zoom de PDF e imagen (botones, porcentaje, Ctrl + rueda, pellizco, doble clic), descarga alternativa |
 | Búsqueda | Nombre sin acentos/caso, rutas, carga/vacío/límite 200 y 10s |
-| Papelera | Ruta original, autor, días restantes, restaurar; vaciar solo admin |
+| Papelera | Todas las carpetas o una (filtro en fila); ruta original, autor, días restantes, restaurar; vaciar todas o la elegida, solo admin |
 | Usuarios | Lista, rol, crear/editar/borrar/reset; último admin protegido |
 | Usuario | Matriz por share Ninguno/Ver/Editar; oculta para admin |
 | Mi cuenta | Cambiar contraseña, crear/copiar una vez/revocar tokens MCP, último uso |

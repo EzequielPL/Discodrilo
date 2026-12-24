@@ -688,7 +688,7 @@ function FolderView({
           onClose={() => setDialog(null)}
           onDone={(removed) => {
             afterBatch(removed);
-            void queryClient.invalidateQueries({ queryKey: ["trash", shareId] });
+            void queryClient.invalidateQueries({ queryKey: ["trash"] });
           }}
         />
       )}

@@ -243,11 +243,11 @@ LinuxServer, pon los mismos `PUID`/`PGID` en ambos contenedores.
   carpeta compartida (un `rename`, sin copiar). Ocupa espacio en ese disco hasta
   que se purga.
 - Quien tiene `editar` en una carpeta ve su papelera («Papelera» en el menú, con
-  selector de carpeta): ruta original, autor y días restantes, y puede
+  todas sus carpetas juntas o una sola): ruta original, autor y días restantes, y puede
   **restaurar**. Se restaura en la ruta original, recreando las carpetas que
   falten; si ya existe algo con ese nombre, como `foto (restaurado).jpg`.
 - A los **30 días** se borra definitivamente (la purga se revisa cada hora).
-- Solo un **admin** puede vaciar la papelera, borrar definitivamente un elemento
+- Solo un **admin** puede vaciar la papelera (la de todas las carpetas o la de una), borrar definitivamente un elemento
   de ella o eliminar algo sin pasar por la papelera.
 - Las carpetas de solo lectura no tienen papelera. El MCP (`delete`) también
   envía siempre a la papelera.

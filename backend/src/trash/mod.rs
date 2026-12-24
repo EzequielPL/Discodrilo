@@ -16,9 +16,9 @@ use crate::db::trash::{self as trash_db, Position, TrashRow};
 use crate::db::{self, Db};
 use crate::error::{AppError, AppResult};
 use crate::filesystem::{EntryKind, FsError, SharePath, ShareRoot};
-use crate::permissions::Capability;
+use crate::permissions::{check, Capability, Level};
 use crate::shares::manage::{item_path, validate_batch, ItemOutcome};
-use crate::shares::{access, ShareAccess};
+use crate::shares::{access, accessible_ids, ShareAccess};
 use crate::AppState;
 
 /// Días que un elemento pasa en la papelera antes de la purga automática (RF-8).
@@ -90,6 +90,7 @@ impl EntryType {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrashEntry {
     pub id: String,
+    pub share_id: String,
     /// Último componente de la ruta original.
     pub name: String,
     pub original_path: String,
@@ -107,6 +108,13 @@ pub struct TrashEntry {
 pub struct TrashPage {
     pub entries: Vec<TrashEntry>,
     pub next_cursor: Option<String>,
+}
+
+/// Elementos en la papelera de un share.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrashCount {
+    pub share_id: String,
+    pub count: i64,
 }
 
 /// Resultado de una restauración.
@@ -276,7 +284,40 @@ pub async fn list(
     cursor: Option<Position>,
 ) -> AppResult<TrashPage> {
     access(state, principal, share_id, Capability::Restore).await?;
-    let mut rows = trash_db::list_trashed(&state.db, share_id, cursor.as_ref(), limit + 1).await?;
+    page(state, &[share_id], limit, cursor).await
+}
+
+/// Entradas de todas las papeleras que el usuario puede usar, en una sola lista y
+/// con el mismo orden, y cuántas hay en cada share (solo los que tienen alguna, en el
+/// orden de los shares). Los demás shares no cuentan ni dan error.
+pub async fn list_all(
+    state: &AppState,
+    principal: &Principal,
+    limit: u32,
+    cursor: Option<Position>,
+) -> AppResult<(TrashPage, Vec<TrashCount>)> {
+    let share_ids = accessible_ids(state, principal, Capability::Restore).await?;
+    let page = page(state, &share_ids, limit, cursor).await?;
+    let mut totals = trash_db::count_trashed(&state.db, &share_ids).await?;
+    let counts = share_ids
+        .into_iter()
+        .filter_map(|id| {
+            totals
+                .remove_entry(id)
+                .map(|(share_id, count)| TrashCount { share_id, count })
+        })
+        .collect();
+    Ok((page, counts))
+}
+
+/// Página de las entradas de unos shares ya autorizados.
+async fn page(
+    state: &AppState,
+    share_ids: &[&str],
+    limit: u32,
+    cursor: Option<Position>,
+) -> AppResult<TrashPage> {
+    let mut rows = trash_db::list_trashed(&state.db, share_ids, cursor.as_ref(), limit + 1).await?;
     let next_cursor = if rows.len() > limit as usize {
         rows.truncate(limit as usize);
         rows.last().map(|last| {
@@ -300,6 +341,7 @@ pub async fn list(
                 .to_owned(),
             days_left: days_left(&row.purge_after, now),
             id: row.id,
+            share_id: row.share_id,
             original_path: row.original_path,
             kind: row.entry_type,
             deleted_by: row.deleted_by_label,
@@ -414,8 +456,34 @@ pub async fn empty(
 ) -> AppResult<EmptyOutcome> {
     let access = access(state, principal, share_id, Capability::Purge).await?;
     let mut outcome = EmptyOutcome::default();
-    for id in trash_db::trashed_ids(&state.db, share_id).await? {
-        match purge_entry(&state.db, &access.root, share_id, &id).await {
+    empty_share(&state.db, &access.root, share_id, &mut outcome).await?;
+    Ok(outcome)
+}
+
+/// Vacía las papeleras de todos los shares montados y escribibles (solo admin): lo
+/// mismo que muestra [`list_all`]. Suma los purgados y los fallidos.
+pub async fn empty_all(state: &AppState, principal: &Principal) -> AppResult<EmptyOutcome> {
+    // Sin esto, quien no es admin recibiría un «0 purgados» en vez de un 403.
+    check(principal.role, Level::Edit, false, Capability::Purge)
+        .map_err(|_| AppError::forbidden())?;
+    let mut outcome = EmptyOutcome::default();
+    for share_id in accessible_ids(state, principal, Capability::Purge).await? {
+        if let Some(root) = state.shares.root(share_id) {
+            empty_share(&state.db, &root, share_id, &mut outcome).await?;
+        }
+    }
+    Ok(outcome)
+}
+
+/// Purga las entradas del share y las suma a `outcome`. Un fallo no detiene el resto.
+async fn empty_share(
+    db: &Db,
+    root: &std::sync::Arc<ShareRoot>,
+    share_id: &str,
+    outcome: &mut EmptyOutcome,
+) -> AppResult<()> {
+    for id in trash_db::trashed_ids(db, share_id).await? {
+        match purge_entry(db, root, share_id, &id).await {
             Ok(true) => outcome.purged += 1,
             // Otra petición la restauró o purgó a la vez.
             Ok(false) => {}
@@ -425,7 +493,7 @@ pub async fn empty(
             }
         }
     }
-    Ok(outcome)
+    Ok(())
 }
 
 /// Purga automática (RF-8): entradas `trashed` con `purge_after <= ahora` de los

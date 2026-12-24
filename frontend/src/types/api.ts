@@ -147,6 +147,7 @@ export interface BatchResult<T> {
 
 export interface TrashEntry {
   id: string;
+  share_id: string;
   name: string;
   original_path: string;
   kind: "file" | "dir" | "symlink";
@@ -160,6 +161,12 @@ export interface TrashEntry {
 export interface TrashPage {
   entries: TrashEntry[];
   next_cursor: string | null;
+}
+
+/** Papelera de todas las carpetas, con cuántos elementos hay en cada una. */
+export interface AllTrashPage extends TrashPage {
+  /** Solo las que tienen alguno. */
+  counts: { share_id: string; count: number }[];
 }
 
 export interface RestoreResult {

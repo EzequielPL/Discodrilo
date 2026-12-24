@@ -6,6 +6,7 @@
 // permiso, borrado múltiple con nombres, «Renombrar» y Papelera según acceso.
 // Bloque 10 (§64): franja móvil de iconos y «Cerrar sesión» como icono.
 // Menú lateral (§67): con muchas carpetas solo se desplaza su lista; filtro.
+// Usuario al pie del menú (§89).
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -278,7 +279,9 @@ test.describe("menú lateral", () => {
     const fade = nav.getByTestId("carpetas-degradado");
     await expect(fade).toBeVisible();
     const bottom = (await account.boundingBox())!;
-    expect(bottom.y + bottom.height).toBeLessThanOrEqual(560);
+    const user = (await nav.getByRole("button", { name: /^Usuario: / }).boundingBox())!;
+    expect(bottom.y + bottom.height).toBeLessThanOrEqual(user.y);
+    expect(user.y + user.height).toBeLessThanOrEqual(560);
     // Se ven al menos dos carpetas.
     expect((await folders.boundingBox())!.height).toBeGreaterThanOrEqual(80);
 
@@ -292,7 +295,7 @@ test.describe("menú lateral", () => {
       const home = (await nav.getByRole("link", { name: "Inicio" }).boundingBox())!;
       const again = (await account.boundingBox())!;
       expect(home.y).toBeGreaterThanOrEqual(0);
-      expect(again.y + again.height).toBeLessThanOrEqual(560);
+      expect(again.y + again.height).toBeLessThanOrEqual(user.y);
     }
 
     // Filtro (a partir de 9 carpetas): los resultados, desde el principio.
@@ -301,6 +304,95 @@ test.describe("menú lateral", () => {
     expect(await folders.evaluate((list) => list.scrollTop)).toBe(0);
     await expectNoSeriousViolations(page);
   });
+
+  // §87: menú de todo el alto de la ventana, que se contrae a solo iconos.
+  test("el menú lateral ocupa todo el alto, se contrae a iconos y se recuerda", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(explorerUrl(await shareId()));
+    await expect(row(page, "notas.txt")).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "Principal" });
+    const toggle = nav.getByRole("button", { name: "Menú lateral" });
+    const box = (await nav.boundingBox())!;
+    expect(box.y).toBe(0);
+    expect(box.height).toBeGreaterThanOrEqual(720);
+    const logo = nav.getByRole("img", { name: "discodrilo" });
+    await expect(logo).toBeVisible();
+
+    const main = page.getByRole("main");
+    const icon = nav.getByRole("link", { name: "Inicio" }).locator("svg");
+    const before = (await main.boundingBox())!.width;
+    const iconBefore = (await icon.boundingBox())!;
+    const width = async () => Math.round((await nav.boundingBox())!.width);
+    await toggle.click();
+    // 4rem con la escala de escritorio (112,5 %).
+    await expect.poll(width).toBe(72);
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(logo).toHaveCount(0);
+    expect((await main.boundingBox())!.width).toBeGreaterThan(before + 150);
+    // Los iconos no se mueven de su sitio.
+    const iconAfter = (await icon.boundingBox())!;
+    expect(iconAfter.x).toBeCloseTo(iconBefore.x, 0);
+    expect(iconAfter.y).toBeCloseTo(iconBefore.y, 0);
+    await expectNoSeriousViolations(page, "menú lateral contraído");
+
+    await page.reload();
+    await expect(row(page, "notas.txt")).toBeVisible();
+    expect(await width()).toBe(72);
+    await toggle.click();
+    await expect(logo).toBeVisible();
+    await expect.poll(width).toBe(270);
+  });
+
+  // §89: el usuario, al pie de la ventana; su menú, entero a la vista en ambos estados.
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`usuario al pie: nombre o inicial, y menú con «Cerrar sesión» (${colorScheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.goto(explorerUrl(await shareId()));
+      await expect(row(page, "notas.txt")).toBeVisible();
+      const nav = page.getByRole("navigation", { name: "Principal" });
+      const user = nav.getByRole("button", { name: "Usuario: editora", exact: true });
+      const initial = user.getByText("E", { exact: true });
+      const item = nav.getByRole("menuitem", { name: "Cerrar sesión" });
+      const name = user.getByText("editora", { exact: true });
+      await expect(name).toBeVisible();
+      const at = (await initial.boundingBox())!;
+      const box = (await user.boundingBox())!;
+      expect(box.y + box.height).toBeGreaterThan(720 - 20);
+      expect(box.y + box.height).toBeLessThanOrEqual(720);
+
+      await user.click();
+      await expect(item).toBeFocused();
+      const above = (await nav.getByRole("menu").boundingBox())!;
+      expect(above.y + above.height).toBeLessThanOrEqual(box.y);
+      await expectNoSeriousViolations(page, `menú del usuario (${colorScheme})`);
+      await page.keyboard.press("Escape");
+      await expect(user).toBeFocused();
+
+      // Contraído: solo la inicial, en el mismo sitio, y el menú sobre el contenido.
+      await nav.getByRole("button", { name: "Menú lateral" }).click();
+      await expect(name).toHaveCount(0);
+      const after = (await initial.boundingBox())!;
+      expect(after.x).toBeCloseTo(at.x, 0);
+      expect(after.y).toBeCloseTo(at.y, 0);
+      await user.click();
+      await expect(item).toBeFocused();
+      const beside = (await nav.getByRole("menu").boundingBox())!;
+      expect(beside.x).toBeGreaterThanOrEqual(72);
+      expect(beside.y + beside.height).toBeLessThanOrEqual(720);
+      await expectNoSeriousViolations(page, `menú del usuario, contraído (${colorScheme})`);
+      // Un clic real: nada del contenido lo tapa.
+      await item.click({ trial: true });
+      await page.getByRole("main").click({ position: { x: 600, y: 5 } });
+      await expect(nav.getByRole("menu")).toHaveCount(0);
+
+      // Sin buscador, la barra superior no se muestra.
+      await page.goto("/cuenta");
+      await expect(page.getByRole("heading", { level: 1, name: "Mi cuenta" })).toBeVisible();
+      await expect(page.getByRole("banner")).toHaveCount(0);
+    });
+  }
 
   test("sin carpetas, un aviso en la columna", async ({ page }) => {
     await page.route("**/api/v1/shares", (route) => route.fulfill({ json: { shares: [] } }));
@@ -445,8 +537,9 @@ test.describe("detalles", () => {
     // En escritorio las medidas van en rem y crecen con la escala (§50): 40 y 32 px a escala 1.
     const rem = await remPx(page);
     const download = page.getByRole("button", { name: "Descargar carpeta" });
+    // «Cerrar sesión» solo es un botón a la vista en móvil (§89).
     const logout = page.getByRole("button", { name: "Cerrar sesión" });
-    for (const size of await sizes(download.or(logout))) {
+    for (const size of await sizes(mobile ? download.or(logout) : download)) {
       if (mobile) expect(size.height).toBeGreaterThanOrEqual(44);
       else expect(size.height).toBeCloseTo(2.5 * rem, 0);
     }
@@ -566,10 +659,9 @@ test.describe("detalles", () => {
         await expect(trash).toHaveAttribute("aria-current", "page");
         await expect(trash.getByText("Papelera")).toBeVisible();
         await expect(nav.getByRole("link", { name: "Inicio" })).not.toHaveAttribute("aria-current");
-        for (const name of ["Inicio", "Usuarios", "Mi cuenta"]) {
+        for (const name of ["Inicio", "Transferencias", "Usuarios", "Mi cuenta"]) {
           await expect(nav.getByRole("link", { name }).getByText(name)).toHaveClass(/sr-only/);
         }
-        await expect(nav.getByRole("button", { name: "Transferencias" })).toBeVisible();
         // Cerrar sesión: icono de 44 × 44 px con nombre accesible.
         const logout = page.getByRole("button", { name: "Cerrar sesión" });
         const [box] = await sizes(logout);

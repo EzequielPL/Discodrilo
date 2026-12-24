@@ -223,14 +223,13 @@ interface SelectionBarProps {
   onDownload: () => void;
   onClear: () => void;
   edit: EditHandlers;
-  /** Deja sitio debajo para el panel de subidas minimizado. */
-  raised?: boolean;
 }
 
 /**
  * Barra inferior de la selección en móvil: una sola fila con «Quitar selección»,
  * el recuento y las acciones (icono sobre etiqueta corta, ≥ 44 px). El
- * recuento lo anuncia la región viva de la barra de herramientas.
+ * recuento lo anuncia la región viva de la barra de herramientas. Va encima del
+ * panel de subidas si se ve.
  */
 export function SelectionBar({
   selected,
@@ -239,13 +238,12 @@ export function SelectionBar({
   onDownload,
   onClear,
   edit,
-  raised = false,
 }: SelectionBarProps) {
   return (
     <div
       role="region"
       aria-label="Selección"
-      className={`fixed inset-x-0 ${raised ? "bottom-14" : "bottom-0"} z-20 flex items-center gap-1 border-t border-line bg-surface px-2 py-1`}
+      className="fixed inset-x-0 bottom-[var(--upload-panel-space,0px)] z-20 flex items-center gap-1 border-t border-line bg-surface px-2 py-1"
     >
       <button
         type="button"

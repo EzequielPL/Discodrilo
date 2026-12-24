@@ -64,7 +64,8 @@ describe("RequireAuth", () => {
       "POST /auth/logout": { status: 204 },
     });
     renderApp("/");
-    fireEvent.click(await screen.findByRole("button", { name: "Cerrar sesión" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Usuario: / }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Cerrar sesión" }));
     expect(await screen.findByRole("heading", { name: "Bienvenido a Discodrilo" })).toBeInTheDocument();
     const logout = calls.find((c) => c.path === "/auth/logout");
     expect(logout?.headers["X-CSRF-Token"]).toBe("csrf-ana");

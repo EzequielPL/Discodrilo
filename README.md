@@ -268,7 +268,9 @@ Los conflictos de nombre se detectan antes de transferir (reemplazar, renombrar
 como `archivo (1).ext` u omitir, con «aplicar a todos»); las carpetas existentes
 se fusionan. Se excluyen `.DS_Store`, `Thumbs.db`, `desktop.ini` y `._*`. El
 panel de subidas muestra velocidad, tiempo restante, pausa, reintento y el motivo
-de cada error (disco lleno, sin permiso, solo lectura).
+de cada error (disco lleno, sin permiso, solo lectura); se puede ocultar sin parar
+nada. **Transferencias** lista las que están en curso y el historial de cada usuario
+(sus últimas 5000 subidas, que puede borrar).
 
 ## Servidor MCP
 
@@ -584,4 +586,5 @@ quieres que se pueda descargar sin iniciar sesión.
 
 ## Licencia
 
-[MIT](LICENSE)
+[MIT](LICENSE). Los iconos de tipo de archivo son Material Icons de Google
+([Apache 2.0](docs/licenses/material-icons.txt)).

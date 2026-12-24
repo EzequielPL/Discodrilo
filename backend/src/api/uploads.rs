@@ -11,9 +11,12 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::{Deserialize, Serialize};
 
-use super::extract::{ApiJson, Authenticated};
+use super::extract::{ApiJson, ApiQuery, Authenticated};
+use crate::db::upload_history::HistoryRow;
 use crate::error::{AppError, AppResult};
-use crate::uploads::{self, NewUpload, PlanFile, Policy, Upload, TUS_EXTENSIONS, TUS_VERSION};
+use crate::uploads::{
+    self, history, NewUpload, PlanFile, Policy, Upload, TUS_EXTENSIONS, TUS_VERSION,
+};
 use crate::AppState;
 
 const TUS_RESUMABLE: HeaderName = HeaderName::from_static("tus-resumable");
@@ -290,4 +293,64 @@ pub async fn plan(
         total_size: plan.total_size,
         free_space: plan.free_space,
     }))
+}
+
+#[derive(Deserialize)]
+pub struct HistoryQuery {
+    limit: Option<String>,
+    cursor: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct HistoryEntryBody {
+    id: String,
+    share_id: String,
+    path: String,
+    length: u64,
+    result: &'static str,
+    finished_at: String,
+}
+
+impl From<HistoryRow> for HistoryEntryBody {
+    fn from(row: HistoryRow) -> Self {
+        Self {
+            id: row.id,
+            share_id: row.share_id,
+            path: row.path,
+            length: row.length,
+            result: row.result.as_str(),
+            finished_at: row.finished_at,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct HistoryBody {
+    entries: Vec<HistoryEntryBody>,
+    next_cursor: Option<String>,
+}
+
+pub async fn list_history(
+    State(state): State<AppState>,
+    auth: Authenticated,
+    ApiQuery(query): ApiQuery<HistoryQuery>,
+) -> AppResult<Json<HistoryBody>> {
+    let (limit, cursor) = history::parse_page(query.limit.as_deref(), query.cursor.as_deref())?;
+    let page = history::list(&state, auth.principal(), limit, cursor).await?;
+    Ok(Json(HistoryBody {
+        entries: page
+            .entries
+            .into_iter()
+            .map(HistoryEntryBody::from)
+            .collect(),
+        next_cursor: page.next_cursor,
+    }))
+}
+
+pub async fn clear_history(
+    State(state): State<AppState>,
+    auth: Authenticated,
+) -> AppResult<StatusCode> {
+    history::clear(&state, auth.principal()).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

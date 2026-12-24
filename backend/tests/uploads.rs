@@ -162,6 +162,31 @@ async fn rows(fx: &EditFixture) -> Vec<UploadRow> {
         .expect("consulta")
 }
 
+async fn history(fx: &EditFixture, session: &Session, query: &str) -> Value {
+    let resp = fx
+        .app
+        .send(Req::get(&format!("/api/v1/me/upload-history{query}")).session(session))
+        .await;
+    assert_eq!(resp.status, StatusCode::OK, "{}", resp.text());
+    resp.json()
+}
+
+/// `(ruta, resultado)` del historial, de la más reciente a la más antigua.
+async fn results(fx: &EditFixture, session: &Session) -> Vec<(String, String)> {
+    let page = history(fx, session, "").await;
+    let text = |value: &Value| value.as_str().expect("texto").to_owned();
+    page["entries"]
+        .as_array()
+        .expect("entradas")
+        .iter()
+        .map(|entry| (text(&entry["path"]), text(&entry["result"])))
+        .collect()
+}
+
+fn pair(path: &str, result: &str) -> (String, String) {
+    (path.to_owned(), result.to_owned())
+}
+
 /// Nombres presentes en `peliculas/.discodrilo/uploads`.
 fn staging_names(fx: &EditFixture) -> Vec<String> {
     match std::fs::read_dir(fx.disk(".discodrilo/uploads")) {
@@ -1220,6 +1245,113 @@ async fn upload_plan_reports_every_status_in_order() {
         .assert_error(&resp, StatusCode::NOT_FOUND, "NOT_FOUND");
 }
 
+// --- Historial -------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn finished_uploads_stay_in_the_history_of_their_creator() {
+    let fx = EditFixture::new().await;
+    fx.put("ocupado.txt", b"previo");
+    let step = Duration::seconds(1);
+
+    let done = create_ok(&fx, &fx.editor, "docs/hecha.txt", "fail", 4).await;
+    assert!(
+        results(&fx, &fx.editor).await.is_empty(),
+        "en curso no consta"
+    );
+    send_all(&fx, &fx.editor, &done, b"abcd", 2).await;
+    fx.app.advance(step);
+    let renamed = create_ok(&fx, &fx.editor, "ocupado.txt", "rename", 1).await;
+    send_all(&fx, &fx.editor, &renamed, b"x", 1).await;
+    fx.app.advance(step);
+    // Un conflicto sigue pendiente: consta al decidirlo o cancelarlo.
+    let conflict = create_ok(&fx, &fx.editor, "ocupado.txt", "fail", 1).await;
+    patch(&fx, &fx.editor, &conflict, 0, b"y").await;
+    assert_eq!(results(&fx, &fx.editor).await.len(), 2);
+    terminate(&fx, &fx.editor, &conflict).await;
+
+    let expected = [
+        pair("ocupado.txt", "cancelled"),
+        pair("ocupado (1).txt", "completed"),
+        pair("docs/hecha.txt", "completed"),
+    ];
+    assert_eq!(results(&fx, &fx.editor).await, expected);
+    let page = history(&fx, &fx.editor, "").await;
+    assert_eq!(page["next_cursor"], Value::Null);
+    let entry = &page["entries"][2];
+    assert_eq!(entry["id"], done);
+    assert_eq!(entry["share_id"], fx.peliculas);
+    assert_eq!(entry["length"], 4);
+    assert_eq!(entry["finished_at"], discodrilo::db::timestamp(T0));
+
+    // Terminar el registro de una publicada (tus) no la quita del historial, y
+    // tampoco la limpieza de las 24 h ni reiniciar.
+    let resp = terminate(&fx, &fx.editor, &done).await;
+    assert_eq!(resp.status, StatusCode::NO_CONTENT);
+    fx.app.advance(Duration::hours(25));
+    maintenance::run_once(&fx.app.state).await;
+    assert!(rows(&fx).await.is_empty());
+    let app = fx.app.restart().await;
+    let fx = EditFixture { app, ..fx };
+    assert_eq!(results(&fx, &fx.editor).await, expected);
+}
+
+#[tokio::test]
+async fn the_history_is_paged_private_and_clearable() {
+    let fx = EditFixture::new().await;
+    for name in ["1.txt", "2.txt", "3.txt"] {
+        create_ok(&fx, &fx.editor, name, "fail", 0).await;
+        fx.app.advance(Duration::seconds(1));
+    }
+    let running = create_ok(&fx, &fx.editor, "4.txt", "fail", 2).await;
+
+    let first = history(&fx, &fx.editor, "?limit=2").await;
+    assert_eq!(first["entries"][0]["path"], "3.txt");
+    assert_eq!(first["entries"][1]["path"], "2.txt");
+    let cursor = first["next_cursor"].as_str().expect("cursor");
+    let second = history(&fx, &fx.editor, &format!("?limit=2&cursor={cursor}")).await;
+    assert_eq!(second["entries"].as_array().expect("entradas").len(), 1);
+    assert_eq!(second["entries"][0]["path"], "1.txt");
+    assert_eq!(second["next_cursor"], Value::Null);
+
+    let url = "/api/v1/me/upload-history";
+    for query in [
+        "?limit=0",
+        "?limit=201",
+        "?limit=x",
+        "?cursor=%21",
+        "?cursor=YQ",
+    ] {
+        let resp = fx
+            .app
+            .send(Req::get(&format!("{url}{query}")).session(&fx.editor))
+            .await;
+        fx.app
+            .assert_error(&resp, StatusCode::BAD_REQUEST, "INVALID_INPUT");
+    }
+
+    // Ni el admin ve o borra el de otro usuario; sin sesión, 401.
+    assert!(results(&fx, &fx.admin).await.is_empty());
+    let resp = fx.app.send(Req::delete(url).session(&fx.admin)).await;
+    assert_eq!(resp.status, StatusCode::NO_CONTENT);
+    assert_eq!(results(&fx, &fx.editor).await.len(), 3);
+    let resp = fx.app.send(Req::get(url)).await;
+    fx.app
+        .assert_error(&resp, StatusCode::UNAUTHORIZED, "UNAUTHENTICATED");
+
+    // Borrar exige CSRF y solo vacía el historial.
+    let resp = fx.app.send(Req::delete(url).cookie(&fx.editor.token)).await;
+    fx.app
+        .assert_error(&resp, StatusCode::FORBIDDEN, "FORBIDDEN");
+    let resp = fx.app.send(Req::delete(url).session(&fx.editor)).await;
+    assert_eq!(resp.status, StatusCode::NO_CONTENT);
+    assert!(results(&fx, &fx.editor).await.is_empty());
+    assert!(fx.disk("1.txt").exists());
+    assert_eq!(
+        status(&fx, &fx.editor, &running).await["state"],
+        "receiving"
+    );
+}
+
 // --- Limpieza a las 24 h --------------------------------------------------------------------
 
 #[tokio::test]
@@ -1255,9 +1387,19 @@ async fn idle_uploads_expire_after_24_hours() {
         head(&fx, &fx.editor, &done).await.status,
         StatusCode::NOT_FOUND
     );
+    // Otra hora, para que el historial no dependa del desempate por id.
+    fx.app.advance(Duration::minutes(1));
     let resp = patch(&fx, &fx.editor, &active, 1, b"bcd").await;
     assert_eq!(resp.status, StatusCode::NO_CONTENT);
     assert_eq!(fx.read("activa.bin"), b"abcd");
+    assert_eq!(
+        results(&fx, &fx.editor).await,
+        [
+            pair("activa.bin", "completed"),
+            pair("inactiva.bin", "abandoned"),
+            pair("hecha.txt", "completed"),
+        ]
+    );
 }
 
 /// Si el share ya no está montado, la limpieza olvida las filas caducadas sin
@@ -1288,6 +1430,10 @@ async fn expired_uploads_of_an_absent_share_are_forgotten() {
     let left: Vec<String> = rows(&fx).await.into_iter().map(|r| r.id).collect();
     assert_eq!(left, [fresh]);
     assert_ne!(left[0], idle);
+    assert_eq!(
+        results(&fx, &fx.editor).await,
+        [pair("inactiva.bin", "abandoned")]
+    );
 }
 
 #[tokio::test]
@@ -1406,6 +1552,16 @@ async fn startup_reconciles_every_intermediate_state() {
     assert_eq!(staging_names(&fx), ["st-r1", "st-r2", "st-r5", "st-r7"]);
     assert_eq!(fx.read(".discodrilo/uploads/st-r1"), b"0123456789");
     assert_eq!(fx.read("docs/r4.txt"), b"publicado");
+    let mut recorded = results(&fx, &fx.editor).await;
+    recorded.sort();
+    assert_eq!(
+        recorded,
+        [
+            pair("docs/r3.txt", "abandoned"),
+            pair("docs/r4.txt", "completed"),
+            pair("docs/r6.txt", "cancelled"),
+        ]
+    );
 
     // Se reanuda donde dice el servidor y se publica.
     assert_eq!(offset_of(&fx, &fx.editor, "r2").await, 4);

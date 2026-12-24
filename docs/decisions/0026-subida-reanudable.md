@@ -134,3 +134,19 @@
     navegador, también las de pestañas ya cerradas, antes de `POST /auth/logout`. Si
     no, ocupaban sus destinos hasta la limpieza de 24 h y nadie podía reanudarlas.
     Espera como mucho 3 s y un fallo no impide salir.
+
+## Precisiones: historial de subidas (2026-12-23)
+
+29. **Historial por usuario**, pedido para la página «Transferencias» (ADR 0027 §91).
+    Tabla `upload_history`: `uploads` no sirve, porque es el estado de trabajo de
+    tus y borra las canceladas al momento y las completadas a las 24 h. Guarda
+    metadatos de la operación (share, ruta, tamaño, resultado y fecha), ni contenidos
+    ni un catálogo: el archivo puede haberse movido o borrado después.
+    - Se anota en la misma transacción que cierra la subida: `completed` (con la
+      ruta final), `cancelled` (la canceló su creador, también al cerrar sesión) o
+      `abandoned` (borrada sin terminar: 24 h sin actividad o staging perdido).
+    - No se anota lo que no llegó a crear una subida: archivos omitidos o un
+      `POST /uploads` rechazado (sin permiso, sin espacio…).
+    - `GET` y `DELETE /me/upload-history` solo tratan lo propio, también para el
+      admin. Se conservan las 5000 últimas de cada usuario y se van con él.
+    - La migración lo empieza con las completadas de las últimas 24 h.

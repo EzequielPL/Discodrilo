@@ -15,9 +15,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useCurrentUser } from "@/features/auth/session";
 import { PermissionBadge } from "@/features/shares/PermissionBadge";
 import { DropOverlay } from "@/features/transfers/DropOverlay";
-import { useUploadPanelSpace } from "@/features/transfers/panelSpace";
 import { UploadMenu } from "@/features/transfers/UploadMenu";
-import { useUploads } from "@/features/transfers/UploadsProvider";
 import { useUploadFlow } from "@/features/transfers/useUploadFlow";
 import { useFolderViewer, type MoreEntries } from "@/features/viewer/useFolderViewer";
 import { viewerHref } from "@/features/viewer/useViewerUrl";
@@ -300,9 +298,6 @@ function FolderView({
   const queryClient = useQueryClient();
 
   const uploadFlow = useUploadFlow({ shareId, shareName, folder: path });
-  // En móvil, el panel de subidas ocupa la franja inferior: lo flotante se eleva.
-  const panelShown = useUploads().state.items.length > 0;
-  const panelSpace = useUploadPanelSpace();
 
   const { fetchNextPage } = listing;
   const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage]);
@@ -600,24 +595,15 @@ function FolderView({
           onDownload={() => download(selectedEntries)}
           onClear={clearSelection}
           edit={edit}
-          raised={panelShown}
         />
       )}
       {compact && canEdit && selectedEntries.length === 0 && (
         <UploadMenu
           variant="fab"
-          raised={panelShown}
           onPicked={(picked) => void uploadFlow.start(picked)}
           pending={uploadFlow.pending}
           onNewFolder={edit.onNewFolder}
         />
-      )}
-      {/* Móvil: la lista se desplaza con la página; el panel de subidas y la
-          barra o el botón flotante no deben tapar la última fila. */}
-      {compact && panelShown && (
-        // Lo que mide el panel (minimizado o desplegado, §58), al menos la franja
-        // del panel minimizado.
-        <div aria-hidden="true" className="min-h-14" style={{ height: panelSpace }} />
       )}
       {canEdit && (
         <DropOverlay

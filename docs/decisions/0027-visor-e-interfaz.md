@@ -723,3 +723,55 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     recurso inexistente y al recargar o abrir el enlace respondía 404. Bajo `/s/`
     todo es ruta de la SPA; fuera de ahí, un último segmento con punto que no existe
     sigue siendo 404.
+
+## Precisiones (2026-12-23, revisión visual)
+
+86. **Avisos sin franja lateral** (corrige §31): los avisos en línea (`Alert`) y los
+    toasts pierden el borde izquierdo de 4 px. El tono lo dan el fondo, el icono y la
+    etiqueta para lectores de pantalla; los toasts conservan su contorno de 1 px.
+87. **Menú lateral completo y contraíble** (complementa §8 y §67; solo escritorio): la
+    columna va de arriba abajo de la ventana, con la marca en su parte superior, y la
+    barra superior queda sobre el contenido. El botón «Menú lateral», arriba a la
+    derecha de la columna, la contrae a 64 px (a escala 1): quedan el símbolo y un
+    icono por elemento, en el mismo sitio, con su nombre como `title` y para lectores
+    de pantalla; el contenido ocupa lo que se libera. Contraída, el símbolo es el
+    botón que la despliega. Las carpetas comparten icono y se distinguen por el
+    `title`; el filtro no se ve ni se aplica hasta desplegarla. El ancho se anima
+    150 ms, única excepción a §79. La elección se recuerda en el navegador
+    (`localStorage`, sin datos del usuario). En móvil sigue la franja de iconos (§64).
+88. **Logotipo completo en SVG**: símbolo y nombre son un solo dibujo (el nombre, en
+    trazados de Geist 700), no una imagen con texto al lado. Va en línea para que el
+    nombre siga el tema. Se usa en el menú desplegado, la barra superior de móvil y
+    el login; `logo.svg` sigue siendo el símbolo (menú contraído y favicon).
+89. **Usuario al pie del menú lateral** (corrige §46 y §64; solo escritorio): el nombre
+    y «Cerrar sesión» dejan la barra superior. Al pie de la columna, siempre a la
+    vista, hay un botón con la inicial en un círculo, el nombre y, si lo es,
+    «Administrador»; con el menú contraído queda solo la inicial, en el mismo sitio, y
+    el nombre va en el `title`. Al pulsarlo se abre un menú con «Cerrar sesión»:
+    encima si está desplegado; si está contraído, a la derecha y con el nombre y el
+    rol. Teclado y cierre como los demás menús (§80). «Saliendo…» se ve en la propia
+    opción. La barra superior solo lleva ya el buscador, así que en escritorio no se
+    muestra fuera del explorador. En móvil no hay columna: sigue el icono de «Cerrar
+    sesión» en la barra (§64).
+90. **Iconos de tipo de archivo** (completa §73): carpetas y archivos usan los
+    Material Icons de Google en su tema Sharp, rellenos, que se distinguen mejor a
+    20 px que las hojas de contorno anteriores, casi iguales entre sí. El PDF tiene
+    icono propio. Se aplican en las filas del explorador, la búsqueda, la Papelera,
+    el selector de «Mover» y las carpetas intermedias de las migas, siempre en
+    `muted`. Botones, menús y navegación siguen con Lucide. Solo se copian los
+    trazados que se usan (`FileIcon`), sin dependencia nueva; licencia Apache 2.0 en
+    `docs/licenses/material-icons.txt`.
+91. **Página «Transferencias» y panel que flota** (corrige §8, §58 y §64): la entrada
+    del menú ya no abre el panel, lleva a `/transferencias`. Arriba, «En curso»: lo
+    que esta pestaña está subiendo, con las mismas acciones que el panel. Debajo,
+    «Historial»: las subidas terminadas del usuario, con su resultado (completada,
+    cancelada o sin terminar), carpeta con enlace, tamaño y fecha, de 50 en 50 y con
+    «Borrar historial» (ADR 0026, punto 29).
+
+    El panel flota sobre el contenido y **no reserva sitio**: antes alargaba la lista
+    y la página según su alto, y todo se movía al abrirlo, minimizarlo o cerrarlo. A
+    cambio puede tapar la última fila mientras se ve; por eso se puede ocultar
+    siempre, también con subidas en curso, que siguen (el contador del menú las
+    cuenta). Vuelve solo al añadir archivos o si una subida falla o pide una decisión;
+    no se muestra en «Transferencias», que ya lista lo mismo. Lo demás que flota (los
+    avisos y, en móvil, el botón «Subir» y la barra de selección) se pone encima.

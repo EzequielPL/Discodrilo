@@ -366,6 +366,76 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /me/upload-history:
+    get:
+      tags: [uploads]
+      operationId: listUploadHistory
+      summary: Historial de las subidas terminadas del usuario.
+      description: |
+        Solo las propias, también para el admin, ordenadas por `finished_at`
+        descendente (empates por `id`). Incluye las de shares sin montar o a los
+        que ya no se tiene acceso. Se conservan las 5000 últimas de cada usuario;
+        lo que no llegó a crear una subida no se anota. El cursor es opaco y
+        codifica la última entrada devuelta.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Entradas por página.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          description: Valor `next_cursor` de la página anterior; se omite para la primera.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Página del historial.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadHistoryPage"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: `limit` fuera de rango o cursor no válido."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [uploads]
+      operationId: clearUploadHistory
+      summary: Borra el historial de subidas del usuario.
+      description: No toca los archivos subidos ni las subidas en curso.
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token ausente o distinto del de la sesión."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
+
   /admin/users:
     get:
       tags: [admin]
@@ -3391,6 +3461,47 @@ components:
       properties:
         policy:
           $ref: "#/components/schemas/UploadPolicy"
+    UploadHistoryEntry:
+      type: object
+      required: [id, share_id, path, length, result, finished_at]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+          description: Id de la subida.
+        share_id:
+          $ref: "#/components/schemas/Id"
+        path:
+          type: string
+          description: |
+            Ruta relativa al share con la que se publicó, o la pedida si no se
+            publicó. El archivo puede haberse movido o borrado después.
+        length:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Tamaño del archivo en bytes.
+        result:
+          type: string
+          description: |
+            `completed`; `cancelled` (la canceló el usuario) o `abandoned` (se
+            borró sin terminar: 24 h sin actividad o staging perdido).
+          enum: [completed, cancelled, abandoned]
+        finished_at:
+          $ref: "#/components/schemas/Timestamp"
+    UploadHistoryPage:
+      type: object
+      required: [entries, next_cursor]
+      properties:
+        entries:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/UploadHistoryEntry"
+        next_cursor:
+          description: Cursor opaco de la página siguiente; null en la última.
+          oneOf:
+            - type: string
+            - type: "null"
     UploadPlanRequest:
       type: object
       additionalProperties: false

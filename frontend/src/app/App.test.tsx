@@ -8,7 +8,7 @@ test("sin sesión arranca en el login con la marca", async () => {
   render(<App />);
   expect(await screen.findByRole("heading", { name: "Bienvenido a Discodrilo" })).toBeInTheDocument();
   await waitFor(() => expect(document.title).toBe("Iniciar sesión — Discodrilo"));
-  expect(screen.getByText("discodrilo")).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: "discodrilo" })).toBeInTheDocument();
 });
 
 test("aunque el navegador diga que no hay conexión, se pide y se muestra el error de red", async () => {

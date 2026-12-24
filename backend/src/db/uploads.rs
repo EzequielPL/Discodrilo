@@ -2,13 +2,15 @@
 //! disco (`committing`, `terminating`) y la conciliación al arrancar completa o
 //! deshace lo que quedó a medias. Las transiciones son condicionales
 //! (`WHERE state = …`) para que dos peticiones no actúen sobre la misma subida, y
-//! un índice único impide dos subidas activas hacia el mismo destino.
+//! un índice único impide dos subidas activas hacia el mismo destino. Al terminar
+//! se copia a `upload_history` en la misma transacción.
 
 use std::collections::HashSet;
 
 use sqlx::Row;
 
-use super::Db;
+use super::{upload_history, Db};
+use crate::uploads::history::UploadResult;
 use crate::uploads::{ConflictReason, Policy, UploadState};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -197,13 +199,16 @@ pub async fn begin_commit(
     Ok(done.rows_affected() == 1)
 }
 
-/// `committing` → `completed`; conserva la fila hasta `expires_at`.
+/// `committing` → `completed`, anotada en el historial; conserva la fila hasta
+/// `expires_at`.
 pub async fn complete(
     db: &Db,
     id: &str,
     final_path: Option<&str>,
+    finished_at: &str,
     expires_at: &str,
 ) -> Result<bool, sqlx::Error> {
+    let mut tx = db.pool().begin().await?;
     let done = sqlx::query(
         "UPDATE uploads SET state = 'completed', final_path = ?, conflict_reason = NULL,
              expires_at = ?
@@ -212,9 +217,14 @@ pub async fn complete(
     .bind(final_path)
     .bind(expires_at)
     .bind(id)
-    .execute(db.pool())
+    .execute(&mut *tx)
     .await?;
-    Ok(done.rows_affected() == 1)
+    let done = done.rows_affected() == 1;
+    if done {
+        upload_history::record(&mut tx, id, UploadResult::Completed, finished_at).await?;
+    }
+    tx.commit().await?;
+    Ok(done)
 }
 
 /// `committing` → `conflict` con su motivo.
@@ -267,6 +277,22 @@ pub async fn delete(db: &Db, id: &str) -> Result<(), sqlx::Error> {
         .execute(db.pool())
         .await?;
     Ok(())
+}
+
+/// Borra la fila de una subida sin completar y la anota en el historial.
+pub async fn delete_recorded(
+    db: &Db,
+    id: &str,
+    result: UploadResult,
+    finished_at: &str,
+) -> Result<(), sqlx::Error> {
+    let mut tx = db.pool().begin().await?;
+    upload_history::record(&mut tx, id, result, finished_at).await?;
+    sqlx::query("DELETE FROM uploads WHERE id = ?")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await
 }
 
 /// Subidas de todos los shares cuya caducidad venció (`expires_at <= now`).

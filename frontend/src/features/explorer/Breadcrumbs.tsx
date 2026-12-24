@@ -1,6 +1,7 @@
-import { ChevronRight, Ellipsis, Folder, House } from "lucide-react";
+import { ChevronRight, Ellipsis, House } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
+import { FileIcon } from "@/components/ui/FileIcon";
 import { crumbs, explorerHref, type Crumb } from "./paths";
 
 interface BreadcrumbsProps {
@@ -133,7 +134,7 @@ function HiddenLevels({ shareId, items }: { shareId: string; items: Crumb[] }) {
                 onClick={() => setOpen(false)}
                 className="flex min-h-11 items-center gap-2 rounded-sm px-3 text-sm text-fg hover:bg-selection"
               >
-                <Folder aria-hidden="true" className="size-4 shrink-0 text-muted" />
+                <FileIcon name="folder" className="size-4" />
                 <span className="truncate">{item.name}</span>
               </Link>
             </li>

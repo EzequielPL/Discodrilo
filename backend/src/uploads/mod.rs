@@ -16,7 +16,11 @@
 //! disco y la conciliación al arrancar ([`reconcile`]) completa o deshace lo que
 //! quedó a medias. Un candado en memoria por subida impide dos `PATCH` (o `finish`)
 //! a la vez.
+//!
+//! Lo que termina (publicado, cancelado o abandonado) queda en el historial del
+//! usuario ([`history`]).
 
+pub mod history;
 pub mod write;
 
 use std::collections::HashSet;
@@ -38,6 +42,7 @@ use crate::filesystem::{self, validate_new_name, FsError, SharePath, ShareRoot};
 use crate::permissions::Capability;
 use crate::shares::{access, ShareAccess};
 use crate::AppState;
+use history::UploadResult;
 
 /// Versión del protocolo tus admitida.
 pub const TUS_VERSION: &str = "1.0.0";
@@ -561,7 +566,7 @@ pub async fn create(
         let _guard = state.upload_locks.try_lock(&row.id);
         if let Err(error) = publish(state, &access, &row, UploadState::Receiving, policy).await {
             // Quien llama no llega a conocer el id: no se deja nada a medias.
-            if let Err(cleanup) = discard(state, &access.root, &row).await {
+            if let Err(cleanup) = discard(state, &access.root, &row, None).await {
                 tracing::warn!(?cleanup, upload = %row.id, "no se pudo limpiar la subida");
             }
             return Err(error);
@@ -598,7 +603,14 @@ async fn publish(
     match result {
         Ok(Published::Done(path)) => {
             let now = state.clock.now();
-            uploads_db::complete(&state.db, &row.id, Some(&path.to_string()), &expiry(now)).await?;
+            uploads_db::complete(
+                &state.db,
+                &row.id,
+                Some(&path.to_string()),
+                &db::timestamp(now),
+                &expiry(now),
+            )
+            .await?;
         }
         Ok(Published::Conflict(reason)) => {
             uploads_db::set_conflict(&state.db, &row.id, reason.into()).await?;
@@ -814,12 +826,27 @@ pub async fn status(state: &AppState, principal: &Principal, id: &str) -> AppRes
 
 // --- Terminar (DELETE) ----------------------------------------------------------------
 
-/// Borra el staging (con `terminating` anotado antes) y luego la fila.
-async fn discard(state: &AppState, root: &Arc<ShareRoot>, row: &UploadRow) -> AppResult<()> {
+/// Borra el staging (con `terminating` anotado antes) y luego la fila, que pasa al
+/// historial con `result` (`None`: el cliente no llegó a conocer la subida).
+async fn discard(
+    state: &AppState,
+    root: &Arc<ShareRoot>,
+    row: &UploadRow,
+    result: Option<UploadResult>,
+) -> AppResult<()> {
     uploads_db::begin_terminate(&state.db, &row.id).await?;
     let staging = row.staging_name.clone();
     blocking(root, move |root| root.remove_staging(&staging)).await?;
-    uploads_db::delete(&state.db, &row.id).await?;
+    match result {
+        Some(result) => forget(state, row, result).await,
+        None => Ok(uploads_db::delete(&state.db, &row.id).await?),
+    }
+}
+
+/// Borra la fila de una subida sin completar y la anota en el historial.
+async fn forget(state: &AppState, row: &UploadRow, result: UploadResult) -> AppResult<()> {
+    let now = db::timestamp(state.clock.now());
+    uploads_db::delete_recorded(&state.db, &row.id, result, &now).await?;
     Ok(())
 }
 
@@ -848,7 +875,7 @@ pub async fn terminate(state: &AppState, principal: &Principal, id: &str) -> App
         uploads_db::delete(&state.db, id).await?;
         return Ok(());
     }
-    discard(state, &root, &row).await
+    discard(state, &root, &row, Some(UploadResult::Cancelled)).await
 }
 
 // --- Decidir un conflicto (finish) ----------------------------------------------------
@@ -1105,9 +1132,9 @@ async fn expire(state: &AppState, row: &UploadRow, now: &str) -> AppResult<bool>
         return Ok(false);
     }
     match root {
-        Some(root) => discard(state, &root, &row).await?,
+        Some(root) => discard(state, &root, &row, Some(UploadResult::Abandoned)).await?,
         None => {
-            uploads_db::delete(&state.db, &row.id).await?;
+            forget(state, &row, UploadResult::Abandoned).await?;
             tracing::info!(upload = %row.id, "subida caducada de un share ausente olvidada");
         }
     }
@@ -1197,7 +1224,14 @@ async fn reconcile_share(state: &AppState, root: &Arc<ShareRoot>, share_id: &str
 async fn complete_interrupted(state: &AppState, row: &UploadRow) -> AppResult<()> {
     let final_path = (row.policy != Policy::Rename).then_some(row.target_path.as_str());
     let now = state.clock.now();
-    uploads_db::complete(&state.db, &row.id, final_path, &expiry(now)).await?;
+    uploads_db::complete(
+        &state.db,
+        &row.id,
+        final_path,
+        &db::timestamp(now),
+        &expiry(now),
+    )
+    .await?;
     tracing::info!(upload = %row.id, "publicación interrumpida completada");
     Ok(())
 }
@@ -1213,11 +1247,18 @@ async fn reconcile_upload(
     match (row.state, len) {
         (UploadState::Completed, _) => {}
         (UploadState::Terminating, _) => {
-            discard(state, root, row).await?;
+            // No consta quién empezó el borrado: si no había caducado, fue su creador.
+            let expired = row.expires_at <= db::timestamp(state.clock.now());
+            let result = if expired {
+                UploadResult::Abandoned
+            } else {
+                UploadResult::Cancelled
+            };
+            discard(state, root, row, Some(result)).await?;
             tracing::info!(upload = %row.id, "borrado de subida completado");
         }
         (UploadState::Receiving | UploadState::Conflict, None) => {
-            uploads_db::delete(db, &row.id).await?;
+            forget(state, row, UploadResult::Abandoned).await?;
             tracing::warn!(upload = %row.id, "subida sin staging eliminada");
         }
         (UploadState::Committing, None) => complete_interrupted(state, row).await?,

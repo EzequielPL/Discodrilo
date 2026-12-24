@@ -30,6 +30,7 @@ export const MAX_CONCURRENT_UPLOADS = 3;
 /** Tamaño de cada PATCH (ADR 0005). */
 export const CHUNK_SIZE = 8 * 1024 * 1024;
 export const UPLOADS_ENDPOINT = "/api/v1/uploads";
+export const uploadHistoryKey = ["upload-history"] as const;
 /**
  * Esperas entre reintentos automáticos. Suman más que el plazo sin datos del
  * servidor (20 s): tras un corte de red, el PATCH viejo retiene la subida (423)
@@ -40,7 +41,7 @@ export const RETRY_DELAYS = [0, 1000, 3000, 5000, 10000, 20000, 30000];
 const PROGRESS_INTERVAL_MS = 250;
 /** Lo que se espera como mucho a cancelar las subidas en el servidor al cerrar sesión. */
 export const CANCEL_ALL_TIMEOUT_MS = 3000;
-/** Las recargas del listado se agrupan para no repetirlas por cada archivo. */
+/** Las recargas del listado y del historial se agrupan para no repetirlas por cada archivo. */
 const REFRESH_DELAY_MS = 300;
 
 export interface FileToUpload {
@@ -60,9 +61,10 @@ export interface UploadsApi {
   resolveConflict: (id: string, policy: UploadPolicy) => Promise<void>;
   clearCompleted: () => void;
   setMinimized: (minimized: boolean) => void;
-  /** Muestra y despliega el panel y le da el foco («Transferencias» del menú). */
-  showPanel: () => void;
-  /** Oculta el panel abierto a mano (solo se oculta del todo si no hay subidas). */
+  /**
+   * Oculta el panel sin detener nada; si ya no queda nada en curso, quita además
+   * las completadas, que están en el historial.
+   */
   hidePanel: () => void;
   /**
    * Detiene todo y cancela en el servidor lo que no terminó (antes de cerrar
@@ -121,11 +123,14 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  /** `published`: dónde quedó el archivo; sin él (cancelada) solo cambia el historial. */
   const scheduleRefresh = useCallback(
-    (shareId: string, path: string) => {
-      const folders = pendingRefresh.current.get(shareId) ?? new Set<string>();
-      for (const folder of affectedFolders(path)) folders.add(folder);
-      pendingRefresh.current.set(shareId, folders);
+    (published?: { shareId: string; path: string }) => {
+      if (published) {
+        const folders = pendingRefresh.current.get(published.shareId) ?? new Set<string>();
+        for (const folder of affectedFolders(published.path)) folders.add(folder);
+        pendingRefresh.current.set(published.shareId, folders);
+      }
       if (refreshTimer.current !== null) return;
       refreshTimer.current = window.setTimeout(() => {
         refreshTimer.current = null;
@@ -138,7 +143,8 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
           void queryClient.invalidateQueries({ queryKey: ["folder-picker", share] });
         }
         // El espacio libre de las tarjetas de Inicio.
-        void queryClient.invalidateQueries({ queryKey: ["shares"] });
+        if (pending.size > 0) void queryClient.invalidateQueries({ queryKey: ["shares"] });
+        void queryClient.invalidateQueries({ queryKey: uploadHistoryKey });
       }, REFRESH_DELAY_MS);
     },
     [queryClient],
@@ -194,7 +200,7 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
         case "completed":
           dispatch({ type: "complete", id, finalPath: info.final_path });
           forgetStored(runtimes.current.get(id)?.fingerprint);
-          scheduleRefresh(item.shareId, info.final_path ?? item.path);
+          scheduleRefresh({ shareId: item.shareId, path: info.final_path ?? item.path });
           return;
         case "conflict":
           // Reanudada con otra política: ya se decidió al volver a elegir el archivo.
@@ -437,11 +443,12 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
       if (!uploadId || item?.status === "completed") return;
       try {
         await api.cancelUpload(uploadId);
+        scheduleRefresh();
       } catch {
         // Si ya no existe o falla, el servidor limpia el staging a las 24 h.
       }
     },
-    [findItem, stop],
+    [findItem, scheduleRefresh, stop],
   );
 
   const resolveConflict = useCallback(
@@ -466,8 +473,10 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const showPanel = useCallback(() => dispatch({ type: "show" }), []);
-  const hidePanel = useCallback(() => dispatch({ type: "hide" }), []);
+  const hidePanel = useCallback(() => {
+    if (!stateRef.current.items.some(isActive)) clearCompleted();
+    dispatch({ type: "hide" });
+  }, [clearCompleted]);
 
   const cancelAll = useCallback(async () => {
     for (const id of runtimes.current.keys()) stop(id);
@@ -511,7 +520,6 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
       resolveConflict,
       clearCompleted,
       setMinimized,
-      showPanel,
       hidePanel,
       cancelAll,
       reset,
@@ -526,7 +534,6 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
       resolveConflict,
       clearCompleted,
       setMinimized,
-      showPanel,
       hidePanel,
       cancelAll,
       reset,

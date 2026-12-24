@@ -1,33 +1,17 @@
-import { useEffect, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, type RefObject } from "react";
+
+function setSpace(space: number) {
+  document.documentElement.style.setProperty("--upload-panel-space", `${space}px`);
+}
 
 /**
- * Alto que ocupa el panel de subidas en la parte inferior de la ventana: de su
- * borde superior al pie (incluye el margen de abajo), en px; 0 si no se ve.
- * En escritorio el panel flota abajo a la derecha del contenido (ADR 0027 §58)
- * y lo que queda debajo se reserva para que siga siendo alcanzable: el final de
- * la lista del explorador, el final de las demás páginas y los avisos. Para el
- * CSS se publica también como `--upload-panel-space` en `html`.
+ * Mide el panel de subidas mientras se muestra (`shown`) y publica en `html`, como
+ * `--upload-panel-space`, lo que ocupa al pie de la ventana: de su borde superior
+ * al final (incluye el margen de abajo), en px; 0 si no se ve. Solo la usa lo que
+ * también flota (avisos y, en móvil, el botón «Subir» y la barra de selección) para
+ * ponerse encima: el contenido de la página no reserva sitio ni se mueve con el
+ * panel (ADR 0027 §91).
  */
-let space = 0;
-const listeners = new Set<() => void>();
-
-function setSpace(next: number) {
-  if (next === space) return;
-  space = next;
-  document.documentElement.style.setProperty("--upload-panel-space", `${next}px`);
-  for (const listener of listeners) listener();
-}
-
-function subscribe(onChange: () => void): () => void {
-  listeners.add(onChange);
-  return () => listeners.delete(onChange);
-}
-
-export function useUploadPanelSpace(): number {
-  return useSyncExternalStore(subscribe, () => space, () => 0);
-}
-
-/** Mide el panel mientras se muestra (`shown`) y publica su alto. */
 export function usePublishPanelSpace(ref: RefObject<HTMLElement | null>, shown: boolean) {
   useEffect(() => {
     const panel = ref.current;

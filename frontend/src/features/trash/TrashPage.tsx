@@ -1,9 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
-  File,
-  Folder,
-  Link2,
   RotateCcw,
   Trash2,
   TriangleAlert,
@@ -16,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
 import { SelectField } from "@/components/ui/Field";
+import { FileIcon } from "@/components/ui/FileIcon";
 import { Loading, QueryError, ServerUnreachable, errorMessage } from "@/components/ui/QueryState";
 import { PageHeader } from "@/components/ui/Section";
 import { useToast } from "@/components/ui/Toast";
@@ -280,7 +278,7 @@ function TrashList({ share }: { share: Share }) {
   );
 }
 
-const KIND_ICON = { file: File, dir: Folder, symlink: Link2 };
+const KIND_ICON = { file: "file", dir: "folder", symlink: "link" } as const;
 const KIND_LABEL = { file: "Archivo", dir: "Carpeta", symlink: "Enlace" };
 
 function TrashItem({
@@ -298,13 +296,12 @@ function TrashItem({
   onRestore: () => void;
   onPurge: () => void;
 }) {
-  const Icon = KIND_ICON[entry.kind] ?? File;
   const purgeLabel = `Eliminar definitivamente «${entry.name}»`;
   return (
     <li className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-3 sm:flex-row sm:items-center sm:gap-4 sm:px-4">
       <div className="flex min-w-0 flex-1 items-start gap-3">
         {/* Como en el explorador: todos en `muted` (ADR 0027 §73, sustituye §72). */}
-        <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-muted" />
+        <FileIcon name={KIND_ICON[entry.kind] ?? "file"} className="mt-0.5 size-5" />
         <div className="min-w-0 flex-1">
           <p className="break-words font-medium">
             {entry.name}

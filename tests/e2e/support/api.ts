@@ -1,6 +1,6 @@
 // Ayudas para las pruebas: API REST con la sesión de cada cuenta y archivos en disco.
 
-import { request, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
+import { expect, request, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BASE_URL, SHARES, SHARES_DIR, authFile, type Role } from "./entorno";
@@ -74,6 +74,19 @@ export function row(page: Page, name: string) {
  */
 export function remPx(page: Page): Promise<number> {
   return page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize));
+}
+
+/** Cierra la sesión: en móvil, icono de la barra; en escritorio, menú del usuario (ADR 0027 §89). */
+export async function logout(page: Page) {
+  const user = page.getByRole("button", { name: /^Usuario: / });
+  const direct = page.getByRole("button", { name: "Cerrar sesión" });
+  await expect(user.or(direct)).toBeVisible();
+  if (await user.isVisible()) {
+    await user.click();
+    await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();
+  } else {
+    await direct.click();
+  }
 }
 
 export function isMobile(info: TestInfo): boolean {

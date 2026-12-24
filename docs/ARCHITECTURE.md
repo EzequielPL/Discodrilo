@@ -57,7 +57,7 @@ toca `/shares` y solo `db` ejecuta SQL.
 | | `filesystem` | Único acceso a `/shares`: rutas confinadas con `cap-std`, symlinks, ocultos, `.discodrilo`, `ro`, rename atómico y staging (ADR 0020). |
 | | `db` | Pool `sqlx`, WAL, claves foráneas, migraciones (`backend/migrations`) y repositorios (ADR 0001). |
 | Dominios | `shares` | Descubrimiento de `/shares/*` al arrancar, espacio libre y solo lectura; conserva los permisos de shares ausentes. Listado y gestión (crear, renombrar, mover). |
-| | `uploads` | tus 1.0 (núcleo + `creation` + `termination`), plan de conflictos y publicación atómica (ADR 0005, 0026). |
+| | `uploads` | tus 1.0 (núcleo + `creation` + `termination`), plan de conflictos, publicación atómica e historial por usuario (ADR 0005, 0026). |
 | | `downloads` | Streaming con `Range` y ZIP sin compresión al vuelo con ZIP64 (ADR 0019, 0021). |
 | | `trash` | Papelera, restauración y purga; cada operación se anota antes de tocar el disco y se concilia al arrancar (ADR 0008, 0025). |
 | | `preview` | PDF, texto ≤ 1 MiB e imágenes; tipo por extensión, SVG sin scripts (ADR 0027). |
@@ -73,7 +73,8 @@ se consultan en cada operación, nunca se guardan en la sesión ni en el token.
 ## Datos
 
 - **`/data/discodrilo.db`** (SQLite): usuarios, permisos por share, sesiones, tokens
-  MCP (solo hash), shares conocidos, entradas de papelera y subidas en curso.
+  MCP (solo hash), shares conocidos, entradas de papelera, subidas en curso e
+  historial de subidas de cada usuario.
 - **`<share>/.discodrilo/`**: `uploads/` (staging de subidas) y `trash/` (papelera).
   Está oculto en el listado, la búsqueda, el ZIP y el MCP, y no se puede direccionar.
 - Los archivos subidos o creados heredan `PUID:PGID` y `UMASK` del proceso.

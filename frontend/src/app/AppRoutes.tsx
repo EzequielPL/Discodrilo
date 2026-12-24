@@ -7,6 +7,7 @@ import { WelcomePage } from "@/features/auth/WelcomePage";
 import { NotFoundPage } from "@/features/errors/NotFoundPage";
 import { ExplorerRoute } from "@/features/explorer/ExplorerPage";
 import { HomePage } from "@/features/shares/HomePage";
+import { TransfersPage } from "@/features/transfers/TransfersPage";
 import { TrashPage } from "@/features/trash/TrashPage";
 import { UserDetailPage } from "@/features/users/UserDetailPage";
 import { UsersPage } from "@/features/users/UsersPage";
@@ -23,6 +24,7 @@ export function AppRoutes() {
         <Route element={<AppShell />}>
           <Route index element={<HomePage />} />
           <Route path="s/:shareId/*" element={<ExplorerRoute />} />
+          <Route path="transferencias" element={<TransfersPage />} />
           <Route path="papelera" element={<TrashPage />} />
           <Route path="cuenta" element={<AccountPage />} />
           <Route path="admin" element={<RequireAdmin />}>

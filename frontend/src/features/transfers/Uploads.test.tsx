@@ -585,6 +585,98 @@ describe("Subir › panel", () => {
     expect(panel().getByText("nuevo.pdf")).toBeInTheDocument();
   });
 
+  test("ocultar no cancela nada; vuelve al añadir archivos o si una subida falla", async () => {
+    const { calls } = setup({
+      "POST /shares/s1/upload-plan": plan({}),
+      "GET /uploads/up1": info(),
+      "GET /me/upload-history": { body: { entries: [], next_cursor: null } },
+    });
+    await pickFiles([makeFile("nuevo.pdf")]);
+    const upload = await startedUpload();
+    create(upload, "up1");
+    const hide = () =>
+      fireEvent.click(panel().getByRole("button", { name: "Ocultar el panel de subidas" }));
+    const shown = () => screen.queryByRole("region", { name: "Subidas" }) !== null;
+    hide();
+    expect(shown()).toBe(false);
+    expect(document.getElementById("contenido")).toHaveFocus();
+    expect(upload.aborts).toEqual([]);
+    expect(calls.some((call) => call.method === "DELETE")).toBe(false);
+    // El contador del menú sigue diciendo que hay una en curso.
+    const nav = screen.getByRole("navigation", { name: "Principal" });
+    expect(within(nav).getByRole("link", { name: /Transferencias.*1 activa/ })).toBeInTheDocument();
+
+    fail(upload, 507, "INSUFFICIENT_STORAGE");
+    expect(await panel().findByText("Error: Disco lleno")).toBeInTheDocument();
+    fireEvent.click(panel().getByRole("button", { name: "Reintentar nuevo.pdf" }));
+    await waitFor(() => expect(upload.starts).toBe(2));
+    hide();
+    succeed(upload);
+    await waitFor(() =>
+      expect(within(nav).getByRole("link", { name: "Transferencias" })).toBeInTheDocument(),
+    );
+    expect(shown()).toBe(false);
+
+    await pickFiles([makeFile("otro.pdf")]);
+    expect(await screen.findByRole("region", { name: "Subidas" })).toHaveTextContent("otro.pdf");
+  });
+
+  test("ocultar sin nada en curso quita las completadas", async () => {
+    setup({ "POST /shares/s1/upload-plan": plan({}), "GET /uploads/up1": info() });
+    await pickFiles([makeFile("nuevo.pdf")]);
+    const upload = await startedUpload();
+    create(upload, "up1");
+    succeed(upload);
+    await panel().findByText("Completado");
+    fireEvent.click(panel().getByRole("button", { name: "Ocultar el panel de subidas" }));
+    await pickFiles([makeFile("otro.pdf")]);
+    expect(await screen.findByRole("region", { name: "Subidas" })).toHaveTextContent("otro.pdf");
+    expect(panel().queryByText("nuevo.pdf")).not.toBeInTheDocument();
+  });
+
+  test("en «Transferencias» no se duplica: la página lista lo pendiente y, al terminar, el historial", async () => {
+    let finished = false;
+    setup({
+      "POST /shares/s1/upload-plan": plan({}),
+      "GET /uploads/up1": () => {
+        finished = true;
+        return info();
+      },
+      "GET /me/upload-history": () => ({
+        body: {
+          entries: finished
+            ? [
+                {
+                  id: "up1",
+                  share_id: "s1",
+                  path: "Documentos/nuevo.pdf",
+                  length: 5,
+                  result: "completed",
+                  finished_at: "2026-12-23T10:00:00Z",
+                },
+              ]
+            : [],
+          next_cursor: null,
+        },
+      }),
+    });
+    await pickFiles([makeFile("nuevo.pdf")]);
+    const upload = await startedUpload();
+    create(upload, "up1");
+    fireEvent.click(screen.getByRole("link", { name: /Transferencias/ }));
+    const current = within(await screen.findByRole("list", { name: "Subidas en curso" }));
+    expect(current.getByText("nuevo.pdf")).toBeInTheDocument();
+    expect(current.getByRole("button", { name: "Pausar nuevo.pdf" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Subidas" })).not.toBeInTheDocument();
+    expect(await screen.findByText("Todavía no hay subidas en el historial")).toBeInTheDocument();
+
+    succeed(upload);
+    const past = within(await screen.findByRole("list", { name: "Historial de subidas" }));
+    expect(past.getByText("nuevo.pdf")).toBeInTheDocument();
+    expect(past.getByText("Completada")).toBeInTheDocument();
+    expect(screen.getByText("No hay subidas en curso.")).toBeInTheDocument();
+  });
+
   test("estados diferenciados: reintento automático (aviso), fallo con «Reintentar» visible y completado", async () => {
     setup({ "POST /shares/s1/upload-plan": plan({}), "GET /uploads/up1": info() });
     await pickFiles([makeFile("nuevo.pdf")]);
@@ -776,7 +868,8 @@ describe("Subir › robustez", () => {
     await pickFiles([makeFile("nuevo.pdf")]);
     const upload = await startedUpload();
     create(upload, "up1");
-    fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Usuario: / }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Cerrar sesión" }));
     await waitFor(() => expect(calls.some((call) => call.path === "/auth/logout")).toBe(true));
     expect(upload.aborts).toContain(false);
     const order = calls.filter((call) => call.method === "DELETE" || call.path === "/auth/logout");
@@ -788,7 +881,8 @@ describe("Subir › robustez", () => {
     localStorage.setItem("tus::discodrilo::s1::a.pdf::5::1::abc", "{}");
     localStorage.setItem("otra-clave", "x");
     await dataRows();
-    fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Usuario: / }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Cerrar sesión" }));
     await waitFor(() =>
       expect(localStorage.getItem("tus::discodrilo::s1::a.pdf::5::1::abc")).toBeNull(),
     );

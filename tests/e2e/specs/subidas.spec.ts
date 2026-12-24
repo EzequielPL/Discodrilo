@@ -1,8 +1,9 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { API, explorerUrl, row, shareId, testFolder } from "../support/api";
-import { authFile, USERS } from "../support/entorno";
+import { API, apiAs, explorerUrl, isMobile, logout, row, shareId, testFolder } from "../support/api";
+import { expectNoSeriousViolations } from "../support/axe";
+import { authFile, BASE_URL, USERS } from "../support/entorno";
 
 test.use({ storageState: authFile("editora") });
 
@@ -62,7 +63,7 @@ test("las subidas continúan al navegar entre pantallas", async ({ page }, info)
   await expect.poll(() => patched).toBe(true);
 
   const nav = page.getByRole("navigation", { name: "Principal" });
-  await expect(nav.getByRole("button", { name: /Transferencias.*1 activa/ })).toBeVisible();
+  await expect(nav.getByRole("link", { name: /Transferencias.*1 activa/ })).toBeVisible();
   // El contador (con texto sr-only) no ensancha la página en el teléfono.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
@@ -72,22 +73,97 @@ test("las subidas continúan al navegar entre pantallas", async ({ page }, info)
   await expect(panel(page).getByText("grande.bin")).toBeVisible();
   await expect(panel(page).getByText("Completado")).toHaveCount(0);
 
-  // «Transferencias» despliega el panel aunque se haya minimizado.
-  await panel(page).getByRole("button", { name: "Minimizar el panel de subidas" }).click();
-  await nav.getByRole("button", { name: /Transferencias/ }).click();
-  await expect(panel(page)).toBeFocused();
-  await expect(panel(page).getByText("grande.bin")).toBeVisible();
+  // Oculto, la subida sigue: en el contador y en su página, que no repite el panel (§91).
+  await panel(page).getByRole("button", { name: "Ocultar el panel de subidas" }).click();
+  await expect(panel(page)).toHaveCount(0);
+  await nav.getByRole("link", { name: /Transferencias.*1 activa/ }).click();
+  await expect(page.getByRole("heading", { name: "Transferencias", level: 1 })).toBeVisible();
+  const current = page.getByRole("list", { name: "Subidas en curso" });
+  await expect(current.getByText("grande.bin")).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
 
-  await page.goBack();
+  release();
+  await expect(page.getByText("No hay subidas en curso.")).toBeVisible({ timeout: 30_000 });
+  const past = page.getByRole("list", { name: "Historial de subidas" }).getByRole("listitem");
+  const entry = past.filter({ hasText: folder.name });
+  await expect(entry).toContainText("grande.bin");
+  await expect(entry).toContainText("Completada");
+  // El historial lo guarda el servidor: sigue tras recargar.
+  await page.reload();
+  await expect(entry).toContainText("grande.bin");
+  await entry.getByRole("link").click();
   // El título es la carpeta actual (la de la prueba).
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(folder.name);
-  release();
-  await expect(panel(page).getByText("Completado", { exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
   await expect(row(page, "grande.bin")).toBeVisible();
   expect(existsSync(join(folder.dir, "grande.bin"))).toBe(true);
   expect(readFileSync(join(folder.dir, "grande.bin")).length).toBe(size);
+});
+
+test("historial: también las canceladas, cada usuario ve el suyo y se puede borrar", async ({
+  browser,
+}, info) => {
+  const folder = testFolder(info, "subida-historial");
+  const share = await shareId();
+  // Cuenta propia: borrar el historial de «editora» afectaría a las demás pruebas.
+  const username = `historial-${isMobile(info) ? "movil" : "escritorio"}-${info.retry}`;
+  const password = "historial-e2e-clave";
+  const { api, csrf } = await apiAs("admin");
+  const created = await api.post(`${API}/admin/users`, {
+    headers: { "X-CSRF-Token": csrf },
+    data: { username, password, role: "user", permissions: [{ share_id: share, level: "edit" }] },
+  });
+  expect(created.status()).toBe(201);
+  await api.dispose();
+  const context = await browser.newContext({
+    ...info.project.use,
+    baseURL: BASE_URL,
+    storageState: { cookies: [], origins: [] },
+  });
+  const page = await context.newPage();
+  await page.goto("/login");
+  await page.getByLabel("Usuario").fill(username);
+  await page.getByLabel("Contraseña").fill(password);
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Carpetas compartidas" })).toBeVisible();
+
+  await page.goto("/transferencias");
+  // Nada de lo que han subido otras cuentas.
+  await expect(page.getByText("Todavía no hay subidas en el historial")).toBeVisible();
+
+  // El PATCH no llega nunca: la subida existe en el servidor y se cancela a medias.
+  let held = false;
+  await page.route("**/api/v1/uploads/**", async (route) => {
+    if (route.request().method() === "PATCH") held = true;
+    else await route.continue();
+  });
+  await page.goto(explorerUrl(share, folder.path));
+  await expect(page.getByText("Esta carpeta está vacía")).toBeVisible();
+  await page.getByTestId("subir-archivos").setInputFiles({
+    name: "cancelada.bin",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.alloc(1024, 1),
+  });
+  await expect.poll(() => held).toBe(true);
+  await page
+    .getByRole("navigation", { name: "Principal" })
+    .getByRole("link", { name: /Transferencias/ })
+    .click();
+  await page.getByRole("button", { name: "Cancelar cancelada.bin" }).click();
+  const past = page.getByRole("list", { name: "Historial de subidas" });
+  await expect(past.getByRole("listitem")).toHaveCount(1);
+  await expect(past).toContainText("cancelada.bin");
+  await expect(past).toContainText("Cancelada");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await expectNoSeriousViolations(page, `transferencias (${colorScheme})`);
+  }
+
+  await page.getByRole("button", { name: "Borrar historial" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Borrar historial" }).click();
+  await expect(page.getByText("Todavía no hay subidas en el historial")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Todavía no hay subidas en el historial")).toBeVisible();
+  await context.close();
 });
 
 test("un 502 del proxy a mitad de subida la reanuda, sin crear otra", async ({ page }, info) => {
@@ -177,7 +253,7 @@ test("cerrar sesión cancela la subida a medias y libera el destino", async ({ p
     buffer: Buffer.alloc(1024, 1),
   });
   await expect.poll(() => held).toBe(true);
-  await own.getByRole("button", { name: "Cerrar sesión" }).click();
+  await logout(own);
   await expect(own).toHaveURL(/\/login/);
   await context.close();
 

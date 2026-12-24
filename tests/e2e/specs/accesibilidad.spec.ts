@@ -41,7 +41,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     test.describe("admin", () => {
       test.use({ storageState: authFile("admin") });
 
-      test("inicio, explorador, visor y panel de subidas", async ({ page }, info) => {
+      test("inicio, explorador, visor, panel de subidas y transferencias", async ({ page }, info) => {
         await page.goto("/");
         await expect(page.getByRole("heading", { name: "Carpetas compartidas", level: 1 })).toBeVisible();
         await expectNoSeriousViolations(page, "inicio");
@@ -61,13 +61,19 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(page.getByText("No se puede previsualizar")).toBeVisible();
         await expectNoSeriousViolations(page, "visor (no previsualizable)");
 
-        await page.goto("/cuenta");
-        await page
-          .getByRole("navigation", { name: "Principal" })
-          .getByRole("button", { name: /Transferencias/ })
-          .click();
-        await expect(page.getByRole("region", { name: "Subidas" })).toBeVisible();
+        await page.goto(explorerUrl(await shareId(), notesFolder(info, `panel-${colorScheme}`)));
+        await page.getByTestId("subir-archivos").setInputFiles({
+          name: "subida.txt",
+          mimeType: "text/plain",
+          buffer: Buffer.from("hola\n"),
+        });
+        const panel = page.getByRole("region", { name: "Subidas" });
+        await expect(panel.getByText("Completado", { exact: true })).toBeVisible();
         await expectNoSeriousViolations(page, "panel de subidas");
+
+        await page.goto("/transferencias");
+        await expect(page.getByRole("list", { name: "Historial de subidas" })).toBeVisible();
+        await expectNoSeriousViolations(page, "transferencias");
       });
 
       test("papelera, mi cuenta, usuarios, usuario y 404", async ({ page }) => {

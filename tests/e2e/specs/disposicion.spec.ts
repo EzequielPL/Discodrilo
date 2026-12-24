@@ -1,6 +1,6 @@
 // Disposición (precisiones de 2026-12-13, bloque 9, al ADR 0027 §56–62):
 // «Usuarios» en móvil como lista sin scroll horizontal, panel de subidas abajo a
-// la derecha del contenido sin tapar el menú lateral ni la última fila, mismo
+// la derecha sin tapar el menú lateral ni mover el contenido (§91), mismo
 // contenedor en todas las páginas, Inicio sin carpetas y ficha de usuario.
 
 import { expect, request, test, type Browser, type Locator, type Page, type TestInfo } from "@playwright/test";
@@ -86,66 +86,114 @@ test.describe("Usuarios", () => {
   });
 });
 
-test.describe("panel de subidas en escritorio (§58)", () => {
+/** Posición de todo lo que el panel de subidas podría empujar: filas a la vista, cajas y scroll. */
+function layout(page: Page) {
+  return page.evaluate(() => {
+    const rect = (el: Element) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return [x, y, width, height].map(Math.round).join(" ");
+    };
+    const grid = document.querySelector('[role="grid"]')!;
+    const inView = (el: Element) => el.getBoundingClientRect().bottom > 0;
+    const scrollers: number[] = [];
+    for (let el: Element | null = grid; el; el = el.parentElement) {
+      scrollers.push(Math.round(el.scrollTop), el.scrollHeight);
+    }
+    return {
+      main: rect(document.getElementById("contenido")!),
+      box: rect(grid.parentElement!),
+      rows: [...grid.querySelectorAll('[role="row"]')].filter(inView).map((el) => `${el.textContent} ${rect(el)}`),
+      scrollers,
+    };
+  });
+}
+
+test.describe("panel de subidas (§58, §91)", () => {
   test.use({ storageState: authFile("editora") });
 
   for (const viewport of [
     { width: 1280, height: 720 },
     { width: 1920, height: 1080 },
+    null,
   ]) {
-    test(`a ${viewport.width}×${viewport.height}: no tapa el menú lateral y la última fila se alcanza`, async ({
+    const size = viewport ? `${viewport.width}×${viewport.height}` : "móvil";
+    test(`${size}: flota sin mover el contenido al aparecer, minimizarse, ocultarse y volver`, async ({
       page,
     }, info) => {
-      test.skip(isMobile(info), "Solo en el proyecto «escritorio»");
-      await page.setViewportSize(viewport);
+      test.skip(isMobile(info) !== (viewport === null), "Cada tamaño, en su proyecto");
+      if (viewport) await page.setViewportSize(viewport);
+      // Los PATCH quedan retenidos: las subidas siguen en curso y el listado no cambia.
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      await page.route("**/api/v1/uploads/**", async (route) => {
+        if (route.request().method() === "PATCH") await gate;
+        await route.continue();
+      });
       const files = Object.fromEntries(
         Array.from({ length: 40 }, (_, i) => [`fila-${String(i).padStart(2, "0")}.txt`, "x\n"]),
       );
-      const folder = nestedFolder(info, `panel-${viewport.width}`, files);
+      const folder = nestedFolder(info, `panel-${viewport?.width ?? "movil"}`, files);
       await page.goto(explorerUrl(await shareId(), folder));
       await expect(row(page, "fila-00.txt")).toBeVisible();
+      // Al final de la lista, donde un hueco reservado movería las filas.
+      await page.getByRole("grid").evaluate((grid) => {
+        for (let el: Element | null = grid; el; el = el.parentElement) el.scrollTop = el.scrollHeight;
+      });
+      const last = row(page, "fila-39.txt");
+      await expect(last).toBeInViewport({ ratio: 1 });
+      const before = await layout(page);
 
-      await page.getByTestId("subir-archivos").setInputFiles(
-        ["zz-1.txt", "zz-2.txt", "zz-3.txt"].map((name) => ({
-          name,
-          mimeType: "text/plain",
-          buffer: Buffer.from("hola\n"),
-        })),
-      );
+      const upload = (names: string[]) =>
+        page.getByTestId("subir-archivos").setInputFiles(
+          names.map((name) => ({ name, mimeType: "text/plain", buffer: Buffer.from("hola\n") })),
+        );
       const panel = page.getByRole("region", { name: "Subidas" });
-      await expect(panel.getByText("3 de 3 completadas", { exact: true })).toBeVisible();
-      // El listado ya incluye lo subido (filas virtuales: se comprueba el recuento).
-      await expect(page.getByText("43 elementos")).toBeVisible();
+      const button = (name: string) => panel.getByRole("button", { name: `${name} el panel de subidas` });
       const sidebar = page.getByRole("navigation", { name: "Principal" });
 
-      for (const state of ["desplegado", "minimizado"] as const) {
-        if (state === "minimizado") {
-          await panel.getByRole("button", { name: "Minimizar el panel de subidas" }).click();
-        }
-        // Abajo a la derecha del contenido, sin cruzarse con el menú lateral.
+      await upload(["zz-1.txt", "zz-2.txt", "zz-3.txt"]);
+      await expect(panel.getByText("zz-3.txt")).toBeVisible();
+      expect(await layout(page), "al aparecer").toEqual(before);
+      for (const [name, state] of [
+        ["Minimizar", "minimizado"],
+        ["Expandir", "desplegado"],
+      ] as const) {
+        await button(name).click();
+        await expect(button(name)).toHaveCount(0);
+        expect(await layout(page), state).toEqual(before);
+        // Abajo, y desde `sm` a la derecha, sin cruzarse con el menú lateral.
         expect(await overlaps(panel, sidebar), `panel ${state} y menú lateral`).toBe(false);
-        const panelBox = (await panel.boundingBox())!;
-        expect(viewport.width - (panelBox.x + panelBox.width)).toBeLessThanOrEqual(24);
+        const box = (await panel.boundingBox())!;
+        const { width, height } = page.viewportSize()!;
+        expect(width - (box.x + box.width)).toBeLessThanOrEqual(24);
+        expect(height - (box.y + box.height)).toBeLessThanOrEqual(24);
+        if (!viewport) {
+          // El botón flotante queda encima, no detrás (se eleva con una transición).
+          const fab = page.getByRole("button", { name: "Subir" });
+          await expect.poll(() => overlaps(panel, fab), `panel ${state} y «Subir»`).toBe(false);
+        }
+      }
 
-        // Al final de la lista, la última fila queda por encima del panel y se puede pulsar.
-        await page.getByRole("grid").evaluate((grid) => {
-          const box = grid.parentElement!;
-          box.scrollTop = box.scrollHeight;
-        });
-        const last = row(page, "zz-3.txt");
-        await expect(last).toBeInViewport({ ratio: 1 });
-        const lastBox = (await last.boundingBox())!;
-        expect(lastBox.y + lastBox.height, `última fila con el panel ${state}`).toBeLessThanOrEqual(
-          (await panel.boundingBox())!.y,
-        );
+      // Oculto deja ver y pulsar la última fila; las subidas siguen.
+      await button("Ocultar").click();
+      await expect(panel).toHaveCount(0);
+      expect(await layout(page), "oculto").toEqual(before);
+      await expect(sidebar.getByRole("link", { name: /Transferencias.*3 activas/ })).toBeVisible();
+      if (!viewport) await expect(page.getByRole("button", { name: "Subir" })).toBeInViewport({ ratio: 1 });
+      else {
         await last.click();
         await expect(last).toHaveAttribute("aria-selected", "true");
         await page.keyboard.press("Escape");
       }
-      // Sin scroll de página: el hueco se reserva dentro de la caja de la lista.
-      expect(
-        await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight),
-      ).toBeLessThanOrEqual(0);
+
+      // Al añadir otra, vuelve sin mover nada.
+      await upload(["zz-4.txt"]);
+      await expect(panel.getByText("zz-4.txt")).toBeVisible();
+      expect(await layout(page), "al volver").toEqual(before);
+
+      release();
+      await expect(panel.getByText("4 de 4 completadas", { exact: true })).toBeVisible();
+      await expect(page.getByText("44 elementos")).toBeVisible();
     });
   }
 });
@@ -166,6 +214,7 @@ test.describe("contenedor común (§59)", () => {
       const pages: [string, Locator][] = [
         ["/", page.getByRole("heading", { name: "Carpetas compartidas", level: 1 })],
         [explorerUrl(await shareId()), row(page, "notas.txt")],
+        ["/transferencias", page.getByRole("heading", { name: "Transferencias", level: 1 })],
         ["/papelera", page.getByRole("heading", { name: "Papelera", level: 1 })],
         ["/cuenta", page.getByRole("heading", { name: "Mi cuenta", level: 1 })],
         ["/admin/usuarios", page.getByRole("heading", { name: "Usuarios", level: 1 })],

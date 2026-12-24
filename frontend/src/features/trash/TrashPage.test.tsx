@@ -90,7 +90,7 @@ test("plurales al vaciar la papelera", () => {
   expect(emptiedText({ purged: 0, failed: 2 })).toBe("2 elementos no se pudieron eliminar.");
 });
 
-test("la navegación muestra Papelera entre Inicio y Usuarios", async () => {
+test("la navegación muestra Papelera entre Transferencias y Usuarios", async () => {
   setup({}, adminMe);
   const nav = await screen.findByRole("navigation", { name: "Principal" });
   // Aparece cuando llegan las carpetas y hay alguna con papelera.
@@ -102,6 +102,7 @@ test("la navegación muestra Papelera entre Inicio y Usuarios", async () => {
     .map((link) => link.textContent);
   expect(links).toEqual([
     "Inicio",
+    "Transferencias",
     "Papelera",
     "Usuarios",
     "Mi cuenta",

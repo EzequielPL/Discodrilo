@@ -6,26 +6,26 @@ type Tone = "error" | "warning" | "info" | "success";
 const TONES: Record<Tone, { className: string; icon: LucideIcon; iconClass: string; label: string }> =
   {
     error: {
-      className: "border-danger bg-danger-soft",
+      className: "bg-danger-soft",
       icon: CircleAlert,
       iconClass: "text-danger",
       label: "Error",
     },
     warning: {
-      className: "border-warning bg-warning-soft",
+      className: "bg-warning-soft",
       icon: TriangleAlert,
       iconClass: "text-warning",
       label: "Atención",
     },
     // Antes `border-line bg-surface`: apenas se distinguía del fondo en tema claro.
     info: {
-      className: "border-accent/60 bg-selection",
+      className: "bg-selection",
       icon: Info,
       iconClass: "text-accent",
       label: "Aviso",
     },
     success: {
-      className: "border-accent bg-selection",
+      className: "bg-selection",
       icon: CircleCheck,
       iconClass: "text-accent",
       label: "Hecho",
@@ -48,7 +48,7 @@ export function Alert({ tone = "info", children, className = "" }: AlertProps) {
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
-      className={`flex items-start gap-2 rounded-sm border-l-4 px-3 py-2 text-sm text-fg ${toneClass} ${className}`}
+      className={`flex items-start gap-2 rounded-sm px-3 py-2 text-sm text-fg ${toneClass} ${className}`}
     >
       <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${iconClass}`} />
       <div className="min-w-0 flex-1">

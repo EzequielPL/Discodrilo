@@ -1,7 +1,7 @@
 # Sistema visual
 Forest (solicitado para este paquete): fondo #101713, sidebar #19231D, superficie #1B2820, borde #2A382F, texto #E5EEE8, secundario #91A498, acento #5FC490, activo #4CAF7D (antes #4ADE80 y #22C55E, ADR 0027 §78). Clean (selección anterior, es el tema claro): fondo #F8FAF9, superficie #FFFFFF, borde #DCE7DF, texto #192C23, secundario #64796D, primario #168653, selección #E7F5ED.
 
-Geist, fallback system-ui; Lucide; sidebar 240px, header 64px, filas 48px (a escala 1; en escritorio crecen con la escala, ver Tipografía), espaciado 4/8px, radios 8–12px, transiciones 120–180ms con reduced motion. El tema sigue al sistema, sin selector manual. Logo SVG provisional. Contraste y accesibilidad deben verificarse. Estados no dependen solo del color; foco visible, teclado, etiquetas accesibles. Evitar blur y animaciones pesadas. Virtualizar listados grandes.
+Geist, fallback system-ui; Lucide (tipos de archivo, Material Icons Sharp, §90); sidebar 240px (contraído 64px), header 64px, filas 48px (a escala 1; en escritorio crecen con la escala, ver Tipografía), espaciado 4/8px, radios 8–12px, transiciones 120–180ms con reduced motion. El tema sigue al sistema, sin selector manual. Logo SVG completo (símbolo y nombre en un solo dibujo) y símbolo suelto. Contraste y accesibilidad deben verificarse. Estados no dependen solo del color; foco visible, teclado, etiquetas accesibles. Evitar blur y animaciones pesadas. Virtualizar listados grandes.
 
 ## Tokens implementados
 
@@ -92,7 +92,7 @@ sistema, como exige §6.
 - Un solo botón primario por barra («Subir» en el explorador); las acciones sobre
   la selección solo aparecen cuando hay selección.
 - Avisos (toasts): arriba en móvil (`top-20`), abajo a la derecha desde `sm`
-  (por encima del panel de subidas si está abierto, §58).
+  (por encima del panel de subidas si se ve, §91).
 - Áreas táctiles de 44 px en móvil (migas, barra de selección, menús, casillas,
   que ocupan toda su celda). Sin colores nuevos: se usan los tokens de arriba.
 
@@ -107,8 +107,8 @@ sistema, como exige §6.
   sobre `danger-soft` (5.53–6.58); título `fg` y texto `muted` sobre `surface`
   (ver tabla). Círculo de 48 px en móvil y 64 px desde `sm`.
 - **Aviso informativo** (`Alert tone="info"`): `fg` sobre `selection` (13.10 / 11.10),
-  icono `accent` sobre `selection` y borde `accent` al 60 % (decorativo). Cada tono
-  lleva icono propio, así que el estado no depende del color.
+  icono `accent` sobre `selection`, sin borde (ADR 0027 §86). Cada tono lleva icono
+  propio, así que el estado no depende del color.
 - **Papelera**: el borrado definitivo es un botón de icono `muted` (5.88 / 5.81 sobre
   `surface`) que pasa a `danger` sobre `danger-soft` al pasar el ratón.
 - **Visor** (ADR 0027 §32–36; páginas continuas en §63, ver bloque 10): «Ajustar líneas» es un interruptor; apagado, pista con
@@ -189,9 +189,8 @@ sistema, como exige §6.
   muted` (5.88 / 5.81) y la acción a la derecha con 44 px. Se renderiza una u
   otra según `useCompactLayout`, nunca ambas.
 - **Panel de subidas** (§58): abajo a la derecha del contenido desde `sm`
-  (`right-4 bottom-4`, `w-[26rem]`, `max-h-[45dvh]`); lo que tapa se publica
-  como `--upload-panel-space` (px) en `html` y `useUploadPanelSpace()`, y se
-  reserva al final de la lista o de la página. Sin colores nuevos.
+  (`right-4 bottom-4`, `w-[26rem]`, `max-h-[45dvh]`). Sin colores nuevos. El
+  hueco que reservaba en la lista o la página se retiró en §91 (ver más abajo).
 - **Contenedor** (§59): `mx-auto w-full max-w-7xl` y el relleno de `main` en
   todas las páginas. Anchos de lectura dentro: `max-w-sm` (contraseñas),
   `max-w-2xl` (datos y alta de usuario), `max-w-3xl` (matriz de permisos).
@@ -222,7 +221,8 @@ sistema, como exige §6.
   Transferencias (`on-accent` sobre `accent`: 5.58 / 7.37) va en la esquina
   superior derecha del icono. Sin degradado ni desplazamiento: cabe a 360 px.
 - **Cerrar sesión en móvil** (§64): `Button` `secondary` de icono (`LogOut`
-  `size-5`), `size-11` (44 × 44 px), `aria-label` y `title`; en escritorio, con texto.
+  `size-5`), `size-11` (44 × 44 px), `aria-label` y `title`; en escritorio, en el
+  menú del usuario (§89).
 
 ## Precisiones (2026-12-14, zoom del visor)
 
@@ -241,11 +241,36 @@ sistema, como exige §6.
 - **Acento** (ADR 0027 §73): solo en la acción principal, el elemento activo del
   menú, la selección y las insignias. Iconos de carpeta en `muted` (explorador,
   Papelera, «Mover» y cuadrado de las tarjetas del Inicio, `muted` sobre `sidebar`).
+- **Tipos de archivo** (§90): `FileIcon`, Material Icons Sharp rellenos en `muted`,
+  `size-5` en las filas y `size-4` en menús y selectores; decorativos, el tipo va en
+  texto. Carpeta, imagen, vídeo, audio, PDF, texto, hoja, código, comprimido, enlace,
+  enlace no disponible y genérico.
 - **Fila seleccionada** (§74): `bg-selection` más una barra de acento de 3 px a la
   izquierda (`shadow-[inset_3px_0_0_var(--color-accent)]`); paso del ratón
   `hover:bg-fg/4`, neutro y distinto de la selección.
 - **Inicio** (§75): `h1` «Carpetas compartidas» `text-2xl font-semibold` y debajo
   el mosaico (o el estado vacío). Sin franja, cifras ni ilustración.
+- **Menú lateral** (§87): todo el alto de la ventana en escritorio, con la marca en
+  una zona de alto `header` sin línea inferior; la barra superior empieza a su
+  derecha. Botón de contraer dentro de la columna, arriba a la derecha: `ghost` de
+  40 px con `PanelLeftClose`. Contraído (`w-rail`, 64 px): símbolo de 32 px, que lo
+  despliega (zona de 44 px, `hover:bg-selection`), y los iconos en el mismo sitio;
+  una línea `line` en lugar del título «Carpetas».
+- **Logotipo** (§88): `Brand`, SVG en línea de 32 px de alto con el nombre en `fg`;
+  `BrandSymbol` (`logo.svg`), solo el símbolo.
+- **Usuario** (§89): pie del menú lateral, separado por una línea `line`; botón de
+  48 px con la inicial en un círculo de 32 px (`surface`, borde `control`, `fg` en
+  `font-semibold`), nombre `text-sm font-medium`, rol `text-xs text-muted` y
+  `ChevronsUpDown` `muted`. Contraído, solo el círculo, centrado bajo el símbolo.
+  Menú con el panel y las opciones del menú contextual (§80).
+- **Panel de subidas** (§91): flota sobre el contenido, que no reserva sitio ni se
+  mueve; en móvil, pegado abajo con `max-h-[60dvh]`. Su alto se publica en `html`
+  como `--upload-panel-space` (px) solo para lo que también flota: avisos, botón
+  «Subir» y barra de selección de móvil. Botones de minimizar y ocultar.
+- **Transferencias** (§91): listas `surface` con borde `line`, `rounded-lg` y
+  `divide-y`. Resultado con icono y texto, no solo color: «Completada» (`accent`,
+  `CircleCheck`), «Cancelada» (`muted`, `CircleX`), «Sin terminar» (`warning`,
+  `TriangleAlert`).
 - **Pesos** (§76): `h1` de página en `font-semibold`; botones `primary` y `danger`
   en `font-semibold`, `secondary` y `ghost` en `font-medium`. Etiqueta «Carpetas»
   del menú en tipo oración: `text-xs font-medium text-muted`, sin `uppercase` ni
@@ -253,7 +278,8 @@ sistema, como exige §6.
 - **Tema oscuro** (§78): `accent` #5FC490, `accent-strong` #4CAF7D, `danger`
   #EF8B80, `warning` #E2B45A (ratios en «Contraste verificado»). Borde de las
   insignias `accent` y `warning` al 30 %.
-- **Movimiento** (§79): solo se animan `transform` y `opacity` (barra de progreso
+- **Movimiento** (§79): salvo el ancho del menú lateral (150 ms, §87), solo se
+  animan `transform` y `opacity` (barra de progreso
   con `scaleX`, botón flotante con `translate`); los botones bajan 1 px al
   pulsarlos. `::selection` con el acento al 30 % y `scrollbar-color` con `control`.
 - **Menú contextual** (§80): panel `surface`, borde `line`, `rounded-lg`, `p-1` y

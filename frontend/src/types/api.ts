@@ -208,3 +208,21 @@ export interface UploadPlan {
   total_size: number;
   free_space: number | null;
 }
+
+/** Cómo terminó una subida: publicada, cancelada por el usuario o borrada sin terminar. */
+export type UploadResult = "completed" | "cancelled" | "abandoned";
+
+export interface UploadHistoryEntry {
+  id: string;
+  share_id: string;
+  /** Ruta con la que se publicó, o la pedida si no llegó a publicarse. */
+  path: string;
+  length: number;
+  result: UploadResult;
+  finished_at: string;
+}
+
+export interface UploadHistoryPage {
+  entries: UploadHistoryEntry[];
+  next_cursor: string | null;
+}

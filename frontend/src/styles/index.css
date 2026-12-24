@@ -30,7 +30,7 @@
   --font-mono:
     "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   /*
-   * Medidas en rem (a escala 1: 8/10/12 px, sidebar 240, header 64, fila 48) para
+   * Medidas en rem (a escala 1: 8/10/12 px, sidebar 240, contraído 64, header 64, fila 48) para
    * que crezcan con la escala de escritorio de abajo. El listado virtual lee el
    * alto de fila en JS con el tamaño real de 1rem (lib/rootScale.ts).
    */
@@ -38,6 +38,7 @@
   --radius-md: 0.625rem;
   --radius-lg: 0.75rem;
   --spacing-sidebar: 15rem;
+  --spacing-rail: 4rem;
   --spacing-header: 4rem;
   --spacing-row: 3rem;
 }
@@ -97,6 +98,11 @@ body {
   background: var(--color-bg);
   color: var(--color-fg);
   font-family: var(--font-sans);
+}
+
+/* Listas estrechas (menú contraído): se desplazan sin barra a la vista. */
+@utility scrollbar-none {
+  scrollbar-width: none;
 }
 
 :focus-visible {

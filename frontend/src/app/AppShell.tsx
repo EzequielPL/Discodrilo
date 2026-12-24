@@ -1,12 +1,12 @@
 import { LogOut } from "lucide-react";
-import { useState } from "react";
 import { Outlet, useMatch } from "react-router";
 import { Brand } from "@/components/ui/Brand";
 import { Button } from "@/components/ui/Button";
 import { ToastProvider } from "@/components/ui/Toast";
 import { useMobileNavigation } from "@/features/explorer/hooks";
+import { SearchButton } from "@/features/search/SearchButton";
+import { SearchProvider } from "@/features/search/SearchProvider";
 import { UploadsPanel } from "@/features/transfers/UploadsPanel";
-import { HeaderSlotContext } from "./headerSlot";
 import { Sidebar } from "./Sidebar";
 import { useLogout } from "./useLogout";
 
@@ -19,12 +19,10 @@ export function AppShell() {
   const explorer = useMatch("/s/:shareId/*") !== null;
   const home = useMatch({ path: "/", end: true }) !== null;
   const fill = explorer || home;
-  // Hueco de la barra superior para el buscador del explorador (ADR 0027 §46).
-  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
 
   return (
     <ToastProvider>
-      <HeaderSlotContext.Provider value={headerSlot}>
+      <SearchProvider>
         <div className="flex min-h-dvh bg-bg text-fg">
           <a
             href="#contenido"
@@ -38,13 +36,15 @@ export function AppShell() {
           {/* En columna para que el explorador pueda ocupar el alto que queda
               (la carpeta vacía de escritorio llega al pie de la ventana, §44). */}
           <div className="flex min-w-0 flex-1 flex-col">
-            {/* En escritorio solo lleva el buscador del explorador: en las demás
-                páginas quedaría vacía y no se muestra (§89). */}
-            {(mobile || explorer) && (
+            {/* Solo en móvil: en escritorio la marca está en el menú y la lupa, en la
+                línea del título de Inicio y del explorador (§93). */}
+            {mobile && (
               <header className="flex h-header shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4">
-                {mobile && <Brand />}
-                <div ref={setHeaderSlot} className="flex min-w-0 flex-1 justify-center empty:hidden" />
-                {mobile && <MobileLogout />}
+                <Brand />
+                <div className="flex items-center gap-1">
+                  <SearchButton />
+                  <MobileLogout />
+                </div>
               </header>
             )}
             {mobile && <Sidebar />}
@@ -60,7 +60,7 @@ export function AppShell() {
           </div>
           <UploadsPanel />
         </div>
-      </HeaderSlotContext.Provider>
+      </SearchProvider>
     </ToastProvider>
   );
 }

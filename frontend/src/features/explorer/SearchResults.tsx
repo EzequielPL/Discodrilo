@@ -32,9 +32,11 @@ function statusText(
 }
 
 /**
- * Resultados de búsqueda por nombre en el share actual (RF-10). Cambiar la
- * consulta cancela la petición anterior: Query aborta la señal de la consulta
- * que deja de observarse y `request` la pasa a fetch.
+ * Resultados de búsqueda por nombre en un share (RF-10), dentro del buscador
+ * flotante (ADR 0027 §93). Cambiar la consulta cancela la petición anterior: Query
+ * aborta la señal de la consulta que deja de observarse y `request` la pasa a fetch.
+ * Los resultados anteriores siguen a la vista, atenuados, hasta que llegan los
+ * nuevos: así el buscador no cambia de alto con cada letra.
  */
 export function SearchResults({
   shareId,
@@ -48,7 +50,10 @@ export function SearchResults({
     queryFn: ({ signal }) => api.search(shareId, query, signal),
     staleTime: 30_000,
     refetchOnWindowFocus: false,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === shareId ? previous : undefined,
   });
+  const stale = search.isPlaceholderData;
 
   const results = search.data?.results ?? null;
   const count = search.isFetching ? null : (results?.length ?? null);
@@ -60,12 +65,12 @@ export function SearchResults({
   }
 
   return (
-    <section aria-label={`Resultados de búsqueda en ${shareName}`} className="flex flex-col gap-3">
+    <section aria-label={`Resultados de búsqueda en ${shareName}`} className="flex flex-col gap-2">
       {/* Sin resultados, el aviso lo anuncia y el estado vacío lo muestra. */}
       <p
         role="status"
         aria-live="polite"
-        className={count === 0 ? "sr-only" : "text-sm text-muted"}
+        className={count === 0 ? "sr-only" : "px-3 text-xs text-muted"}
       >
         {statusText(search.isFetching, count, query, shareName)}
       </p>
@@ -74,6 +79,7 @@ export function SearchResults({
           icon={SearchX}
           title={`No hay resultados para «${query}» en ${shareName}`}
           description="La búsqueda es por nombre, en todas las subcarpetas, sin distinguir mayúsculas ni acentos."
+          className="border-none! bg-transparent! py-4! sm:pb-8!"
         />
       )}
       {search.isError && (
@@ -92,17 +98,18 @@ export function SearchResults({
       {results && results.length > 0 && (
         <ul
           aria-label="Resultados"
-          className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface"
+          className={`transition-opacity duration-150 ${stale ? "opacity-60" : ""}`}
         >
           {results.map((entry) => (
             <li key={entry.path}>
               <button
                 type="button"
+                data-search-item={stale ? undefined : ""}
                 onClick={() => open(entry)}
                 aria-disabled={entry.disabled || undefined}
                 title={entry.disabled ? "Enlace no disponible" : undefined}
-                className={`flex min-h-row w-full items-center gap-3 px-4 py-2 text-left text-sm ${
-                  entry.disabled ? "cursor-not-allowed opacity-50" : "hover:bg-selection"
+                className={`flex min-h-row w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm -outline-offset-2! ${
+                  entry.disabled ? "cursor-not-allowed opacity-50" : "hover:bg-selection focus-visible:bg-selection"
                 }`}
               >
                 <EntryIcon entry={entry} />

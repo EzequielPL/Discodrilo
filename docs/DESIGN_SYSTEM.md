@@ -141,8 +141,12 @@ sistema, como exige §6.
   SVG solo con tokens (`selection`, `surface`, `sidebar`, `line`, `control`,
   `accent`), `aria-hidden`; enlace «Subir ▾» `accent` subrayado (5.33 / 8.48 sobre
   `bg`). En móvil, sin borde.
-- **Barra superior** (§46): hueco central para el buscador del explorador (hasta
-  `max-w-3xl`).
+- **Barra superior** (§93): solo en móvil, con la marca, la lupa y «Cerrar sesión».
+- **Buscador** (§93): lupa `ghost` redonda (44 px en móvil, 2,5rem en escritorio) que
+  abre un `<dialog>` flotante de hasta `max-w-2xl`: `bg-surface/95` con desenfoque,
+  esquinas de 1,75rem, `shadow-2xl` y sin borde ni separadores. Lupa en `accent`;
+  recientes con `History` en `muted` y filas redondeadas `hover:bg-selection`. El campo
+  no lleva contorno de foco (es el único de la barra y se ve el cursor); lo demás, sí.
 - **Panel de subidas** (§48): tono por estado con icono propio: subiendo (`muted`,
   barra `accent`), reintentando (`warning`, barra `warning`: ≥ 4.6 / ≥ 8 sobre
   `line`), error (`danger`), completado (`accent`). «Reintentar» es un botón con
@@ -251,8 +255,7 @@ sistema, como exige §6.
 - **Inicio** (§75): `h1` «Carpetas compartidas» `text-2xl font-semibold` y debajo
   el mosaico (o el estado vacío). Sin franja, cifras ni ilustración.
 - **Menú lateral** (§87): todo el alto de la ventana en escritorio, con la marca en
-  una zona de alto `header` sin línea inferior; la barra superior empieza a su
-  derecha. Botón de contraer dentro de la columna, arriba a la derecha: `ghost` de
+  una zona de alto `header` sin línea inferior. Botón de contraer dentro de la columna, arriba a la derecha: `ghost` de
   40 px con `PanelLeftClose`. Contraído (`w-rail`, 64 px): símbolo de 32 px, que lo
   despliega (zona de 44 px, `hover:bg-selection`), y los iconos en el mismo sitio;
   una línea `line` en lugar del título «Carpetas».

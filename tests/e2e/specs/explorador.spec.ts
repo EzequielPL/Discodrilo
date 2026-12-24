@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { API, apiAs, explorerUrl, isMobile, row, shareId, testFolder } from "../support/api";
+import { API, apiAs, explorerUrl, isMobile, openSearch, row, shareId, testFolder } from "../support/api";
 import { authFile, SHARES, type Role } from "../support/entorno";
 
 const EDIT_ACTIONS = ["Nueva carpeta", "Renombrar", "Mover", "Eliminar"];
@@ -193,7 +193,7 @@ test.describe("explorador como lector (`ver`)", () => {
     }
 
     // Búsqueda: resultados con la carpeta que los contiene (ADR 0027 §39).
-    const box = page.getByRole("searchbox", { name: /Buscar en/ });
+    const box = await openSearch(page);
     await expect(box).toHaveAttribute("placeholder", `Buscar en ${SHARES.documentos}…`);
     await box.fill("notas");
     const results = page.getByRole("list", { name: "Resultados" });
@@ -202,10 +202,15 @@ test.describe("explorador como lector (`ver`)", () => {
     // Visible: la carpeta («en» solo para lectores de pantalla).
     await expect(results.getByText(/^en Documentos\/Visor$/)).toBeVisible();
     await expect(results.getByRole("button", { name: /^notas\.txt en Documentos(?!\/)/ })).toBeVisible();
-    await page.getByRole("searchbox", { name: /Buscar en/ }).fill("no-existe-nada");
+    await box.fill("no-existe-nada");
     await expect(
       page.getByRole("heading", { name: `No hay resultados para «no-existe-nada» en ${SHARES.documentos}` }),
     ).toBeVisible();
+    // La primera vez Escape borra lo escrito; la segunda, cierra.
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveValue("");
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
 
     // Sin otras carpetas: el menú lateral solo ofrece Documentos y no hay Usuarios.
     // En móvil la franja no lista carpetas (ADR 0027 §64).

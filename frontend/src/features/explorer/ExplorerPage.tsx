@@ -4,21 +4,18 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useParams } from "react-router";
-import { useHeaderSlot } from "@/app/headerSlot";
 import { Alert } from "@/components/ui/Alert";
 import { errorMessage } from "@/components/ui/QueryState";
 import { useToast } from "@/components/ui/Toast";
 import { useCurrentUser } from "@/features/auth/session";
+import { SearchButton } from "@/features/search/SearchButton";
 import { PermissionBadge } from "@/features/shares/PermissionBadge";
 import { DropOverlay } from "@/features/transfers/DropOverlay";
 import { UploadMenu } from "@/features/transfers/UploadMenu";
 import { useUploadFlow } from "@/features/transfers/useUploadFlow";
 import { useFolderViewer, type MoreEntries } from "@/features/viewer/useFolderViewer";
-import { viewerHref } from "@/features/viewer/useViewerUrl";
 import { Viewer } from "@/features/viewer/Viewer";
 import { api } from "@/lib/api";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
@@ -33,20 +30,17 @@ import { EntryMenu, type EntryAction } from "./EntryMenu";
 import { MoveDialog } from "./MoveDialog";
 import { NameDialog } from "./NameDialog";
 import { EmptyFolder, ExplorerError, ListingSkeleton } from "./ExplorerStates";
-import { useCompactLayout, useDebouncedValue } from "./hooks";
+import { useCompactLayout } from "./hooks";
 import { arrivalFocus, explorerHref, pathFromPathname, splitPath, type Arrival } from "./paths";
-import { SearchResults } from "./SearchResults";
 import { SelectionBar, Toolbar, type EditHandlers } from "./Toolbar";
 import { useDownloads } from "./useDownloads";
-
-const SEARCH_DELAY_MS = 300;
 
 /** `/s/:shareId/*`: la ruta dentro del share sale del pathname, segmento a segmento. */
 export function ExplorerRoute() {
   const { shareId = "" } = useParams();
   const location = useLocation();
   const path = pathFromPathname(location.pathname);
-  // Cambiar de share reinicia búsqueda y orden.
+  // Cambiar de share reinicia el orden.
   return <ExplorerPage key={shareId} shareId={shareId} path={path} />;
 }
 
@@ -60,7 +54,6 @@ const SORT_LABELS: Record<SortKey, string> = {
 function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
   const navigate = useNavigate();
   const compact = useCompactLayout();
-  const headerSlot = useHeaderSlot();
   const shares = useQuery({ queryKey: ["shares"], queryFn: api.shares });
   const share = shares.data?.shares.find((item) => item.id === shareId);
   const shareName = share?.name ?? shareId;
@@ -77,23 +70,10 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
     );
   }, []);
 
-  const [searchText, setSearchText] = useState("");
-  const trimmed = searchText.trim();
-  const debounced = useDebouncedValue(trimmed, SEARCH_DELAY_MS);
-  // Vaciar la caja cierra los resultados al momento, sin esperar al retardo.
-  const activeQuery = trimmed ? debounced : "";
-
   const downloads = useDownloads(shareId);
 
   function openFolder(target: string) {
-    setSearchText("");
     navigate(explorerHref(shareId, target));
-  }
-
-  /** Un archivo de la búsqueda se abre en el visor, dentro de su carpeta. */
-  function openFile(filePath: string) {
-    setSearchText("");
-    navigate(viewerHref(shareId, filePath), { state: { viewer: true } });
   }
 
   const folderName = splitPath(path).at(-1) ?? shareName;
@@ -107,36 +87,28 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
   });
   if (arrival.path !== path) setArrival({ path, focus: arrivalFocus(arrival.path, path) });
 
-  // Recuento de la carpeta (lo da el listado; se conserva mientras se busca).
+  // Recuento de la carpeta (lo da el listado).
   const [count, setCount] = useState<{ path: string; total: number } | null>(null);
   const onTotal = useCallback((total: number) => setCount({ path, total }), [path]);
 
-  const searchBox = (
-    <SearchBox
-      shareName={shareName}
-      value={searchText}
-      onChange={setSearchText}
-      wide={!compact && headerSlot !== null}
-    />
-  );
-
   return (
     <div className="flex flex-1 flex-col gap-4 pb-20 sm:pb-0">
-      {/* Escritorio: el buscador ocupa la barra superior (ADR 0027 §46). */}
-      {!compact && headerSlot && createPortal(searchBox, headerSlot)}
-      {/* Migas encima del título; el título, grande y con su insignia al lado (§45). */}
-      <header className="flex flex-col gap-1">
-        <Breadcrumbs shareId={shareId} shareName={shareName} path={path} compact={compact} />
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="min-w-0 max-w-full truncate text-2xl font-semibold" title={folderName}>
-            {folderName}
-          </h1>
-          {share && <PermissionBadge share={share} />}
-          {count?.path === path && (
-            <span className="text-sm text-muted">{countText(count.total)}</span>
-          )}
+      {/* Migas encima del título; el título, grande y con su insignia al lado (ADR 0027
+          §45). A la derecha, la lupa (en móvil, en la barra superior, §93). */}
+      <header className="flex items-end gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <Breadcrumbs shareId={shareId} shareName={shareName} path={path} compact={compact} />
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="min-w-0 max-w-full truncate text-2xl font-semibold" title={folderName}>
+              {folderName}
+            </h1>
+            {share && <PermissionBadge share={share} />}
+            {count?.path === path && (
+              <span className="text-sm text-muted">{countText(count.total)}</span>
+            )}
+          </div>
         </div>
-        {(compact || !headerSlot) && <div className="mt-2">{searchBox}</div>}
+        <SearchButton className="max-md:hidden" />
       </header>
 
       {share?.read_only && (
@@ -150,79 +122,22 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
         <Alert tone="error">{errorMessage(downloads.archive.error)}</Alert>
       )}
 
-      {activeQuery ? (
-        <SearchResults
-          shareId={shareId}
-          shareName={shareName}
-          query={activeQuery}
-          onOpenFolder={openFolder}
-          onOpenFile={openFile}
-        />
-      ) : (
-        <FolderView
-          key={path}
-          shareId={shareId}
-          share={share}
-          shareName={shareName}
-          path={path}
-          folderName={folderName}
-          sort={sort.key}
-          order={sort.order}
-          onSort={onSort}
-          compact={compact}
-          downloads={downloads}
-          onOpenFolder={openFolder}
-          arrival={arrival.path === path ? arrival.focus : null}
-          onTotal={onTotal}
-        />
-      )}
-    </div>
-  );
-}
-
-function SearchBox({
-  shareName,
-  value,
-  onChange,
-  wide,
-}: {
-  shareName: string;
-  value: string;
-  onChange: (value: string) => void;
-  /** En la barra superior: ocupa el hueco disponible (hasta `max-w-3xl`). */
-  wide: boolean;
-}) {
-  return (
-    <div role="search" className={`relative w-full ${wide ? "max-w-3xl" : "sm:max-w-md"}`}>
-      <Search
-        aria-hidden="true"
-        className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+      <FolderView
+        key={path}
+        shareId={shareId}
+        share={share}
+        shareName={shareName}
+        path={path}
+        folderName={folderName}
+        sort={sort.key}
+        order={sort.order}
+        onSort={onSort}
+        compact={compact}
+        downloads={downloads}
+        onOpenFolder={openFolder}
+        arrival={arrival.path === path ? arrival.focus : null}
+        onTotal={onTotal}
       />
-      <input
-        type="search"
-        aria-label={`Buscar en ${shareName}`}
-        placeholder={`Buscar en ${shareName}…`}
-        maxLength={255}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            onChange("");
-          }
-        }}
-        className="min-h-11 w-full rounded-sm border border-control bg-surface pl-9 pr-11 text-base text-fg sm:min-h-10 sm:pr-9 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
-      />
-      {value && (
-        <button
-          type="button"
-          onClick={() => onChange("")}
-          aria-label="Borrar búsqueda"
-          className="absolute right-0 top-1/2 inline-flex size-11 -translate-y-1/2 sm:right-1 sm:size-8 items-center justify-center rounded-sm text-muted hover:text-fg"
-        >
-          <X aria-hidden="true" className="size-4" />
-        </button>
-      )}
     </div>
   );
 }

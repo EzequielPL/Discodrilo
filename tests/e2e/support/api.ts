@@ -1,6 +1,6 @@
 // Ayudas para las pruebas: API REST con la sesión de cada cuenta y archivos en disco.
 
-import { expect, request, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
+import { expect, request, type APIRequestContext, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BASE_URL, SHARES, SHARES_DIR, authFile, type Role } from "./entorno";
@@ -91,4 +91,12 @@ export async function logout(page: Page) {
 
 export function isMobile(info: TestInfo): boolean {
   return info.project.name === "móvil";
+}
+
+/** Abre el buscador flotante con la lupa y devuelve su campo (ADR 0027 §93). */
+export async function openSearch(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: "Buscar", exact: true }).click();
+  const box = page.getByRole("searchbox", { name: /Buscar en/ });
+  await expect(box).toBeFocused();
+  return box;
 }

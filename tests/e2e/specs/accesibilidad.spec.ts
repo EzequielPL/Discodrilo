@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type TestInfo, expect, test } from "@playwright/test";
-import { API, apiAs, explorerUrl, row, shareId, testFolder } from "../support/api";
+import { API, apiAs, explorerUrl, openSearch, row, shareId, testFolder } from "../support/api";
 import { expectNoSeriousViolations } from "../support/axe";
 import { USERS, authFile } from "../support/entorno";
 
@@ -50,7 +50,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(row(page, "notas.txt")).toBeVisible();
         await expectNoSeriousViolations(page, "explorador");
 
-        await page.getByRole("searchbox", { name: /Buscar en/ }).fill("notas");
+        await (await openSearch(page)).fill("notas");
         await expect(page.getByRole("list", { name: "Resultados" })).toBeVisible();
         await expectNoSeriousViolations(page, "búsqueda");
 

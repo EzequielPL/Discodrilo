@@ -157,7 +157,7 @@ describe("usuario al pie del menú de escritorio (ADR 0027 §89)", () => {
     return { nav, calls, user: within(nav).getByRole("button", { name: /^Usuario: / }) };
   }
 
-  test("desplegado: inicial, nombre y rol; la barra superior desaparece sin buscador", async () => {
+  test("desplegado: inicial, nombre y rol; sin barra superior", async () => {
     const { user } = await pie();
     expect(user).toHaveAccessibleName(`Usuario: ${adminMe.username}, Administrador`);
     expect(within(user).getByText(adminMe.username.charAt(0).toUpperCase())).toBeInTheDocument();

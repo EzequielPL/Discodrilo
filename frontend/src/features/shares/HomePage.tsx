@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Loading, QueryError } from "@/components/ui/QueryState";
 import { useCurrentUser } from "@/features/auth/session";
 import { explorerHref } from "@/features/explorer/paths";
+import { SearchButton } from "@/features/search/SearchButton";
 import { api } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
@@ -24,7 +25,10 @@ export function HomePage() {
 
   return (
     <>
-      <h1 className="mb-6 text-2xl font-semibold">Carpetas compartidas</h1>
+      <div className="mb-6 flex min-h-10 items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Carpetas compartidas</h1>
+        <SearchButton className="max-md:hidden" />
+      </div>
       {shares.isPending && <Loading />}
       {shares.isError && <QueryError error={shares.error} onRetry={() => void shares.refetch()} />}
       {list &&

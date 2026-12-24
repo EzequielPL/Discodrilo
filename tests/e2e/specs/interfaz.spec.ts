@@ -11,7 +11,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { explorerUrl, isMobile, remPx, row, shareId, testFolder } from "../support/api";
+import { explorerUrl, isMobile, openSearch, remPx, row, shareId, testFolder } from "../support/api";
 import { expectNoSeriousViolations } from "../support/axe";
 import { SHARES, SHARES_DIR, authFile } from "../support/entorno";
 
@@ -387,7 +387,7 @@ test.describe("menú lateral", () => {
       await page.getByRole("main").click({ position: { x: 600, y: 5 } });
       await expect(nav.getByRole("menu")).toHaveCount(0);
 
-      // Sin buscador, la barra superior no se muestra.
+      // En escritorio no hay barra superior (§93).
       await page.goto("/cuenta");
       await expect(page.getByRole("heading", { level: 1, name: "Mi cuenta" })).toBeVisible();
       await expect(page.getByRole("banner")).toHaveCount(0);
@@ -543,11 +543,14 @@ test.describe("detalles", () => {
       if (mobile) expect(size.height).toBeGreaterThanOrEqual(44);
       else expect(size.height).toBeCloseTo(2.5 * rem, 0);
     }
-    await page.getByRole("searchbox", { name: /Buscar en/ }).fill("zzz");
+    const box = await openSearch(page);
+    await box.fill("zzz");
     const [clear] = await sizes(page.getByRole("button", { name: "Borrar búsqueda" }));
     if (mobile) expect(Math.min(clear!.width, clear!.height)).toBe(44);
-    else expect(Math.min(clear!.width, clear!.height)).toBeCloseTo(2 * rem, 0);
+    else expect(Math.min(clear!.width, clear!.height)).toBeCloseTo(2.5 * rem, 0);
     await page.getByRole("button", { name: "Borrar búsqueda" }).click();
+    await expect(box).toBeFocused();
+    await page.keyboard.press("Escape");
     await expect(row(page, "doc-1.txt")).toBeVisible();
 
     // Borrado múltiple: los 5 primeros nombres y «y 2 elementos más».

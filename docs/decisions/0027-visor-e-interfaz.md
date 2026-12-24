@@ -791,3 +791,28 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     Vaciar y borrar definitivamente un elemento piden confirmación con un aviso
     destacado (`Alert tone="warning"`): «No se puede deshacer. Lo que elimines aquí ya
     no se podrá restaurar.» Al terminar, otro aviso dice qué se eliminó.
+93. **Buscador flotante con Ctrl+F e historial** (corrige el sitio del buscador y de los
+    resultados de §39, §46 y §89, y el «sin atajos nuevos» de §46): el campo ya no está
+    siempre a la vista. En Inicio y en el explorador queda solo una lupa, en la línea
+    del título; en móvil, en la barra superior. En escritorio la barra superior
+    desaparece del todo. La lupa o Ctrl+F (⌘F) abren una barra que flota sobre la
+    página, sin borde y sin mover el contenido. Ctrl+F funciona en todas las páginas con
+    sesión; con el visor, un diálogo o el propio buscador abiertos no se intercepta y
+    actúa la búsqueda del navegador (pulsarlo dos veces la abre).
+
+    Vacía muestra las búsquedas recientes; al escribir, los resultados en el mismo
+    panel. Intro busca sin esperar y, con los resultados a la vista, pasa al primero;
+    las flechas recorren la lista; Escape borra lo escrito y, otra vez, cierra. También
+    cierra un clic fuera, y el foco vuelve a donde estaba.
+
+    La búsqueda sigue siendo de una sola carpeta compartida (RF-10). En el explorador es
+    la que se ve. Fuera de él se elige en una fila de opciones, que parte de la última
+    usada; con una sola carpeta no se pregunta.
+
+    El historial se guarda solo en el navegador (`localStorage`), separado por usuario:
+    ni en el servidor ni en SQLite, porque es una comodidad y no un dato de la
+    aplicación. Guarda el identificador de la carpeta y el texto, hasta 20 búsquedas sin
+    repetir, al pulsar Intro, abrir un resultado o repetir una; no al escribir. Se
+    muestran 8, solo de carpetas a las que se tiene acceso, y se pueden quitar una a una
+    o todas («Borrar historial»; en el explorador, las de esa carpeta). Cerrar sesión no
+    lo borra: en un equipo compartido queda en ese perfil del navegador.

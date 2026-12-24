@@ -556,6 +556,7 @@ mod tests {
         fn swapping_a_folder_for_a_symlink_never_exposes_hidden_entries() {
             use std::sync::atomic::{AtomicBool, Ordering};
             use std::sync::Arc;
+            use std::time::{Duration, Instant};
 
             let (tmp, root) = fixture();
             let base = tmp.path().to_owned();
@@ -575,7 +576,12 @@ mod tests {
                 })
             };
             let (mut reads, mut lists) = (0, 0);
-            for _ in 0..20_000 {
+            // En una máquina cargada pueden no bastar 20 000 intentos para acertar
+            // con la carpeta en su sitio: se sigue, con límite, hasta lograrlo.
+            let deadline = Instant::now() + Duration::from_secs(30);
+            let mut attempts = 0;
+            while attempts < 20_000 || ((reads == 0 || lists == 0) && Instant::now() < deadline) {
+                attempts += 1;
                 if let Ok((mut file, _)) = root.open_file(&path("docs/sub/b.txt")) {
                     let mut content = Vec::new();
                     std::io::Read::read_to_end(&mut file, &mut content).expect("lee");

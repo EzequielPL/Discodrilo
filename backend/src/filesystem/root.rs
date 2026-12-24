@@ -10,9 +10,11 @@
 //!
 //! Las funciones son síncronas: los dominios las llaman en `spawn_blocking`.
 
+use std::collections::VecDeque;
+use std::ffi::OsString;
 use std::io;
 use std::ops::ControlFlow;
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
 use cap_std::fs::{Dir, File, Metadata, OpenOptions};
@@ -23,6 +25,9 @@ use crate::error::{AppError, ErrorCode};
 
 /// Profundidad máxima de los recorridos (búsqueda y ZIP).
 pub const MAX_WALK_DEPTH: usize = 256;
+
+/// Symlinks que se siguen como máximo al resolver una ruta (como Linux).
+const MAX_LINKS: usize = 40;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EntryKind {
@@ -165,21 +170,59 @@ impl ShareRoot {
 
     /// Resuelve `path` dentro del share sin symlinks y comprueba que su ruta real
     /// no contiene componentes ocultos.
-    pub(super) fn resolve(&self, path: &SharePath) -> FsResult<std::path::PathBuf> {
-        if path.is_root() {
-            return Ok(".".into());
-        }
-        let real = self.dir.canonicalize(path.to_relative())?;
-        for component in real.components() {
-            match component {
-                Component::Normal(name) => {
-                    if name.to_str().is_none_or(is_hidden_name) {
-                        return Err(FsError::NotFound);
-                    }
-                }
-                Component::CurDir => {}
-                _ => return Err(FsError::Forbidden),
+    ///
+    /// Sigue los enlaces uno a uno, leyendo su destino, en vez de pedírselo al
+    /// sistema: si un enlace se borra mientras Linux lo sigue, puede abrir la
+    /// carpeta que lo contiene, y la ruta real sería la de otro sitio (ADR 0024 §14).
+    pub(super) fn resolve(&self, path: &SharePath) -> FsResult<PathBuf> {
+        // Carpetas abiertas desde la raíz (sin incluirla), con su nombre real.
+        let mut opened: Vec<(OsString, Dir)> = Vec::new();
+        // El último componente no se abre: puede ser un archivo o no ser legible.
+        let mut last = None;
+        let mut pending: VecDeque<OsString> =
+            path.components().iter().map(OsString::from).collect();
+        let mut links = 0;
+        while let Some(name) = pending.pop_front() {
+            if name == ".." {
+                // Por encima de la raíz del share no hay nada.
+                opened.pop().ok_or(FsError::Forbidden)?;
+                continue;
             }
+            let dir = opened.last().map_or(&self.dir, |(_, dir)| dir);
+            let metadata = dir.symlink_metadata(&name)?;
+            if metadata.file_type().is_symlink() {
+                links += 1;
+                if links > MAX_LINKS {
+                    return Err(FsError::Forbidden);
+                }
+                match dir.read_link_contents(&name) {
+                    Ok(target) => {
+                        for component in link_components(&target)?.into_iter().rev() {
+                            pending.push_front(component);
+                        }
+                    }
+                    // Ya no es un enlace: se vuelve a mirar qué hay.
+                    Err(error) if error.kind() == io::ErrorKind::InvalidInput => {
+                        pending.push_front(name);
+                    }
+                    Err(error) => return Err(error.into()),
+                }
+            } else if pending.is_empty() {
+                last = Some(name);
+            } else {
+                let next = dir.open_dir_nofollow(&name)?;
+                opened.push((name, next));
+            }
+        }
+        let mut real = PathBuf::new();
+        for name in opened.into_iter().map(|(name, _)| name).chain(last) {
+            if name.to_str().is_none_or(is_hidden_name) {
+                return Err(FsError::NotFound);
+            }
+            real.push(name);
+        }
+        if real.as_os_str().is_empty() {
+            real.push(".");
         }
         Ok(real)
     }
@@ -278,7 +321,8 @@ impl ShareRoot {
             return Err(error);
         };
         let parent_real = self.resolve(&parent)?;
-        match self.dir.symlink_metadata(parent_real.join(name)) {
+        let parent_dir = self.open_dir_nofollow(&parent_real)?;
+        match parent_dir.symlink_metadata(name) {
             Ok(metadata) if metadata.file_type().is_symlink() => Ok(disabled_link(path)),
             _ => Err(error),
         }
@@ -349,6 +393,24 @@ impl ShareRoot {
         }
         Ok(())
     }
+}
+
+/// Componentes del destino de un symlink. Un destino absoluto apunta fuera del share.
+fn link_components(target: &Path) -> FsResult<Vec<OsString>> {
+    if target.as_os_str().is_empty() {
+        return Err(FsError::NotFound);
+    }
+    let mut components = Vec::new();
+    for component in target.components() {
+        match component {
+            Component::Normal(_) | Component::ParentDir => {
+                components.push(component.as_os_str().to_owned());
+            }
+            Component::CurDir => {}
+            Component::RootDir | Component::Prefix(_) => return Err(FsError::Forbidden),
+        }
+    }
+    Ok(components)
 }
 
 /// Symlink que no se puede seguir, sin revelar su destino.
@@ -548,6 +610,90 @@ mod tests {
             assert!(!seen
                 .iter()
                 .any(|p| p.ends_with("externo") || p.ends_with("oculto")));
+        }
+
+        /// La ruta real de cada enlace, seguido paso a paso (ADR 0024 §14).
+        #[test]
+        fn links_resolve_to_their_real_path() {
+            let (tmp, root) = fixture();
+            let base = tmp.path();
+            std::fs::create_dir_all(base.join("docs/sub/hondo")).expect("dirs");
+            let link = |target: &str, at: &str| symlink(target, base.join(at)).expect("symlink");
+            link("sub", "docs/uno");
+            link("uno", "docs/dos");
+            link("dos/hondo", "docs/tres");
+            link("docs/sub/../dos/b.txt", "archivo");
+            link("..", "docs/sub/arriba");
+            link("../..", "docs/sub/raiz");
+            link("../../docs", "docs/sub/ida-y-vuelta");
+            link("./sub/.", "docs/puntos");
+            link(".discodrilo/../docs/sub", "por-oculto");
+
+            let real = |raw: &str| root.resolve(&path(raw)).expect(raw);
+            for (raw, expected) in [
+                ("docs/sub/b.txt", "docs/sub/b.txt"),
+                ("docs/dos", "docs/sub"),
+                ("docs/dos/b.txt", "docs/sub/b.txt"),
+                ("docs/tres", "docs/sub/hondo"),
+                ("archivo", "docs/sub/b.txt"),
+                ("docs/sub/arriba", "docs"),
+                ("docs/uno/arriba/a.txt", "docs/a.txt"),
+                ("docs/sub/raiz", "."),
+                ("docs/sub/raiz/docs/a.txt", "docs/a.txt"),
+                ("docs/sub/ida-y-vuelta/a.txt", "docs/a.txt"),
+                ("docs/puntos", "docs/sub"),
+                ("por-oculto/b.txt", "docs/sub/b.txt"),
+            ] {
+                assert_eq!(real(raw), Path::new(expected), "{raw}");
+            }
+        }
+
+        #[test]
+        fn bad_links_fail_with_the_right_error() {
+            let (tmp, root) = fixture();
+            let base = tmp.path();
+            let link = |target: &str, at: &str| symlink(target, base.join(at)).expect("symlink");
+            // Salir del share y volver a entrar por su nombre tampoco vale.
+            let name = base.file_name().and_then(|n| n.to_str()).expect("nombre");
+            link(&format!("../../{name}/docs"), "docs/reentra");
+            link("../../docs", "docs/fuera");
+            link(&base.join("docs").to_string_lossy(), "docs/absoluto");
+            link("pong", "docs/ping");
+            link("ping", "docs/pong");
+            link("no-existe", "docs/roto");
+            link("../.discodrilo", "docs/oculto");
+            link("a.txt/b.txt", "docs/por-archivo");
+            // Cadenas de enlaces en el límite y justo por encima.
+            link("sub", "docs/c1");
+            for i in 2..=41 {
+                link(&format!("c{}", i - 1), &format!("docs/c{i}"));
+            }
+
+            for raw in ["reentra", "fuera", "absoluto", "ping", "ping/x", "c41"] {
+                let result = root.resolve(&path(&format!("docs/{raw}")));
+                assert!(
+                    matches!(result, Err(FsError::Forbidden)),
+                    "{raw}: {result:?}"
+                );
+            }
+            for raw in ["roto", "roto/x", "oculto", "oculto/trash/t"] {
+                let result = root.resolve(&path(&format!("docs/{raw}")));
+                assert!(
+                    matches!(result, Err(FsError::NotFound)),
+                    "{raw}: {result:?}"
+                );
+            }
+            for raw in ["a.txt/x", "por-archivo"] {
+                let result = root.resolve(&path(&format!("docs/{raw}")));
+                assert!(
+                    matches!(result, Err(FsError::NotADirectory)),
+                    "{raw}: {result:?}"
+                );
+            }
+            assert_eq!(
+                root.resolve(&path("docs/c40")).expect("en el límite"),
+                Path::new("docs/sub")
+            );
         }
 
         /// Sustitución de una carpeta por un symlink a `.discodrilo` entre la

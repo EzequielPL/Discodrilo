@@ -4,7 +4,7 @@ members = ["backend"]
 exclude = ["spikes"]
 
 [workspace.package]
-version = "1.1.0"
+version = "1.1.1"
 edition = "2021"
 license = "MIT"
 publish = false
@@ -30,6 +30,8 @@ nix = { version = "0.30", features = ["fs", "process", "resource", "signal", "us
 # herramientas; versión fija para controlar sus dependencias.
 rmcp = { version = "=3.11.0", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
 rust-embed = "8"
+# TLS de `ureq` con `ring`: sin cmake ni nasm, compila en cruzado a musl (ADR 0031).
+rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
 rustix = { version = "1", features = ["fs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -44,6 +46,8 @@ tower-http = { version = "0.6", default-features = false, features = ["set-heade
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-normalization = "0.1"
+# Única petición saliente: la última versión publicada en GitHub (ADR 0031).
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 zip = { version = "9.9.0", default-features = false }
 
 # Solo pruebas.

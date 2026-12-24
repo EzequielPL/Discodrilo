@@ -6,13 +6,14 @@
 //! en `AppState::initialize`).
 //! Fase 4: subidas sin actividad en 24 h y restos de staging sin registro
 //! (ADR 0026 §8).
+//! 1.1.1: consulta diaria de la última versión publicada (ADR 0031).
 
 use std::time::Duration;
 
 use tokio::time::MissedTickBehavior;
 
 use crate::db::{self, sessions};
-use crate::{trash, uploads, AppState};
+use crate::{trash, updates, uploads, AppState};
 
 const INTERVAL: Duration = Duration::from_secs(60 * 60);
 
@@ -53,4 +54,6 @@ pub async fn run_once(state: &AppState) {
             "limpieza de subidas"
         );
     }
+    // La última, porque espera a la red. El servicio ya registra por qué falla.
+    let _ = updates::check_if_due(state).await;
 }

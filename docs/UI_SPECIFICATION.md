@@ -1,5 +1,5 @@
 # Pantallas y comportamiento
-Fuente normativa: sección 7 de REQUIREMENTS.md. Navegación: Inicio, carpetas montadas autorizadas, Transferencias, Papelera, Usuarios (admin), Mi cuenta. Sin favoritos, recientes, grupos ni lockers. Buscar en el share actual o, fuera del explorador, en todos los accesibles o en el elegido.
+Fuente normativa: sección 7 de REQUIREMENTS.md. Navegación: Inicio, carpetas montadas autorizadas, Transferencias, Papelera, Usuarios, Notificaciones y Ajustes (los tres, admin), Mi cuenta. Sin favoritos, recientes, grupos ni lockers. Buscar en el share actual o, fuera del explorador, en todos los accesibles o en el elegido.
 
 | Pantalla | Diseño y estados |
 |---|---|
@@ -19,6 +19,9 @@ Fuente normativa: sección 7 de REQUIREMENTS.md. Navegación: Inicio, carpetas m
 | Usuarios | Lista, rol, crear/editar/borrar/reset; último admin protegido |
 | Usuario | Matriz por share Ninguno/Ver/Editar; oculta para admin |
 | Mi cuenta | Cambiar contraseña, crear/copiar una vez/revocar tokens MCP, último uso |
-| Error | 404, servidor inalcanzable, toasts de éxito/error |
+| Notificaciones | Solo admin: en el menú lateral con contador (en móvil, en la cabecera); panel con la versión nueva, «Actualizar» o «Cómo actualizar» y «Ver novedades»; vacío/desactivadas/carga/error (ADR 0027 §96) |
+| Ajustes | Solo admin: versión instalada, última y última comprobación, «Buscar ahora», interruptor de avisos y si se puede actualizar desde Discodrilo; carga/error (ADR 0027 §96) |
+| Actualizar | Órdenes para copiar (script y Compose); con el script instalado, confirmación, espera con el servidor cerrado, recarga sola y resultado (ADR 0031) |
+| Error | 404, servidor inalcanzable, toasts de éxito/error/información con barra de tiempo |
 
 Permisos: ninguno no ve share; ver permite listar, buscar, descargar, previsualizar; editar añade modificaciones y restauración; admin añade gestión y purga definitiva. Montaje ro prevalece. UI no sustituye autorización backend. Todas las pantallas y estados de esta tabla están implementados (ADR 0027); el estilo visual está en `DESIGN_SYSTEM.md` y las capturas en `screenshots/`.

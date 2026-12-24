@@ -26,6 +26,7 @@ mime_guess.workspace = true
 pdf-extract.workspace = true
 rmcp.workspace = true
 rust-embed.workspace = true
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -38,6 +39,7 @@ tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 unicode-normalization.workspace = true
+ureq.workspace = true
 zip.workspace = true
 
 [target.'cfg(unix)'.dependencies]

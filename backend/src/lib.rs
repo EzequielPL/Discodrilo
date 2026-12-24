@@ -28,6 +28,7 @@ pub mod search;
 pub mod shares;
 pub mod text;
 pub mod trash;
+pub mod updates;
 pub mod uploads;
 pub mod users;
 
@@ -65,6 +66,8 @@ pub struct AppState {
     pub pdf: Arc<text::pdf::Extractor>,
     /// Peticiones `/mcp` atendidas a la vez (ADR 0028 §11).
     pub mcp_slots: Arc<tokio::sync::Semaphore>,
+    /// Consultas de la última versión, de una en una (ADR 0031).
+    pub update_check: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl AppState {
@@ -101,6 +104,7 @@ impl AppState {
             upload_locks: Arc::default(),
             pdf: Arc::new(text::pdf::Extractor::from_current_exe()),
             mcp_slots: Arc::new(tokio::sync::Semaphore::new(mcp::MAX_CONCURRENT_REQUESTS)),
+            update_check: Arc::default(),
         };
         // Completa o deshace las operaciones de papelera interrumpidas (ADR 0025).
         trash::reconcile(&state).await;

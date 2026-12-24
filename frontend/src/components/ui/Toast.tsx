@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, X } from "lucide-react";
+import { CircleAlert, CircleCheck, Info, X, type LucideIcon } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -7,33 +7,53 @@ import {
   useMemo,
   useRef,
   useState,
+  type PointerEvent,
   type ReactNode,
 } from "react";
 
-export type ToastTone = "success" | "error";
+export type ToastTone = "success" | "error" | "info";
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
 
 interface ToastItem {
   id: number;
   tone: ToastTone;
   message: string;
+  action?: ToastAction;
 }
 
 export interface ToastApi {
   success: (message: string) => void;
   error: (message: string) => void;
-  dismiss: (id: number) => void;
+  /** Algo que saber, con una acción opcional (cierra el aviso al pulsarla). */
+  info: (message: string, action?: ToastAction) => void;
 }
 
-/** Duración en pantalla: los errores se quedan más para dar tiempo a leerlos. */
-export const TOAST_DURATION: Record<ToastTone, number> = { success: 5000, error: 9000 };
+/** Duración en pantalla: los que hay que leer o pulsar se quedan más. */
+export const TOAST_DURATION: Record<ToastTone, number> = { success: 5000, error: 9000, info: 9000 };
+/** Lo que tarda en irse; igual que la transición de salida. */
+export const TOAST_EXIT = 200;
 const MAX_VISIBLE = 4;
+/** Desplazamiento con el dedo, como parte del ancho, a partir del cual se cierra. */
+const SWIPE_CLOSE = 0.35;
+
+const TONES: Record<ToastTone, { icon: LucideIcon; label: string; text: string; bar: string }> = {
+  success: { icon: CircleCheck, label: "Hecho", text: "text-accent", bar: "bg-accent" },
+  error: { icon: CircleAlert, label: "Error", text: "text-danger", bar: "bg-danger" },
+  info: { icon: Info, label: "Aviso", text: "text-accent", bar: "bg-accent" },
+};
 
 const ToastContext = createContext<ToastApi | null>(null);
 
 /**
- * Avisos (toasts) de éxito y error (REQUIREMENTS §7). Dos regiones vivas que
+ * Avisos (toasts) de éxito, error e información (REQUIREMENTS §7), con las ideas de
+ * react-toastify (ADR 0027 §96): barra con el tiempo que queda, que se detiene con el
+ * ratón o el foco encima, y deslizar para quitarlos. Dos regiones vivas que
  * existen desde el principio para que los lectores de pantalla anuncien lo que
- * se añade: éxitos con `aria-live="polite"` y errores con `"assertive"`. En
+ * se añade: errores con `aria-live="assertive"` y el resto con `"polite"`. En
  * móvil salen arriba, bajo la cabecera, para no tapar lo que vive abajo (barra
  * de selección, botón flotante de subida, panel de subidas). Sin
  * role="status"/"alert" en el contenedor vacío, para no confundirlo con los
@@ -43,57 +63,36 @@ const ToastContext = createContext<ToastApi | null>(null);
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
-  const timers = useRef(new Map<number, number>());
 
-  const dismiss = useCallback((id: number) => {
-    const timer = timers.current.get(id);
-    if (timer !== undefined) window.clearTimeout(timer);
-    timers.current.delete(id);
+  const remove = useCallback((id: number) => {
     setItems((current) => current.filter((item) => item.id !== id));
   }, []);
 
-  const push = useCallback(
-    (tone: ToastTone, message: string) => {
+  const api = useMemo<ToastApi>(() => {
+    const push = (tone: ToastTone, message: string, action?: ToastAction) => {
       const id = nextId.current++;
-      setItems((current) => [...current, { id, tone, message }].slice(-MAX_VISIBLE));
-      timers.current.set(
-        id,
-        window.setTimeout(() => dismiss(id), TOAST_DURATION[tone]),
-      );
-    },
-    [dismiss],
-  );
-
-  useEffect(() => {
-    const pending = timers.current;
-    return () => {
-      for (const timer of pending.values()) window.clearTimeout(timer);
-      pending.clear();
+      setItems((current) => [...current, { id, tone, message, action }].slice(-MAX_VISIBLE));
     };
-  }, []);
-
-  const api = useMemo<ToastApi>(
-    () => ({
+    return {
       success: (message) => push("success", message),
       error: (message) => push("error", message),
-      dismiss,
-    }),
-    [push, dismiss],
-  );
+      info: (message, action) => push("info", message, action),
+    };
+  }, []);
 
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className="pointer-events-none fixed inset-x-4 top-20 z-50 flex flex-col items-stretch gap-2 sm:inset-x-auto sm:top-auto sm:bottom-[calc(var(--upload-panel-space,0px)+1rem)] sm:right-4 sm:w-96">
+      <div className="pointer-events-none fixed inset-x-4 top-20 z-50 flex flex-col items-stretch gap-3 sm:inset-x-auto sm:top-auto sm:bottom-[calc(var(--upload-panel-space,0px)+1rem)] sm:right-4 sm:w-88">
         <ToastRegion
           live="polite"
-          items={items.filter((item) => item.tone === "success")}
-          onDismiss={dismiss}
+          items={items.filter((item) => item.tone !== "error")}
+          onRemove={remove}
         />
         <ToastRegion
           live="assertive"
           items={items.filter((item) => item.tone === "error")}
-          onDismiss={dismiss}
+          onRemove={remove}
         />
       </div>
     </ToastContext.Provider>
@@ -103,53 +102,158 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 function ToastRegion({
   live,
   items,
-  onDismiss,
+  onRemove,
 }: {
   live: "polite" | "assertive";
   items: ToastItem[];
-  onDismiss: (id: number) => void;
+  onRemove: (id: number) => void;
 }) {
   return (
     <div
       aria-live={live}
       aria-relevant="additions"
       data-testid={`toasts-${live}`}
-      className="flex flex-col gap-2"
+      className="flex flex-col gap-3 empty:hidden"
     >
       {items.map((item) => (
-        <Toast key={item.id} item={item} onDismiss={() => onDismiss(item.id)} />
+        <Toast key={item.id} item={item} onRemove={onRemove} />
       ))}
     </div>
   );
 }
 
-function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: () => void }) {
-  const error = item.tone === "error";
-  const Icon = error ? CircleAlert : CircleCheck;
+function Toast({ item, onRemove }: { item: ToastItem; onRemove: (id: number) => void }) {
+  const { id, tone, message, action } = item;
+  const { icon: Icon, label, text, bar } = TONES[tone];
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const hidden = usePageHidden();
+  const swipe = useSwipe(() => setLeaving(true));
+  const paused = hovered || focused || hidden || swipe.dragging;
+
+  // La cuenta atrás es un temporizador, no la animación de la barra: con movimiento
+  // reducido no hay animación. Al detenerse guarda lo que falta.
+  const remaining = useRef(TOAST_DURATION[tone]);
+  useEffect(() => {
+    if (paused || leaving) return;
+    const started = Date.now();
+    const timer = window.setTimeout(() => setLeaving(true), remaining.current);
+    return () => {
+      window.clearTimeout(timer);
+      remaining.current = Math.max(0, remaining.current - (Date.now() - started));
+    };
+  }, [paused, leaving]);
+
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(() => onRemove(id), TOAST_EXIT);
+    return () => window.clearTimeout(timer);
+  }, [leaving, id, onRemove]);
+
   return (
     <div
-      className={`pointer-events-auto flex items-start gap-3 rounded-md border bg-surface px-3 py-2 text-sm text-fg shadow-lg ${
-        error ? "border-danger" : "border-accent"
+      // Solo el ratón: en táctil no hay salida tras un toque y se quedaría detenido.
+      onPointerEnter={(event) => setHovered(event.pointerType !== "touch")}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      {...swipe.handlers}
+      style={swipe.offset ? { translate: `${swipe.offset}px`, opacity: swipe.opacity } : undefined}
+      // Entra desde arriba en móvil y desde la derecha en escritorio, y sale por la derecha.
+      className={`pointer-events-auto relative flex touch-pan-y items-start gap-3 overflow-hidden rounded-md border border-line bg-surface py-3 pr-2 pl-4 text-sm text-fg shadow-lg ${
+        swipe.dragging ? "" : "transition-[translate,opacity] duration-200 ease-out"
+      } starting:-translate-y-4 starting:opacity-0 sm:starting:translate-x-8 sm:starting:translate-y-0 ${
+        leaving ? "translate-x-8 opacity-0" : ""
       }`}
     >
-      <Icon
-        aria-hidden="true"
-        className={`mt-0.5 size-4 shrink-0 ${error ? "text-danger" : "text-accent"}`}
-      />
-      <p className="min-w-0 flex-1 break-words">
-        <span className="sr-only">{error ? "Error: " : "Hecho: "}</span>
-        {item.message}
+      <Icon aria-hidden="true" className={`mt-1.5 size-5 shrink-0 ${text}`} />
+      <p className="min-w-0 flex-1 self-center py-1 break-words">
+        <span className="sr-only">{label}: </span>
+        {message}
       </p>
+      {action && (
+        <button
+          type="button"
+          onClick={() => {
+            setLeaving(true);
+            action.onClick();
+          }}
+          className="-my-1.5 inline-flex min-h-11 shrink-0 items-center rounded-sm px-2 font-semibold text-accent hover:bg-selection sm:my-0 sm:min-h-8"
+        >
+          {action.label}
+        </button>
+      )}
       <button
         type="button"
-        onClick={onDismiss}
+        onClick={() => setLeaving(true)}
         aria-label="Cerrar aviso"
-        className="-my-1.5 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-muted hover:text-fg sm:my-0 sm:-mr-1 sm:size-8"
+        className="-my-1.5 inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-selection hover:text-fg sm:my-0 sm:size-8"
       >
         <X aria-hidden="true" className="size-4" />
       </button>
+      {/* Tiempo que queda. Decorativa; sin animación no dice nada y se quita. */}
+      <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 bg-line motion-reduce:hidden">
+        <span
+          data-testid="toast-tiempo"
+          className={`toast-time block h-full origin-left ${bar}`}
+          style={{
+            animationDuration: `${TOAST_DURATION[tone]}ms`,
+            animationPlayState: paused || leaving ? "paused" : "running",
+          }}
+        />
+      </span>
     </div>
   );
+}
+
+/** Con la pestaña oculta el tiempo no corre: el aviso no se pierde sin verlo. */
+function usePageHidden() {
+  const [hidden, setHidden] = useState(() => document.hidden);
+  useEffect(() => {
+    const update = () => setHidden(document.hidden);
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+  return hidden;
+}
+
+/** Deslizar a un lado para cerrar, solo con el dedo (con el ratón se selecciona texto). */
+function useSwipe(onClose: () => void) {
+  const start = useRef<{ x: number; width: number } | null>(null);
+  const [offset, setOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+
+  function release(event: PointerEvent, cancelled: boolean) {
+    const from = start.current;
+    if (!from) return;
+    start.current = null;
+    setDragging(false);
+    const moved = event.clientX - from.x;
+    if (!cancelled && Math.abs(moved) > from.width * SWIPE_CLOSE) {
+      // Sale por el lado hacia el que se deslizó.
+      setOffset(Math.sign(moved) * from.width);
+      onClose();
+    } else setOffset(0);
+  }
+
+  return {
+    offset,
+    dragging,
+    opacity: Math.max(0, 1 - Math.abs(offset) / 300),
+    handlers: {
+      onPointerDown: (event: PointerEvent<HTMLElement>) => {
+        if (event.pointerType !== "touch") return;
+        start.current = { x: event.clientX, width: event.currentTarget.offsetWidth };
+        setDragging(true);
+      },
+      onPointerMove: (event: PointerEvent) => {
+        if (start.current) setOffset(event.clientX - start.current.x);
+      },
+      onPointerUp: (event: PointerEvent) => release(event, false),
+      onPointerCancel: (event: PointerEvent) => release(event, true),
+    },
+  };
 }
 
 /** Acceso a los avisos; requiere un ToastProvider por encima (AppShell). */

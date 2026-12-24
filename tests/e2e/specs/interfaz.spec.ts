@@ -624,6 +624,17 @@ test.describe("detalles", () => {
     await expect(nav.getByRole("link", { name: "Papelera" })).toHaveAttribute("href", "/papelera");
   });
 
+  test("móvil: sin ser admin, el activo muestra su texto a 360 px", async ({ page }, info) => {
+    test.skip(!isMobile(info), "Solo en el proyecto «móvil»");
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto("/transferencias");
+    const nav = page.getByRole("navigation", { name: "Principal" });
+    await expect(nav.getByRole("listitem")).toHaveCount(4);
+    const active = nav.getByRole("link", { name: "Transferencias" });
+    await expect(active.getByText("Transferencias")).not.toHaveCSS("position", "absolute");
+    expect(await nav.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+
   test.describe("admin", () => {
     test.use({ storageState: authFile("admin") });
 
@@ -637,7 +648,7 @@ test.describe("detalles", () => {
         await expect(page.getByRole("heading", { name: "Papelera", level: 1 })).toBeVisible();
         const nav = page.getByRole("navigation", { name: "Principal" });
         const items = nav.getByRole("listitem");
-        await expect(items).toHaveCount(5);
+        await expect(items).toHaveCount(6);
         await expect(nav.getByRole("list", { name: "Carpetas" })).toHaveCount(0);
         await expect(page.locator("[data-fade]")).toHaveCount(0);
         // Una sola fila, sin desplazamiento ni desbordar la página.
@@ -647,7 +658,7 @@ test.describe("detalles", () => {
             return { x, y, width, height };
           }),
         );
-        expect(boxes).toHaveLength(5);
+        expect(boxes).toHaveLength(6);
         const tops = boxes.map((box) => Math.round(box.y));
         expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
         for (const box of boxes) {
@@ -657,12 +668,12 @@ test.describe("detalles", () => {
         }
         expect(await nav.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-        // Activo: Papelera, con su texto visible; los demás solo con nombre accesible.
+        // Activo: Papelera. Con los seis del admin su texto no cabe y tampoco se ve (ADR 0031).
         const trash = nav.getByRole("link", { name: "Papelera" });
         await expect(trash).toHaveAttribute("aria-current", "page");
-        await expect(trash.getByText("Papelera")).toBeVisible();
+        await expect(trash.getByText("Papelera")).toHaveCSS("position", "absolute");
         await expect(nav.getByRole("link", { name: "Inicio" })).not.toHaveAttribute("aria-current");
-        for (const name of ["Inicio", "Transferencias", "Usuarios", "Mi cuenta"]) {
+        for (const name of ["Inicio", "Transferencias", "Usuarios", "Ajustes", "Mi cuenta"]) {
           await expect(nav.getByRole("link", { name }).getByText(name)).toHaveClass(/sr-only/);
         }
         // Cerrar sesión: icono de 44 × 44 px con nombre accesible.

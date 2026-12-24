@@ -628,6 +628,58 @@ mod tests {
             assert!(tmp.path().join("docs/sub/b.txt").exists());
         }
 
+        /// Si un enlace se borra mientras se usa como carpeta, Linux puede abrir la
+        /// carpeta que lo contiene (visto en ext4, ADR 0024 §14). La operación debe
+        /// fallar, nunca actuar sobre lo que se llama igual en esa otra carpeta.
+        #[test]
+        fn a_link_deleted_meanwhile_never_redirects_to_its_parent() {
+            use std::sync::atomic::{AtomicBool, Ordering};
+            use std::sync::Arc;
+            use std::time::{Duration, Instant};
+
+            let (tmp, root) = fixture();
+            let docs = tmp.path().join("docs");
+            std::fs::write(docs.join("b.txt"), b"PADRE").expect("archivo");
+            let stop = Arc::new(AtomicBool::new(false));
+            let swapper = {
+                let (stop, link) = (stop.clone(), docs.join("enlace"));
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        let _ = symlink("sub", &link);
+                        std::thread::yield_now();
+                        let _ = std::fs::remove_file(&link);
+                    }
+                })
+            };
+            let (mut deleted, mut created) = (0, 0);
+            let deadline = Instant::now() + Duration::from_secs(30);
+            let mut attempts = 0;
+            while attempts < 20_000 || ((deleted == 0 || created == 0) && Instant::now() < deadline)
+            {
+                attempts += 1;
+                if root.delete_permanently(&path("docs/enlace/b.txt")).is_ok() {
+                    assert!(
+                        docs.join("b.txt").exists(),
+                        "se borró el de la carpeta padre"
+                    );
+                    std::fs::write(docs.join("sub/b.txt"), b"x").expect("archivo");
+                    deleted += 1;
+                }
+                if root.create_dir(&path("docs/enlace"), "nueva").is_ok() {
+                    assert!(!docs.join("nueva").exists(), "se creó en la carpeta padre");
+                    std::fs::remove_dir(docs.join("sub/nueva")).expect("borra");
+                    created += 1;
+                }
+            }
+            stop.store(true, Ordering::Relaxed);
+            swapper.join().expect("hilo");
+            // La prueba solo vale si hubo operaciones con éxito durante la carrera.
+            assert!(
+                deleted > 0 && created > 0,
+                "{deleted} borrados, {created} creadas"
+            );
+        }
+
         #[test]
         fn a_symlinked_internal_dir_is_not_followed() {
             let (tmp, root) = fixture();

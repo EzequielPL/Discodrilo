@@ -272,7 +272,12 @@ async fn build_state(
     env: &[(String, String)],
     clock: Clock,
 ) -> AppState {
-    let mut vars: HashMap<String, String> = env.iter().cloned().collect();
+    // Ninguna prueba contacta con GitHub: aquí no escucha nadie.
+    let mut vars = HashMap::from([(
+        "DISCODRILO_RELEASES_URL".to_owned(),
+        "http://127.0.0.1:9/".to_owned(),
+    )]);
+    vars.extend(env.iter().cloned());
     vars.insert(
         "DISCODRILO_DATA_DIR".to_owned(),
         path_string(data.to_path_buf()),

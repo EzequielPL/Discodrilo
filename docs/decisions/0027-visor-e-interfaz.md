@@ -862,3 +862,25 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     el botón «Subir» queda encima; la barra de selección va abajo y es el cocodrilo el que
     se pone sobre ella. Es un SVG en línea animado con CSS, sin dependencias; con movimiento
     reducido no se anima, pero el anillo sigue avanzando.
+96. **Avisos con tiempo, Notificaciones y Ajustes** (los avisos corrigen §20–27 en su
+    aspecto; lo demás es de RF-12, ADR 0031):
+    - **Avisos (toasts)**: tarjeta con borde `line`, icono con el color del tono y, abajo,
+      una barra con el tiempo que queda; sin franja de color a un lado. Éxito 5 s; error e
+      información 9 s. El tiempo se detiene con el ratón o el foco encima y con la pestaña
+      oculta. En táctil se quitan deslizando. Hay un tono nuevo, información, que admite
+      una acción («Ver»). Las ideas son de react-toastify, sin la dependencia: el
+      componente propio ya resolvía las regiones vivas y no lleva CSS aparte. Con
+      movimiento reducido no hay barra ni animación, pero duran lo mismo.
+    - **Notificaciones** (solo admin): un elemento más del menú lateral, con su icono y
+      un contador, que abre un panel al lado; en móvil, un botón en la cabecera y el panel
+      debajo. El aviso emergente sale una vez por versión y navegador; el contador sigue
+      hasta abrir el panel. Lo ya visto se guarda en `localStorage`: es una comodidad de
+      quien mira, no un dato de la aplicación.
+    - **Ajustes** (`/admin/ajustes`, solo admin): versión instalada y última, «Buscar
+      ahora», interruptor del aviso y si se puede actualizar desde Discodrilo.
+    - **Actualizar**: confirmación que dice que se cerrará para todos; después, un diálogo
+      que no se puede cerrar hasta que el servidor vuelve, y la página se recarga sola. Si
+      en esa pestaña hay subidas en curso no se recarga: lo ofrece un aviso. Sin el script,
+      «Cómo actualizar» muestra las órdenes para copiarlas.
+    - En la franja móvil el admin tiene seis iconos: por debajo de 416 px, el activo no
+      muestra su texto.

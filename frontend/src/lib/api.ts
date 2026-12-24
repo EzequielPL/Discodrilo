@@ -23,6 +23,7 @@ import type {
   SortOrder,
   TrashItemResult,
   TrashPage,
+  UpdateStatus,
   UploadHistoryPage,
   UploadInfo,
   UploadPlan,
@@ -253,6 +254,13 @@ export const api = {
   setPermissions: (userId: string, permissions: SharePermission[]) =>
     request<void>("PUT", `/admin/users/${id(userId)}/permissions`, { body: { permissions } }),
   adminShares: () => request<{ shares: AdminShare[] }>("GET", "/admin/shares"),
+
+  // Versiones nuevas (RF-12, ADR 0031).
+  updates: () => request<UpdateStatus>("GET", "/admin/updates"),
+  setUpdateNotices: (enabled: boolean) =>
+    request<UpdateStatus>("PATCH", "/admin/updates", { body: { enabled } }),
+  checkUpdates: () => request<UpdateStatus>("POST", "/admin/updates/check"),
+  installUpdate: () => request<UpdateStatus>("POST", "/admin/updates/install"),
 
   shares: () => request<{ shares: Share[] }>("GET", "/shares"),
   entries: (shareId: string, params: EntriesParams, signal?: AbortSignal) =>

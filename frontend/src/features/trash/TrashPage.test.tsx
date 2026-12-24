@@ -138,6 +138,7 @@ test("la navegación muestra Papelera entre Transferencias y Usuarios", async ()
     "Transferencias",
     "Papelera",
     "Usuarios",
+    "Ajustes",
     "Mi cuenta",
   ]);
   expect(within(nav).getByRole("link", { name: "Papelera" })).toHaveAttribute(

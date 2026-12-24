@@ -9,6 +9,7 @@ import { ExplorerRoute } from "@/features/explorer/ExplorerPage";
 import { HomePage } from "@/features/shares/HomePage";
 import { TransfersPage } from "@/features/transfers/TransfersPage";
 import { TrashPage } from "@/features/trash/TrashPage";
+import { SettingsPage } from "@/features/updates/SettingsPage";
 import { UserDetailPage } from "@/features/users/UserDetailPage";
 import { UsersPage } from "@/features/users/UsersPage";
 import { AppShell } from "./AppShell";
@@ -31,6 +32,7 @@ export function AppRoutes() {
             <Route index element={<Navigate to="usuarios" replace />} />
             <Route path="usuarios" element={<UsersPage />} />
             <Route path="usuarios/:id" element={<UserDetailPage />} />
+            <Route path="ajustes" element={<SettingsPage />} />
           </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Route>

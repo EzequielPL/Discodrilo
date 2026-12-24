@@ -18,7 +18,9 @@
    falla si la imagen supera **30 MB**.
 5. **Release**: un tag `v*` publica `amd64` y `arm64` en
    `ghcr.io/ezequielpl/discodrilo` (minúsculas) con la versión y `latest` (no en
-   prereleases). Sin GitHub Releases, notas ni CHANGELOG. El tag lo crea el usuario.
+   prereleases). Sin CHANGELOG. El tag lo crea el usuario. Desde la 1.1.1, cada versión
+   se publica además a mano como *release* de GitHub, que es lo que consulta el aviso de
+   versiones nuevas (ADR 0031); hasta entonces no se creaban.
 6. **Copia de seguridad**: solo documentada (parar y copiar `/data`, o con un
    contenedor auxiliar); sin comando propio.
 7. **README** completo según §8.5, con capturas generadas con Playwright sobre la
@@ -29,7 +31,7 @@
    pruebas automáticas con reloj manual. La fila 8, al crear el tag.
 
 ## Fuera de alcance
-`HEALTHCHECK`, comando de copia de seguridad, GitHub Releases/CHANGELOG, otras
+`HEALTHCHECK`, comando de copia de seguridad, CHANGELOG, otras
 arquitecturas, firma de imagen y SBOM.
 
 ## Precisiones (2026-12-09)

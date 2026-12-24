@@ -20,6 +20,14 @@ export function formatBytes(bytes: number): string {
 
 const dateFormat = new Intl.DateTimeFormat("es-ES", { dateStyle: "medium", timeStyle: "short" });
 
+const dayFormat = new Intl.DateTimeFormat("es-ES", { dateStyle: "medium" });
+
+/** Solo el día de una fecha RFC 3339, en formato local. */
+export function formatDay(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : dayFormat.format(date);
+}
+
 /** Fecha RFC 3339 en formato local; devuelve el texto original si no es válida. */
 export function formatDate(iso: string): string {
   const date = new Date(iso);

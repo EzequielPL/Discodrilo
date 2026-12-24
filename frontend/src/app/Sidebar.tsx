@@ -6,6 +6,7 @@ import {
   Lock,
   PanelLeftClose,
   Search,
+  Settings,
   Trash2,
   UserRound,
   Users,
@@ -24,6 +25,7 @@ import { canEditShare } from "@/features/shares/access";
 import { summarize } from "@/features/transfers/state";
 import { useUploads } from "@/features/transfers/UploadsProvider";
 import { trashShares } from "@/features/trash/access";
+import { NotificationsButton } from "@/features/updates/Notifications";
 import { api } from "@/lib/api";
 import type { Share } from "@/types/api";
 import { useSidebarOpen } from "./sidebarOpen";
@@ -42,10 +44,10 @@ const MOBILE_ITEM =
  * Menú principal (UI_SPECIFICATION, ADR 0027 §8). En escritorio, columna de todo
  * el alto de la ventana, que se puede contraer a solo iconos (§87), con la marca,
  * Inicio, las carpetas autorizadas (con su propio desplazamiento y un filtro
- * si son muchas, §67), Transferencias, Papelera, Usuarios (admin) y Mi cuenta, y
- * al pie el usuario con «Cerrar sesión» (§89).
+ * si son muchas, §67), Transferencias, Papelera, Usuarios, Notificaciones y Ajustes
+ * (los tres, admin; ADR 0031) y Mi cuenta, y al pie el usuario con «Cerrar sesión» (§89).
  * En móvil (por debajo de `md`), una franja de una fila con solo las secciones
- * como iconos y sin las carpetas, que ya están en el mosaico del Inicio (§64,
+ * como iconos (Notificaciones está en la cabecera) y sin las carpetas, que ya están en el mosaico del Inicio (§64,
  * sustituye la franja desplazable con degradado de §43).
  * «Papelera» solo aparece si el usuario puede usar alguna (§42).
  */
@@ -314,6 +316,21 @@ function DesktopNav({
                   </NavLink>
                 </li>
               )}
+              {admin && (
+                <li>
+                  <NotificationsButton variant="sidebar" open={open} className={ITEM} />
+                </li>
+              )}
+              {admin && (
+                <li>
+                  <NavLink to="/admin/ajustes" className={ITEM} title={hint("Ajustes")}>
+                    <Icon>
+                      <Settings className="size-4" />
+                    </Icon>
+                    <ItemText open={open}>Ajustes</ItemText>
+                  </NavLink>
+                </li>
+              )}
               <li>
                 <NavLink to="/cuenta" className={ITEM} title={hint("Mi cuenta")}>
                   <Icon>
@@ -361,8 +378,8 @@ function useMoreBelow<T extends HTMLElement>(count: number) {
 }
 
 /**
- * Franja móvil: una fila de iconos repartidos a lo ancho (cabe a 360 px con la
- * Papelera, Usuarios y el texto del activo). Cada uno tiene su nombre accesible
+ * Franja móvil: una fila de iconos repartidos a lo ancho (cabe a 360 px con el
+ * texto del activo; con los seis del admin no, y se oculta en pantallas estrechas). Cada uno tiene su nombre accesible
  * (texto solo para lectores de pantalla) y el activo lo muestra. Dentro de una
  * carpeta, Inicio queda marcado (`aria-current="true"`, no `page`): las
  * carpetas cuelgan de él y la franja indica en qué sección se está; la carpeta
@@ -370,10 +387,14 @@ function useMoreBelow<T extends HTMLElement>(count: number) {
  */
 function MobileNav({ hasTrash, admin, active }: NavProps) {
   const inShare = useMatch("/s/:shareId/*") !== null;
+  const crowded = hasTrash && admin;
   return (
     // `relative`: los textos sr-only (position: absolute) quedan dentro de la franja.
     <nav aria-label="Principal" className="relative shrink-0 border-b border-line bg-sidebar px-2 py-1">
-      <ul className="flex items-center justify-around gap-1">
+      <ul
+        data-crowded={crowded || undefined}
+        className="group/franja flex items-center justify-around gap-1"
+      >
         <li>
           <MobileLink to="/" end icon={House} label="Inicio" section={inShare} />
         </li>
@@ -391,6 +412,11 @@ function MobileNav({ hasTrash, admin, active }: NavProps) {
         {admin && (
           <li>
             <MobileLink to="/admin/usuarios" icon={Users} label="Usuarios" />
+          </li>
+        )}
+        {admin && (
+          <li>
+            <MobileLink to="/admin/ajustes" icon={Settings} label="Ajustes" />
           </li>
         )}
         <li>
@@ -425,7 +451,7 @@ function MobileLink({
   return (
     <Link to={to} aria-current={current} className={MOBILE_ITEM}>
       <IconComponent aria-hidden="true" className="size-5 shrink-0" />
-      <span className={current ? undefined : "sr-only"}>{label}</span>
+      <span className={current ? "max-[26rem]:group-data-crowded/franja:sr-only" : "sr-only"}>{label}</span>
       {children}
     </Link>
   );

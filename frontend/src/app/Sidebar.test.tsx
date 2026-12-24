@@ -263,26 +263,30 @@ describe("móvil: franja de iconos (ADR 0027 §64)", () => {
       within(nav).getByRole("link", { name: "Transferencias" }),
       within(nav).getByRole("link", { name: "Papelera" }),
       within(nav).getByRole("link", { name: "Usuarios" }),
+      within(nav).getByRole("link", { name: "Ajustes" }),
       within(nav).getByRole("link", { name: "Mi cuenta" }),
     ];
-    expect(within(nav).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(nav).getAllByRole("listitem")).toHaveLength(6);
     expect(items.map(icon)).toEqual([
       expect.stringContaining("lucide-house"),
       expect.stringContaining("lucide-arrow-up-down"),
       expect.stringContaining("lucide-trash-2"),
       expect.stringContaining("lucide-users"),
+      expect.stringContaining("lucide-settings"),
       expect.stringContaining("lucide-user-round"),
     ]);
     for (const item of items) expect(item).toHaveClass("min-h-11", "min-w-11");
     // Activo: Inicio, con su texto visible; los demás, solo para lectores de pantalla.
-    const [home, transfers, trash, users, account] = items as [HTMLElement, ...HTMLElement[]];
+    const [home, transfers, trash, users, settings, account] = items as [HTMLElement, ...HTMLElement[]];
     expect(home).toHaveAttribute("aria-current", "page");
     expect(label(home, "Inicio")).not.toHaveClass("sr-only");
     expect(label(transfers!, "Transferencias")).toHaveClass("sr-only");
     expect(label(trash!, "Papelera")).toHaveClass("sr-only");
     expect(label(users!, "Usuarios")).toHaveClass("sr-only");
     expect(label(account!, "Mi cuenta")).toHaveClass("sr-only");
-    for (const item of [transfers, trash, users, account]) expect(item).not.toHaveAttribute("aria-current");
+    expect(label(settings!, "Ajustes")).toHaveClass("sr-only");
+    for (const item of [transfers, trash, users, settings, account])
+      expect(item).not.toHaveAttribute("aria-current");
     // Sin degradado ni desplazamiento: la fila reparte el ancho.
     expect(document.querySelector("[data-fade]")).toBeNull();
     expect(nav).not.toHaveClass("overflow-x-auto");

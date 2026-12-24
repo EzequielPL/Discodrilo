@@ -44,6 +44,8 @@ fn start() -> Server {
         .env_clear()
         .env("DISCODRILO_SHARES_DIR", &shares)
         .env("DISCODRILO_DATA_DIR", dir.path().join("data"))
+        // Sin contactar con GitHub.
+        .env("DISCODRILO_RELEASES_URL", "http://127.0.0.1:9/")
         .env("PORT", port.to_string())
         // Si las pruebas corren como root, el binario no cambia de usuario.
         .env("PUID", geteuid().as_raw().to_string())

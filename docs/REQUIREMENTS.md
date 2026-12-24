@@ -60,7 +60,7 @@ docker run -d --name discodrilo \
   arrancar; su nombre es el del directorio.
 - Montajes `:ro` se tratan como solo lectura para todos.
 - `/data` contiene la base de datos SQLite (usuarios, permisos, sesiones,
-  tokens).
+  tokens) y las señales y la copia de RF-12.
 
 | Variable | Defecto | Descripción |
 |---|---|---|
@@ -148,6 +148,16 @@ los límites se aplican a cada una.
   salvo `overwrite: true`).
 - Sin herramientas de administración.
 
+### RF-12 Aviso de versiones nuevas y actualización
+Añadido a petición el 2026-12-24 (ADR 0031). Solo para el admin.
+- Consulta a GitHub una vez al día, y a petición, la última versión publicada. Se
+  puede desactivar. No envía datos de archivos ni de usuarios.
+- Si hay una versión nueva, un aviso emergente una vez y una notificación que permanece.
+- Con un script opcional instalado en el host (Linux), un botón «Actualizar» instala la
+  versión nueva; antes copia la base de datos y, si la nueva no responde, vuelve a la
+  anterior. Sin el script se muestran las órdenes. El contenedor nunca tiene acceso a
+  Docker.
+
 ## 6. Requisitos no funcionales
 
 - **Seguridad:** toda ruta se valida contra la carpeta compartida tras resolver
@@ -186,8 +196,11 @@ los límites se aplican a cada una.
 | Admin › Usuarios | Lista con rol y resumen de permisos |
 | Admin › Usuario | Datos, rol, matriz de permisos (oculta para admin), errores |
 | Mi cuenta | Cambio de contraseña; tokens MCP (crear, copiar una vez, revocar) |
+| Notificaciones | Panel del admin: versión nueva con «Actualizar» o «Cómo actualizar»; vacío; avisos desactivados (añadida a petición el 2026-12-24) |
+| Ajustes | Admin: versión instalada y última, buscar ahora, avisos, si se puede actualizar desde la web (añadida a petición el 2026-12-24) |
+| Actualizar | Órdenes para copiar; confirmación; actualizando; error con vuelta a la anterior (añadida a petición el 2026-12-24) |
 | Error | 404; servidor inalcanzable |
-| Avisos (toasts) | Éxito y error |
+| Avisos (toasts) | Éxito, error e información |
 
 Maquetas de referencia: pendientes; se adjuntarán en `docs/mockups/`.
 

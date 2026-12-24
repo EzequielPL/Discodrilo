@@ -5,11 +5,13 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Loading, QueryError } from "@/components/ui/QueryState";
 import { useCurrentUser } from "@/features/auth/session";
 import { explorerHref } from "@/features/explorer/paths";
+import { useFolderMenu } from "@/features/explorer/useFolderMenu";
 import { SearchButton } from "@/features/search/SearchButton";
 import { api } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import type { Share } from "@/types/api";
+import { canEditShare } from "./access";
 import { PermissionBadge } from "./PermissionBadge";
 
 /**
@@ -19,6 +21,7 @@ import { PermissionBadge } from "./PermissionBadge";
 export function HomePage() {
   const me = useCurrentUser();
   const shares = useQuery({ queryKey: ["shares"], queryFn: api.shares });
+  const folderMenu = useFolderMenu();
   useDocumentTitle("Inicio");
   const list = shares.isSuccess ? shares.data.shares : null;
   const admin = me.role === "admin";
@@ -41,11 +44,20 @@ export function HomePage() {
               aria-label="Carpetas compartidas"
             >
               {list.map((share) => (
-                <li key={share.id}>
+                <li
+                  key={share.id}
+                  onContextMenu={folderMenu.openFor({
+                    shareId: share.id,
+                    path: "",
+                    name: share.name,
+                    canEdit: canEditShare(share),
+                  })}
+                >
                   <ShareCard share={share} />
                 </li>
               ))}
             </ul>
+            {folderMenu.menu}
             {/* Solo el admin puede añadir carpetas, y no desde aquí (ADR 0027 §52). */}
             {admin && (
               <p className="mt-6 text-sm text-muted">

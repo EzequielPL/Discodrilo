@@ -145,6 +145,11 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(page.getByRole("menu", { name: "Acciones de notas.txt" })).toBeVisible();
         await expectNoSeriousViolations(page, "menú contextual");
         await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        await page.getByRole("columnheader", { name: "Tipo" }).click({ button: "right" });
+        await expect(page.getByRole("menu", { name: /^Acciones de la carpeta/ })).toBeVisible();
+        await expectNoSeriousViolations(page, "menú contextual de la carpeta");
+        await page.keyboard.press("Escape");
       });
     });
   });

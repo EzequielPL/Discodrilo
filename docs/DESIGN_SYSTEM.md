@@ -295,3 +295,5 @@ sistema, como exige §6.
   texto `fg` y atajo a la derecha en `kbd` monoespaciada `muted`; grupos
   separados por una línea `line`; Eliminar en `danger` con fondo `danger-soft` y
   anillo de foco `danger`. Entrada de 150 ms (opacidad y escala desde el puntero).
+  Encima, en `text-xs` `muted`, a qué afecta cuando no es una fila (§94): el nombre de
+  la carpeta, recortado (`max-w-80`), o «N elementos seleccionados».

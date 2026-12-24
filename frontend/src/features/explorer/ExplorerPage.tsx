@@ -4,13 +4,15 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CopyCheck, FolderDown, FolderPlus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { Alert } from "@/components/ui/Alert";
 import { errorMessage } from "@/components/ui/QueryState";
 import { useToast } from "@/components/ui/Toast";
 import { useCurrentUser } from "@/features/auth/session";
 import { SearchButton } from "@/features/search/SearchButton";
+import { canEditShare } from "@/features/shares/access";
 import { PermissionBadge } from "@/features/shares/PermissionBadge";
 import { DropOverlay } from "@/features/transfers/DropOverlay";
 import { UploadMenu } from "@/features/transfers/UploadMenu";
@@ -23,7 +25,7 @@ import { BATCH_LIMIT_MESSAGE, MAX_BATCH_PATHS } from "@/lib/validation";
 import type { Entry, Share, SortKey, SortOrder } from "@/types/api";
 import { countText } from "./BatchSummary";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { ContextMenu, type MenuPoint } from "./ContextMenu";
+import { ContextMenu, EntryContextMenu, menuOffset, type MenuItem, type MenuPoint } from "./ContextMenu";
 import { DeleteDialog } from "./DeleteDialog";
 import { EntryGrid } from "./EntryGrid";
 import { EntryMenu, type EntryAction } from "./EntryMenu";
@@ -97,7 +99,13 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
           §45). A la derecha, la lupa (en móvil, en la barra superior, §93). */}
       <header className="flex items-end gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <Breadcrumbs shareId={shareId} shareName={shareName} path={path} compact={compact} />
+          <Breadcrumbs
+            shareId={shareId}
+            shareName={shareName}
+            path={path}
+            canEdit={share !== undefined && canEditShare(share)}
+            compact={compact}
+          />
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="min-w-0 max-w-full truncate text-2xl font-semibold" title={folderName}>
               {folderName}
@@ -206,8 +214,9 @@ function FolderView({
   }, [loaded, total, onTotal]);
 
   const [selection, setSelection] = useState<Set<string>>(() => new Set());
-  const selectedEntries = entries.filter((entry) => selection.has(entry.path) && !entry.disabled);
-  const canEdit = share?.access === "edit" && !share.read_only;
+  const selectable = entries.filter((entry) => !entry.disabled);
+  const selectedEntries = selectable.filter((entry) => selection.has(entry.path));
+  const canEdit = share !== undefined && canEditShare(share);
   const isAdmin = useCurrentUser().role === "admin";
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -238,9 +247,12 @@ function FolderView({
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [menu, setMenu] = useState<{ entry: Entry; anchor: HTMLElement } | null>(null);
   const [contextMenu, setContextMenu] = useState<{
+    /** Elementos sobre los que actúa; vacío, la carpeta abierta (§94). */
     targets: Entry[];
     offset: MenuPoint;
-    row: HTMLElement;
+    anchor: HTMLElement;
+    /** Quien recupera el foco: la fila o, desde la cabecera, su botón o la fila activa. */
+    returnFocus: HTMLElement | null;
   } | null>(null);
   const [focusPath, setFocusPath] = useState<string | null>(null);
   const clearFocusPath = useCallback(() => setFocusPath(null), []);
@@ -323,10 +335,14 @@ function FolderView({
     refreshListings();
   }
 
+  function activeRow() {
+    return listRef.current?.querySelector<HTMLElement>('[role="row"][tabindex="0"]') ?? null;
+  }
+
   /** Limpia la selección y devuelve el foco a la fila activa (el botón desaparece). */
   function clearSelection() {
     setSelection(new Set());
-    listRef.current?.querySelector<HTMLElement>('[role="row"][tabindex="0"]')?.focus();
+    activeRow()?.focus();
   }
 
   function startMove(targets: Entry[]) {
@@ -389,16 +405,38 @@ function FolderView({
    */
   function openContextMenu(entry: Entry, offset: MenuPoint, row: HTMLElement) {
     const targets = selection.has(entry.path) ? selectedEntries : [entry];
-    setContextMenu({ targets, offset, row });
+    setContextMenu({ targets, offset, anchor: row, returnFocus: row });
+  }
+
+  /**
+   * Clic derecho sobre la cabecera de columnas o la carpeta vacía (§94): con algo
+   * seleccionado, el menú de la selección; si no, el de la carpeta abierta.
+   */
+  function openFolderMenu(event: MouseEvent<HTMLElement>) {
+    event.preventDefault();
+    const control =
+      event.target instanceof Element ? event.target.closest<HTMLElement>("button, input") : null;
+    setContextMenu({
+      targets: selectedEntries,
+      offset: menuOffset(event),
+      anchor: event.currentTarget,
+      returnFocus: control ?? activeRow() ?? emptyHeadingRef.current,
+    });
+  }
+
+  function selectAll() {
+    closeContextMenu(false);
+    setSelection(new Set(selectable.map((entry) => entry.path)));
+    // En las filas, para seguir con Supr, Escape o las flechas.
+    activeRow()?.focus();
   }
 
   function onContextAction(action: EntryAction) {
     if (!contextMenu) return;
-    const { targets, row } = contextMenu;
+    const { targets } = contextMenu;
     const [first] = targets;
-    setContextMenu(null);
     // El diálogo que se abre a continuación devolverá el foco a la fila.
-    if (row.isConnected) row.focus();
+    closeContextMenu(true);
     if (action === "open") {
       if (first) open(first);
     } else if (action === "download") download(targets);
@@ -409,11 +447,43 @@ function FolderView({
 
   const closeContextMenu = useCallback(
     (restoreFocus: boolean) => {
-      if (restoreFocus && contextMenu?.row.isConnected) contextMenu.row.focus();
+      const target = contextMenu?.returnFocus;
+      if (restoreFocus && target?.isConnected) target.focus();
       setContextMenu(null);
     },
     [contextMenu],
   );
+
+  /** Opciones de la carpeta abierta: las de la barra y «Seleccionar todo» (§94). */
+  function folderGroups(): MenuItem[][] {
+    const select: MenuItem = {
+      label: listing.hasNextPage ? "Seleccionar todo lo cargado" : "Seleccionar todo",
+      icon: CopyCheck,
+      shortcut: { label: "Ctrl+A", aria: "Control+A" },
+      onSelect: selectAll,
+    };
+    const create: MenuItem = {
+      label: "Nueva carpeta",
+      icon: FolderPlus,
+      onSelect: () => {
+        closeContextMenu(true);
+        edit.onNewFolder();
+      },
+    };
+    const download: MenuItem = {
+      label: "Descargar carpeta",
+      icon: FolderDown,
+      onSelect: () => {
+        closeContextMenu(true);
+        downloads.downloadFolder(path);
+      },
+    };
+    return [
+      selectable.length > 0 ? [select] : [],
+      // Vacía no hay nada que descargar (el botón de la barra se deshabilita).
+      [...(canEdit ? [create] : []), ...(total > 0 ? [download] : [])],
+    ];
+  }
 
   function open(entry: Entry) {
     if (entry.disabled) return;
@@ -470,6 +540,7 @@ function FolderView({
           canEdit={canEdit}
           compact={compact}
           onNewFolder={edit.onNewFolder}
+          onContextMenu={compact ? undefined : openFolderMenu}
           upload={
             // El mismo menú «Subir» de la barra, abierto desde el texto (§44).
             <UploadMenu
@@ -497,6 +568,7 @@ function FolderView({
           onKeyCommand={canEdit ? onKeyCommand : undefined}
           onRowMenu={compact ? (entry, anchor) => setMenu({ entry, anchor }) : undefined}
           onRowContextMenu={compact ? undefined : openContextMenu}
+          onHeaderContextMenu={openFolderMenu}
           focusPath={focusPath}
           onFocusHandled={clearFocusPath}
           highlightPath={highlightPath}
@@ -541,14 +613,24 @@ function FolderView({
           onDownload={(entry) => downloads.downloadFile(entry.path)}
         />
       )}
-      {contextMenu && !compact && (
-        <ContextMenu
+      {contextMenu && !compact && contextMenu.targets.length > 0 && (
+        <EntryContextMenu
           targets={contextMenu.targets}
-          anchor={contextMenu.row}
+          anchor={contextMenu.anchor}
           offset={contextMenu.offset}
           canEdit={canEdit}
           onAction={onContextAction}
           onClose={closeContextMenu}
+        />
+      )}
+      {contextMenu && !compact && contextMenu.targets.length === 0 && (
+        <ContextMenu
+          label={`Acciones de la carpeta ${folderName}`}
+          heading={folderName}
+          anchor={contextMenu.anchor}
+          offset={contextMenu.offset}
+          onClose={closeContextMenu}
+          groups={folderGroups()}
         />
       )}
       {menu && (

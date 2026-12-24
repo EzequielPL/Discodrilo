@@ -19,10 +19,13 @@ import { useCurrentUser } from "@/features/auth/session";
 import { useMobileNavigation } from "@/features/explorer/hooks";
 import { fold } from "@/features/explorer/highlight";
 import { explorerHref } from "@/features/explorer/paths";
+import { useFolderMenu } from "@/features/explorer/useFolderMenu";
+import { canEditShare } from "@/features/shares/access";
 import { summarize } from "@/features/transfers/state";
 import { useUploads } from "@/features/transfers/UploadsProvider";
 import { trashShares } from "@/features/trash/access";
 import { api } from "@/lib/api";
+import type { Share } from "@/types/api";
 import { useSidebarOpen } from "./sidebarOpen";
 import { UserMenu } from "./UserMenu";
 
@@ -98,11 +101,12 @@ function DesktopNav({
   admin,
   active,
 }: NavProps & {
-  shares: { id: string; name: string; read_only: boolean }[];
+  shares: Share[];
   /** La lista ya llegó (sin ella no se dice que no hay carpetas). */
   loaded: boolean;
 }) {
   const [open, toggle] = useSidebarOpen();
+  const folderMenu = useFolderMenu();
   const contentId = useId();
   const sharesLabelId = useId();
   const [filter, setFilter] = useState("");
@@ -239,7 +243,17 @@ function DesktopNav({
                   >
                     {visible.map((share) => (
                       <li key={share.id} className="min-w-0">
-                        <NavLink to={explorerHref(share.id)} className={ITEM} title={share.name}>
+                        <NavLink
+                          to={explorerHref(share.id)}
+                          className={ITEM}
+                          title={share.name}
+                          onContextMenu={folderMenu.openFor({
+                            shareId: share.id,
+                            path: "",
+                            name: share.name,
+                            canEdit: canEditShare(share),
+                          })}
+                        >
                           <Icon>
                             <Folder className="size-4" />
                           </Icon>
@@ -312,6 +326,7 @@ function DesktopNav({
           </div>
         </div>
         <UserMenu open={open} />
+        {folderMenu.menu}
       </div>
     </nav>
   );

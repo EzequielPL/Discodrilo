@@ -27,6 +27,9 @@ abre, lista ni renombra rutas directamente.
   destino, y no se puede leer ni descargar a través de él.
 - Las mutaciones sobre un symlink actúan sobre el enlace, no sobre su destino.
 - Detecta bucles de symlinks en búsqueda y ZIP.
+- No dejes que el sistema siga un symlink (`canonicalize`, abrir una ruta con varios
+  componentes): si lo borran a la vez, Linux puede abrir la carpeta que lo contiene.
+  Usa `ShareRoot::resolve` y `open_dir_nofollow` (ADR 0024 §14).
 
 ## Escritura
 

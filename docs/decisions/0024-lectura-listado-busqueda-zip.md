@@ -43,6 +43,15 @@
 13. **Enlaces deshabilitados por ruta directa**: externo o en bucle → 403; roto o
     hacia algo oculto → 404.
 
+## Precisión sobre enlaces borrados durante su uso (2026-12-24)
+14. **Los enlaces se siguen uno a uno** (precisa el punto 8): `ShareRoot::resolve` lee
+    el destino de cada symlink y avanza carpeta a carpeta sin seguir ninguno, en vez
+    de usar `Dir::canonicalize`. Si un enlace se borra mientras Linux lo sigue, en
+    ext4 `openat2` puede abrir la carpeta que lo contiene: se listaba esa carpeta y,
+    al borrar o crear a través del enlace, se actuaba sobre el elemento del mismo
+    nombre en ella (reproducido con una prueba; siempre dentro del share). Máximo 40
+    enlaces por ruta, como Linux; los errores no cambian (punto 13).
+
 ## Consecuencias
 - Un share conocido pero no montado responde 503 `SHARE_UNAVAILABLE`.
 - Las pruebas de symlinks y de la carrera de sustitución corren solo en Linux.

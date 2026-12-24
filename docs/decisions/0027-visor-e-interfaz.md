@@ -327,7 +327,7 @@ anterior; lo completa; solo frontend):
 52. **Cómo se añaden carpetas** (RF-3, §4 de los requisitos): las carpetas son
     subdirectorios montados en `/shares` y se detectan al arrancar, así que la
     interfaz no las crea; lo explica. Inicio sin carpetas, admin: «Para añadir
-    carpetas, móntalas en `/shares` y reinicia el contenedor. Por ejemplo:» con
+    carpetas, móntalas en `/shares` y recrea el contenedor. Por ejemplo:» con
     `-v /media/fotos:/shares/fotos` en un bloque de código (rutas de ejemplo
     genéricas, nunca rutas reales del host) y «Cada carpeta nueva empieza sin
     acceso para los demás usuarios: dáselo desde «Usuarios»». Sin enlace a la
@@ -335,7 +335,8 @@ anterior; lo completa; solo frontend):
     fiable. Inicio sin carpetas, usuario: «Todavía no tienes acceso a ninguna
     carpeta» / «Pide al administrador que te dé acceso.». Inicio con carpetas,
     solo admin: bajo el mosaico, una línea `text-sm text-muted` (no un aviso)
-    «¿Más carpetas? Móntalas en `/shares` y reinicia el contenedor.».
+    «¿Más carpetas? Móntalas en `/shares` y recrea el contenedor.». (Hasta el
+    2026-12-24 decía «reinicia», que no basta: Docker fija los montajes al crearlo.)
 53. **Aviso de carpetas sin acceso en «Usuarios»**: `Alert` informativo «Nadie más
     tiene acceso a: fotos, películas. Asigna permisos desde cada usuario.» con
     los shares presentes (`available`) que ningún usuario no admin tiene en

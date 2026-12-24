@@ -91,7 +91,7 @@ describe("Inicio", () => {
     const heading = await screen.findByRole("heading", { name: "No hay carpetas montadas" });
     const empty = heading.parentElement!;
     expect(empty).toHaveTextContent(
-      "Para añadir carpetas, móntalas en /shares y reinicia el contenedor. Por ejemplo:",
+      "Para añadir carpetas, móntalas en /shares y recrea el contenedor. Por ejemplo:",
     );
     expect(within(empty).getByText("-v /media/fotos:/shares/fotos")).toBeVisible();
     expect(empty).toHaveTextContent("dáselo desde «Usuarios»");
@@ -109,7 +109,7 @@ describe("Inicio", () => {
     const { unmount } = renderApp("/");
     await screen.findByRole("list", { name: "Carpetas compartidas" });
     const hint = screen.getByText(/¿Más carpetas\?/);
-    expect(hint).toHaveTextContent("¿Más carpetas? Móntalas en /shares y reinicia el contenedor.");
+    expect(hint).toHaveTextContent("¿Más carpetas? Móntalas en /shares y recrea el contenedor.");
     // Línea discreta, no un aviso.
     expect(hint).toHaveClass("text-muted");
     expect(hint.closest("[role=status], [role=alert]")).toBeNull();

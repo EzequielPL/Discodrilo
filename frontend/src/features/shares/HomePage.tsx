@@ -61,7 +61,7 @@ export function HomePage() {
             {/* Solo el admin puede añadir carpetas, y no desde aquí (ADR 0027 §52). */}
             {admin && (
               <p className="mt-6 text-sm text-muted">
-                ¿Más carpetas? Móntalas en <code>/shares</code> y reinicia el contenedor.
+                ¿Más carpetas? Móntalas en <code>/shares</code> y recrea el contenedor.
               </p>
             )}
           </>
@@ -111,7 +111,7 @@ function EmptyShares({ admin }: { admin: boolean }) {
       description={
         <>
           <p>
-            Para añadir carpetas, móntalas en <code>/shares</code> y reinicia el contenedor. Por
+            Para añadir carpetas, móntalas en <code>/shares</code> y recrea el contenedor. Por
             ejemplo:
           </p>
           <p className="mx-auto mt-3 w-fit max-w-full rounded-md border border-line bg-sidebar px-3 py-2 text-left text-fg">

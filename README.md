@@ -53,6 +53,8 @@ Internet.
 ## Inicio rápido
 
 Necesitas Docker en Linux (`amd64` o `arm64`, p. ej. una Raspberry Pi de 64 bits).
+También funciona en Windows con Docker Desktop: el comando para PowerShell está en
+[Añadir una carpeta compartida](#añadir-una-carpeta-compartida).
 
 ```bash
 docker run -d --name discodrilo \
@@ -131,7 +133,7 @@ datos). No hay más volúmenes ni puertos.
   share «Películas». Solo cuentan los directorios; los que empiezan por `.`,
   los archivos y los symlinks del primer nivel se ignoran.
 - Los shares se detectan **al arrancar**: tras añadir o quitar un montaje,
-  recrea el contenedor.
+  recrea el contenedor ([paso a paso](#añadir-una-carpeta-compartida)).
 - **`:ro` = solo lectura para todos**, también para el admin: nadie puede subir,
   renombrar, mover ni borrar, y esa carpeta no tiene papelera. Se detecta en el
   propio montaje, así que también vale un sistema de archivos montado en solo
@@ -151,6 +153,69 @@ datos). No hay más volúmenes ni puertos.
   acceso (`ninguno`) para todos los que no son admin.
 - La pantalla de Inicio muestra en cada carpeta el permiso, si es de solo lectura
   y el espacio libre.
+
+### Añadir una carpeta compartida
+
+Para crear una carpeta **dentro** de una compartida no hace falta nada de esto: usa
+«Nueva carpeta» en la web. Estos pasos son para que aparezca una más en Inicio, por
+ejemplo «fotos».
+
+**1. Crea la carpeta en el servidor** (si ya existe, pasa al siguiente).
+
+Linux, con el mismo `PUID:PGID` que usa el contenedor:
+
+```bash
+sudo mkdir -p /srv/fotos
+sudo chown 1000:1000 /srv/fotos
+```
+
+Windows (PowerShell); aquí no hay que ajustar permisos:
+
+```powershell
+mkdir D:\fotos
+```
+
+**2. Recrea el contenedor con un `-v` más.** Reiniciarlo no basta: Docker fija los
+montajes al crearlo. Repite tu `docker run` de siempre y añade la línea nueva, con la
+forma `carpeta-del-servidor:/shares/nombre-en-la-web`.
+
+Linux:
+
+```bash
+docker stop discodrilo
+docker rm discodrilo
+docker run -d --name discodrilo \
+  --restart unless-stopped --stop-timeout 15 \
+  -p 8080:8080 \
+  -e PUID=1000 -e PGID=1000 \
+  -v /media/peliculas:/shares/peliculas \
+  -v /srv/fotos:/shares/fotos \
+  -v discodrilo-data:/data \
+  ghcr.io/ezequielpl/discodrilo:latest
+```
+
+Windows (Docker Desktop, PowerShell):
+
+```powershell
+docker stop discodrilo
+docker rm discodrilo
+docker run -d --name discodrilo `
+  --restart unless-stopped --stop-timeout 15 `
+  -p 8080:8080 `
+  -v 'D:\peliculas:/shares/peliculas' `
+  -v 'D:\fotos:/shares/fotos' `
+  -v discodrilo-data:/data `
+  ghcr.io/ezequielpl/discodrilo:latest
+```
+
+Con Compose, añade la línea en `volumes` (`- /srv/fotos:/shares/fotos`, o
+`- 'D:\fotos:/shares/fotos'` en Windows) y ejecuta `docker compose up -d`.
+
+**3. Da acceso.** El admin ya la ve en Inicio. Para los demás, entra en «Usuarios»,
+elige a la persona y marca `ver` o `editar` en «Permisos».
+
+No se pierde nada al recrearlo: los archivos siguen en tus carpetas, y los usuarios y
+permisos en `discodrilo-data`. Eso sí, conserva esa línea y las de las demás carpetas.
 
 ### Convivencia con Plex y Jellyfin
 
@@ -430,8 +495,8 @@ primer admin). Si hace falta más detalle, mira `docker logs discodrilo`.
 - **La carpeta aparece como «solo lectura»**: está montada con `:ro` (o el
   sistema de archivos del host es de solo lectura); se aplica a todos, también
   al admin.
-- **Una carpeta nueva no aparece**: las carpetas compartidas se detectan al
-  arrancar; reinicia el contenedor.
+- **Una carpeta nueva no aparece**: reiniciar no añade montajes; recrea el
+  contenedor con su `-v` ([paso a paso](#añadir-una-carpeta-compartida)).
 - **`docker stop` corta transferencias**: dale margen con `--stop-timeout 15`
   (`stop_grace_period: 15s` en Compose). Las subidas cortadas se reanudan.
 

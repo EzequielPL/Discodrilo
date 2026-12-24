@@ -25,15 +25,15 @@ const ITEM = "[data-search-item]";
 interface SearchPanelProps {
   /** Carpetas a las que el usuario tiene acceso (al menos una). */
   shares: Share[];
-  /** La que se está viendo; sin ella se elige dentro del buscador. */
+  /** La que se está viendo; sin ella se busca en todas o en la que se elija. */
   current: Share | undefined;
   onClose: () => void;
 }
 
 /**
  * Barra de búsqueda flotante sobre <dialog> nativo. Vacía muestra las búsquedas
- * recientes; al escribir, los resultados. Busca siempre en una sola carpeta
- * compartida (RF-10): la que se está viendo o, fuera del explorador, la elegida.
+ * recientes; al escribir, los resultados. En el explorador busca en la carpeta
+ * compartida que se está viendo; fuera de él, en todas o en la elegida (RF-10).
  */
 export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
   const navigate = useNavigate();
@@ -45,12 +45,11 @@ export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
     document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );
 
-  const find = (id: string | undefined) => shares.find((share) => share.id === id);
-  // Fuera del explorador se parte de la carpeta de la última búsqueda.
-  const [chosenId, setChosenId] = useState(
-    () => history.items.find((item) => find(item.shareId))?.shareId,
-  );
-  const share = current ?? find(chosenId) ?? shares[0]!;
+  const find = (id: string | null) => shares.find((share) => share.id === id);
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  // Sin ninguna se busca en todas; con una sola carpeta no se pregunta.
+  const share = current ?? find(chosenId) ?? (shares.length === 1 ? shares[0] : undefined);
+  const where = share?.name ?? "todas las carpetas";
 
   const [text, setText] = useState("");
   // Consulta confirmada (Intro o una reciente): no espera al retardo de escritura.
@@ -60,7 +59,9 @@ export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
   const activeQuery = query === "" || query === confirmed ? query : debounced;
 
   const recent = history.items
-    .filter((item) => (current ? item.shareId === current.id : find(item.shareId)))
+    .filter((item) =>
+      current ? item.shareId === current.id : item.shareId === null || find(item.shareId),
+    )
     .slice(0, SHOWN_SEARCHES);
 
   useLayoutEffect(() => {
@@ -81,7 +82,7 @@ export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!query) return;
-    history.add({ shareId: share.id, query });
+    history.add({ shareId: share?.id ?? null, query });
     if (activeQuery === query) dialogRef.current?.querySelector<HTMLElement>(ITEM)?.focus();
     else setConfirmed(query);
   }
@@ -95,7 +96,7 @@ export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
   }
 
   function leave(href: string, state?: { viewer: true }) {
-    history.add({ shareId: share.id, query: activeQuery });
+    history.add({ shareId: share?.id ?? null, query: activeQuery });
     onClose();
     navigate(href, { state });
   }
@@ -114,7 +115,8 @@ export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
     if (target instanceof HTMLInputElement && target.type === "radio") return;
     event.preventDefault();
     const items = [...event.currentTarget.querySelectorAll<HTMLElement>(ITEM)];
-    const row = target.closest("li")?.querySelector<HTMLElement>(ITEM);
+    const row =
+      target.closest<HTMLElement>(ITEM) ?? target.closest("li")?.querySelector<HTMLElement>(ITEM);
     const index = (row ? items.indexOf(row) : -1) + (event.key === "ArrowDown" ? 1 : -1);
     if (index < 0) inputRef.current?.focus();
     else items[Math.min(index, items.length - 1)]?.focus();
@@ -149,8 +151,8 @@ export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
           <input
             ref={inputRef}
             type="search"
-            aria-label={`Buscar en ${share.name}`}
-            placeholder={`Buscar en ${share.name}…`}
+            aria-label={`Buscar en ${where}`}
+            placeholder={`Buscar en ${where}…`}
             maxLength={255}
             autoComplete="off"
             enterKeyHint="search"
@@ -168,25 +170,29 @@ export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
           </button>
         </form>
         {!current && shares.length > 1 && (
-          <ShareChoice shares={shares} selected={share.id} onSelect={setChosenId} />
+          <ShareChoice shares={shares} selected={share?.id ?? null} onSelect={setChosenId} />
         )}
+        {/* `relative`: si no, los textos `sr-only` agrandan el diálogo y este se desplaza. */}
         {activeQuery && (
-          <div className="min-h-0 overflow-y-auto px-2 pb-3">
+          <div className="relative min-h-0 overflow-y-auto px-2 pb-3">
             <SearchResults
-              shareId={share.id}
-              shareName={share.name}
+              shares={share ? [share] : shares}
               query={activeQuery}
-              onOpenFolder={(path) => leave(explorerHref(share.id, path))}
-              onOpenFile={(path) => leave(viewerHref(share.id, path), { viewer: true })}
+              onOpenFolder={(shareId, path) => leave(explorerHref(shareId, path))}
+              onOpenFile={(shareId, path) => leave(viewerHref(shareId, path), { viewer: true })}
+              onNarrow={(shareId) => {
+                setChosenId(shareId);
+                inputRef.current?.focus();
+              }}
             />
           </div>
         )}
         {!activeQuery && recent.length > 0 && (
-          <div className="min-h-0 overflow-y-auto px-2 pb-2">
+          <div className="relative min-h-0 overflow-y-auto px-2 pb-2">
             <ul aria-label="Búsquedas recientes">
               {recent.map((item) => (
                 <li
-                  key={`${item.shareId}/${item.query}`}
+                  key={`${item.shareId ?? ""}/${item.query}`}
                   className="group flex items-center rounded-full focus-within:bg-selection hover:bg-selection"
                 >
                   <button
@@ -200,7 +206,7 @@ export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
                     {!current && shares.length > 1 && (
                       <span className="ml-auto max-w-40 shrink-0 truncate text-xs text-muted">
                         <span className="sr-only">en </span>
-                        {find(item.shareId)?.name}
+                        {find(item.shareId)?.name ?? "todas"}
                       </span>
                     )}
                   </button>
@@ -236,15 +242,16 @@ export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
   );
 }
 
-/** Carpeta en la que buscar, en una fila que se desplaza si no caben todas. */
+/** Dónde buscar: todas las carpetas o una, en una fila que se desplaza si no caben. */
 function ShareChoice({
   shares,
   selected,
   onSelect,
 }: {
   shares: Share[];
-  selected: string;
-  onSelect: (id: string) => void;
+  /** `null`: todas. */
+  selected: string | null;
+  onSelect: (id: string | null) => void;
 }) {
   const name = useId();
   const ref = useRef<HTMLDivElement>(null);
@@ -263,9 +270,9 @@ function ShareChoice({
       aria-label="Carpeta en la que buscar"
       className="scrollbar-none relative flex shrink-0 gap-2 overflow-x-auto px-4 pb-3 pt-1"
     >
-      {shares.map((share) => (
+      {[{ id: null, name: "Todas" }, ...shares].map((share) => (
         <label
-          key={share.id}
+          key={share.id ?? ""}
           className="relative inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-full bg-sidebar px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-selection has-[:checked]:bg-accent has-[:checked]:text-on-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent sm:min-h-8"
         >
           <input

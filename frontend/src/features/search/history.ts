@@ -2,7 +2,8 @@ import { useState } from "react";
 import { fold } from "@/features/explorer/highlight";
 
 export interface PastSearch {
-  shareId: string;
+  /** `null`: en todas las carpetas. */
+  shareId: string | null;
   query: string;
 }
 
@@ -11,7 +12,7 @@ const MAX_ENTRIES = 20;
 function isPastSearch(item: unknown): item is PastSearch {
   if (typeof item !== "object" || item === null) return false;
   const { shareId, query } = item as Partial<PastSearch>;
-  return typeof shareId === "string" && typeof query === "string";
+  return (typeof shareId === "string" || shareId === null) && typeof query === "string";
 }
 
 function read(key: string): PastSearch[] {
@@ -58,7 +59,7 @@ export function useSearchHistory(userId: string) {
       ),
     remove: (search: PastSearch) =>
       update((stored) => stored.filter((item) => !same(item, search))),
-    /** Borra las de una carpeta o, sin indicarla, todas. */
+    /** Borra las de una carpeta o, sin indicarla, el historial entero. */
     clear: (shareId?: string) =>
       update((stored) => (shareId ? stored.filter((item) => item.shareId !== shareId) : [])),
   };

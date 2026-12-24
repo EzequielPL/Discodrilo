@@ -147,6 +147,8 @@ sistema, como exige §6.
   esquinas de 1,75rem, `shadow-2xl` y sin borde ni separadores. Lupa en `accent`;
   recientes con `History` en `muted` y filas redondeadas `hover:bg-selection`. El campo
   no lleva contorno de foco (es el único de la barra y se ve el cursor); lo demás, sí.
+  En todas las carpetas, cada grupo lleva su nombre en `text-sm font-semibold` y, si
+  hay más, «Ver los N de…» en `accent`.
 - **Panel de subidas** (§48): tono por estado con icono propio: subiendo (`muted`,
   barra `accent`), reintentando (`warning`, barra `warning`: ≥ 4.6 / ≥ 8 sobre
   `line`), error (`danger`), completado (`accent`). «Reintentar» es un botón con

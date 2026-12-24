@@ -1,106 +1,160 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { SearchX } from "lucide-react";
+import { useId } from "react";
 import { Alert } from "@/components/ui/Alert";
+import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { QueryError } from "@/components/ui/QueryState";
-import { api } from "@/lib/api";
-import type { Entry } from "@/types/api";
+import { errorMessage, QueryError } from "@/components/ui/QueryState";
+import type { Entry, SearchResult, Share } from "@/types/api";
 import { dateText, kindLabel, sizeText } from "./describe";
 import { EntryIcon } from "./EntryIcon";
 import { matchRanges } from "./highlight";
 import { folderText } from "./paths";
+import { searchQuery } from "./searchQuery";
 
-interface SearchResultsProps {
-  shareId: string;
-  shareName: string;
-  query: string;
-  onOpenFolder: (path: string) => void;
+/** Al buscar en varias carpetas, los que se ven de cada una: así la siguiente queda cerca. */
+const SHOWN_PER_SHARE = 8;
+
+interface SearchActions {
+  onOpenFolder: (shareId: string, path: string) => void;
   /** Abre el archivo en el visor, dentro de su carpeta. */
-  onOpenFile: (path: string) => void;
+  onOpenFile: (shareId: string, path: string) => void;
+  /** Deja la búsqueda en una sola carpeta, para ver todos sus resultados. */
+  onNarrow: (shareId: string) => void;
 }
 
-function statusText(
-  searching: boolean,
-  count: number | null,
-  query: string,
-  shareName: string,
-): string {
-  if (searching) return "Buscando…";
-  if (count === null) return "";
-  if (count === 0) return `No hay resultados para «${query}» en ${shareName}.`;
+interface SearchResultsProps extends SearchActions {
+  /** Carpetas en las que se busca: una o, fuera del explorador, todas. */
+  shares: Share[];
+  query: string;
+}
+
+function countText(count: number): string {
   return count === 1 ? "1 resultado." : `${count} resultados.`;
 }
 
 /**
- * Resultados de búsqueda por nombre en un share (RF-10), dentro del buscador
- * flotante (ADR 0027 §93). Cambiar la consulta cancela la petición anterior: Query
- * aborta la señal de la consulta que deja de observarse y `request` la pasa a fetch.
- * Los resultados anteriores siguen a la vista, atenuados, hasta que llegan los
- * nuevos: así el buscador no cambia de alto con cada letra.
+ * Resultados de búsqueda por nombre dentro del buscador flotante (RF-10, ADR 0027
+ * §93). Cada carpeta compartida es una búsqueda aparte, con sus límites: salen
+ * según terminan y el fallo de una no oculta las demás.
  */
-export function SearchResults({
-  shareId,
-  shareName,
-  query,
-  onOpenFolder,
-  onOpenFile,
-}: SearchResultsProps) {
-  const search = useQuery({
-    queryKey: ["search", shareId, query],
-    queryFn: ({ signal }) => api.search(shareId, query, signal),
-    staleTime: 30_000,
-    refetchOnWindowFocus: false,
-    placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[1] === shareId ? previous : undefined,
-  });
-  const stale = search.isPlaceholderData;
+export function SearchResults({ shares, query, ...actions }: SearchResultsProps) {
+  const searches = useQueries({ queries: shares.map((share) => searchQuery(share.id, query)) });
+  const only = shares.length === 1 ? shares[0] : undefined;
+  const searching = searches.some((search) => search.isFetching);
+  const failed = searches.filter((search) => search.isError);
+  const allFailed = failed.length === searches.length;
+  const count = searches.reduce((sum, search) => sum + (search.data?.results.length ?? 0), 0);
+  const empty = !searching && !allFailed && count === 0;
+  let where = "en ninguna carpeta";
+  if (only) where = `en ${only.name}`;
+  else if (failed.length > 0) where = "en las demás carpetas";
+  const emptyText = `No hay resultados para «${query}» ${where}`;
 
-  const results = search.data?.results ?? null;
-  const count = search.isFetching ? null : (results?.length ?? null);
-
-  function open(entry: Entry) {
-    if (entry.disabled) return;
-    if (entry.kind === "dir") onOpenFolder(entry.path);
-    else if (entry.kind === "file") onOpenFile(entry.path);
-  }
+  let status = "";
+  if (searching) status = "Buscando…";
+  else if (empty) status = `${emptyText}.`;
+  else if (!allFailed) status = countText(count);
 
   return (
-    <section aria-label={`Resultados de búsqueda en ${shareName}`} className="flex flex-col gap-2">
+    <section
+      aria-label={`Resultados de búsqueda en ${only ? only.name : "todas las carpetas"}`}
+      className="flex flex-col gap-2"
+    >
       {/* Sin resultados, el aviso lo anuncia y el estado vacío lo muestra. */}
       <p
         role="status"
         aria-live="polite"
-        className={count === 0 ? "sr-only" : "px-3 text-xs text-muted"}
+        className={empty ? "sr-only" : "px-3 text-xs text-muted"}
       >
-        {statusText(search.isFetching, count, query, shareName)}
+        {status}
       </p>
-      {count === 0 && !search.isError && (
+      {allFailed && !searching ? (
+        <QueryError
+          error={failed[0]?.error}
+          onRetry={() => failed.forEach((search) => void search.refetch())}
+        />
+      ) : (
+        shares.map((share) => (
+          <ShareResults key={share.id} share={share} query={query} grouped={!only} {...actions} />
+        ))
+      )}
+      {empty && (
         <EmptyState
           icon={SearchX}
-          title={`No hay resultados para «${query}» en ${shareName}`}
+          title={emptyText}
           description="La búsqueda es por nombre, en todas las subcarpetas, sin distinguir mayúsculas ni acentos."
           className="border-none! bg-transparent! py-4! sm:pb-8!"
         />
       )}
+    </section>
+  );
+}
+
+interface ShareResultsProps extends SearchActions {
+  share: Share;
+  query: string;
+  /** Es una de varias: con su nombre encima y solo los primeros resultados. */
+  grouped: boolean;
+}
+
+/**
+ * Resultados de una carpeta compartida. Los anteriores siguen a la vista, atenuados,
+ * hasta que llegan los nuevos: así el buscador no cambia de alto con cada letra.
+ */
+function ShareResults({
+  share,
+  query,
+  grouped,
+  onOpenFolder,
+  onOpenFile,
+  onNarrow,
+}: ShareResultsProps) {
+  const titleId = useId();
+  const search = useQuery({ ...searchQuery(share.id, query), placeholderData: keepPreviousData });
+  const stale = search.isPlaceholderData;
+  const results = search.data?.results ?? [];
+  const shown = grouped ? results.slice(0, SHOWN_PER_SHARE) : results;
+  const cut = shown.length < results.length;
+  // Con solo una parte a la vista, el límite se avisa al verlos todos.
+  const limit = cut ? null : (search.data?.limit_reason ?? null);
+
+  function open(entry: Entry) {
+    if (entry.disabled) return;
+    if (entry.kind === "dir") onOpenFolder(share.id, entry.path);
+    else if (entry.kind === "file") onOpenFile(share.id, entry.path);
+  }
+
+  if (!search.isError && results.length === 0 && !limit) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      {grouped && (
+        <h2 id={titleId} title={share.name} className="truncate px-3 pt-2 text-sm font-semibold">
+          {share.name}
+        </h2>
+      )}
       {search.isError && (
-        <QueryError error={search.error} onRetry={() => void search.refetch()} />
+        <div className="flex flex-wrap items-center gap-2 px-3">
+          <Alert tone="error" className="min-w-0 flex-1">
+            No se pudo buscar en {share.name}. {errorMessage(search.error)}
+          </Alert>
+          <Button
+            variant="secondary"
+            aria-label={`Reintentar en ${share.name}`}
+            onClick={() => void search.refetch()}
+          >
+            Reintentar
+          </Button>
+        </div>
       )}
-      {search.data?.truncated && search.data.limit_reason === "count" && (
-        <Alert tone="warning">
-          Se muestran los primeros 200 resultados. Afina la búsqueda para ver el resto.
-        </Alert>
-      )}
-      {search.data?.truncated && search.data.limit_reason === "timeout" && (
-        <Alert tone="warning">
-          La búsqueda se detuvo a los 10 s. Puede haber más resultados; afina la búsqueda.
-        </Alert>
-      )}
-      {results && results.length > 0 && (
+      {limit && <LimitNotice reason={limit} />}
+      {shown.length > 0 && (
         <ul
-          aria-label="Resultados"
+          aria-label={grouped ? undefined : "Resultados"}
+          aria-labelledby={grouped ? titleId : undefined}
           className={`transition-opacity duration-150 ${stale ? "opacity-60" : ""}`}
         >
-          {results.map((entry) => (
+          {shown.map((entry) => (
             <li key={entry.path}>
               <button
                 type="button"
@@ -120,7 +174,7 @@ export function SearchResults({
                   {/* Carpeta que lo contiene (ADR 0027 §39); la ruta completa, en `title`. */}
                   <span className="block truncate text-xs text-muted" title={`/${entry.path}`}>
                     <span className="sr-only">en </span>
-                    {folderText(shareName, entry.path)}
+                    {folderText(share.name, entry.path)}
                   </span>
                 </span>
                 <span className="hidden shrink-0 text-xs text-muted sm:block">
@@ -133,7 +187,29 @@ export function SearchResults({
           ))}
         </ul>
       )}
-    </section>
+      {cut && !stale && (
+        <button
+          type="button"
+          data-search-item
+          onClick={() => onNarrow(share.id)}
+          className="inline-flex min-h-11 max-w-full items-center self-start rounded-full px-3 text-left text-sm font-medium text-accent -outline-offset-2! hover:bg-selection sm:min-h-9"
+        >
+          <span className="truncate">
+            {`Ver los ${search.data?.limit_reason === "count" ? "primeros " : ""}${results.length} de ${share.name}`}
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+function LimitNotice({ reason }: { reason: NonNullable<SearchResult["limit_reason"]> }) {
+  return (
+    <Alert tone="warning">
+      {reason === "count"
+        ? "Se muestran los primeros 200 resultados. Afina la búsqueda para ver el resto."
+        : "La búsqueda se detuvo a los 10 s. Puede haber más resultados; afina la búsqueda."}
+    </Alert>
   );
 }
 

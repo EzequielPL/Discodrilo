@@ -66,8 +66,14 @@ for (const colorScheme of ["light", "dark"] as const) {
     const box = await openSearch(page);
     const dialog = page.getByRole("dialog", { name: "Buscar" });
     await expectNoSeriousViolations(page, `buscador vacío (${colorScheme})`);
-    await dialog.getByRole("radio", { name: SHARES.documentos }).check({ force: true });
+    // De entrada, en todas las carpetas y agrupado; elegir una deja solo la suya.
+    await expect(dialog.getByRole("radio", { name: "Todas" })).toBeChecked();
     await box.fill("notas");
+    await expect(dialog.getByRole("list", { name: SHARES.documentos })).toBeVisible();
+    await expectNoSeriousViolations(page, `resultados en todas (${colorScheme})`);
+    // Solo se desplazan los resultados: la barra no se va con ellos.
+    expect(await dialog.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    await dialog.getByRole("radio", { name: SHARES.documentos }).check({ force: true });
     await expect(dialog.getByRole("list", { name: "Resultados" })).toBeVisible();
     await expectNoSeriousViolations(page, `resultados (${colorScheme})`);
 

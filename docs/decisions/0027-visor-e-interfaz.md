@@ -805,13 +805,22 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     las flechas recorren la lista; Escape borra lo escrito y, otra vez, cierra. También
     cierra un clic fuera, y el foco vuelve a donde estaba.
 
-    La búsqueda sigue siendo de una sola carpeta compartida (RF-10). En el explorador es
-    la que se ve. Fuera de él se elige en una fila de opciones, que parte de la última
-    usada; con una sola carpeta no se pregunta.
+    En el explorador se busca en la carpeta compartida que se ve. Fuera de él, en todas
+    las accesibles (RF-10, ampliado el 2026-12-24) o en una, que se elige en una fila de
+    opciones que empieza por «Todas»; con una sola carpeta no se pregunta.
+    - Buscar en todas son búsquedas independientes, una por carpeta, con la API de
+      siempre: cada una con su autorización y sus límites (200 resultados y 10 s). El
+      navegador las lanza de dos en dos, porque el servidor atiende 4 entre todos los
+      usuarios y la espera de turno gasta los 10 s (ADR 0024).
+    - Los resultados van agrupados por carpeta y salen según termina cada una. De cada
+      una se ven 8 y «Ver los N de…» la elige, sin repetir la petición: así una carpeta
+      con muchos no esconde las siguientes.
+    - Si falla una, lo dice en su sitio con «Reintentar» y las demás se ven igual.
 
     El historial se guarda solo en el navegador (`localStorage`), separado por usuario:
     ni en el servidor ni en SQLite, porque es una comodidad y no un dato de la
-    aplicación. Guarda el identificador de la carpeta y el texto, hasta 20 búsquedas sin
+    aplicación. Guarda el identificador de la carpeta (o que fue en todas, que no sale en
+    el explorador) y el texto, hasta 20 búsquedas sin
     repetir, al pulsar Intro, abrir un resultado o repetir una; no al escribir. Se
     muestran 8, solo de carpetas a las que se tiene acceso, y se pueden quitar una a una
     o todas («Borrar historial»; en el explorador, las de esa carpeta). Cerrar sesión no

@@ -133,7 +133,8 @@ de descarga.
 ### RF-10 Búsqueda
 Por nombre, sin distinguir mayúsculas ni acentos, recursiva en la carpeta
 compartida actual. Sin índice. Máximo 200 resultados y 10 s; se avisa si hay
-más.
+más. Fuera de una carpeta compartida se puede buscar en todas las accesibles;
+los límites se aplican a cada una.
 
 ### RF-11 MCP
 - Endpoint `/mcp` en el mismo binario y puerto.

@@ -1,5 +1,5 @@
 # Pantallas y comportamiento
-Fuente normativa: sección 7 de REQUIREMENTS.md. Navegación: Inicio, carpetas montadas autorizadas, Transferencias, Papelera, Usuarios (admin), Mi cuenta. Sin favoritos, recientes, grupos ni lockers. Buscar dentro de un solo share: el actual o, fuera del explorador, el elegido.
+Fuente normativa: sección 7 de REQUIREMENTS.md. Navegación: Inicio, carpetas montadas autorizadas, Transferencias, Papelera, Usuarios (admin), Mi cuenta. Sin favoritos, recientes, grupos ni lockers. Buscar en el share actual o, fuera del explorador, en todos los accesibles o en el elegido.
 
 | Pantalla | Diseño y estados |
 |---|---|
@@ -14,7 +14,7 @@ Fuente normativa: sección 7 de REQUIREMENTS.md. Navegación: Inicio, carpetas m
 | Gestión | Crear/renombrar con validación; mover dentro del share con selector y destinos inválidos deshabilitados |
 | Borrado | Confirmación papelera; definitivo solo admin |
 | Visor | PDF, texto <=1 MB, imagen, anterior/siguiente, zoom de PDF e imagen (botones, porcentaje, Ctrl + rueda, pellizco, doble clic), descarga alternativa |
-| Búsqueda | Lupa o Ctrl+F: barra flotante con búsquedas recientes (solo en el navegador) y, fuera del explorador, elección de carpeta (ADR 0027 §93); nombre sin acentos/caso, rutas, carga/vacío/límite 200 y 10s |
+| Búsqueda | Lupa o Ctrl+F: barra flotante con búsquedas recientes (solo en el navegador) y, fuera del explorador, en todas las carpetas (agrupado, 8 por carpeta y «Ver los N») o en la elegida (ADR 0027 §93); nombre sin acentos/caso, rutas, carga/vacío/fallo de una carpeta/límite 200 y 10s por carpeta |
 | Papelera | Todas las carpetas o una (filtro en fila); ruta original, autor, días restantes, restaurar; vaciar todas o la elegida, solo admin |
 | Usuarios | Lista, rol, crear/editar/borrar/reset; último admin protegido |
 | Usuario | Matriz por share Ninguno/Ver/Editar; oculta para admin |

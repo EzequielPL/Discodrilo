@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Entry } from "@/types/api";
-import { adminMe, mockApi, renderApp, userMe } from "../../../tests/utils";
+import { adminMe, apiError, mockApi, renderApp, userMe, type MockReply } from "../../../tests/utils";
 
 const SHARES = [
   { id: "s1", name: "peliculas", access: "edit", read_only: false, free_bytes: null },
@@ -21,26 +21,32 @@ function file(path: string): Entry {
   };
 }
 
-function setup(route = "/", { shares = SHARES, me = userMe } = {}) {
-  const found = (name: string) => ({
-    body: {
-      query: "x",
-      results: [file(`Docs/${name}-1.txt`), file(`Docs/${name}-2.txt`)],
-      truncated: false,
-      limit_reason: null,
-    },
-  });
+function found(name: string, count = 2, limit_reason: "count" | "timeout" | null = null) {
+  const results = Array.from({ length: count }, (_, index) => file(`Docs/${name}-${index + 1}.txt`));
+  return { body: { query: "x", results, truncated: limit_reason !== null, limit_reason } };
+}
+
+interface Options {
+  shares?: typeof SHARES;
+  me?: typeof userMe;
+  /** Respuestas de búsqueda distintas de las habituales, por carpeta. */
+  replies?: Record<string, MockReply | MockReply[]>;
+}
+
+function setup(route = "/", { shares = SHARES, me = userMe, replies = {} }: Options = {}) {
   const empty = { body: { path: "", entries: [], next_cursor: null, total: 0 } };
-  const { calls } = mockApi({
+  const { calls, fetchMock } = mockApi({
     "GET /me": { body: me },
     "GET /shares": { body: { shares } },
     "GET /shares/s1/entries": empty,
     "GET /shares/s2/entries": empty,
-    "GET /shares/s1/search": found("uno"),
-    "GET /shares/s2/search": found("dos"),
+    "GET /shares/s1/search": replies.s1 ?? found("uno"),
+    "GET /shares/s2/search": replies.s2 ?? found("dos"),
+    "GET /shares/s3/search": replies.s3 ?? found("tres"),
   });
   renderApp(route);
   return {
+    fetchMock,
     searches: () =>
       calls
         .filter((call) => call.path.endsWith("/search"))
@@ -48,10 +54,10 @@ function setup(route = "/", { shares = SHARES, me = userMe } = {}) {
   };
 }
 
-const store = (items: [shareId: string, query: string][], key = KEY) =>
+const store = (items: [shareId: string | null, query: string][], key = KEY) =>
   localStorage.setItem(key, JSON.stringify(items.map(([shareId, query]) => ({ shareId, query }))));
 const stored = () =>
-  (JSON.parse(localStorage.getItem(KEY) ?? "[]") as { shareId: string; query: string }[]).map(
+  (JSON.parse(localStorage.getItem(KEY) ?? "[]") as { shareId: string | null; query: string }[]).map(
     (item) => [item.shareId, item.query],
   );
 
@@ -143,19 +149,137 @@ describe("Buscador › carpeta", () => {
     expect(searches()).toEqual([["s2", "dos"]]);
   });
 
-  test("en Inicio se elige; cambiarla repite la búsqueda en la nueva, nunca en todas", async () => {
+  test("en Inicio busca en todas, agrupado por carpeta; elegir una no repite la petición", async () => {
     const { searches } = setup();
     await open();
+    expect(box()).toHaveAttribute("placeholder", "Buscar en todas las carpetas…");
     const group = screen.getByRole("radiogroup", { name: "Carpeta en la que buscar" });
-    expect(within(group).getByRole("radio", { name: "peliculas" })).toBeChecked();
+    expect(within(group).getByRole("radio", { name: "Todas" })).toBeChecked();
     type("nota");
-    expect(await screen.findByRole("button", { name: /^uno-1\.txt/ })).toBeInTheDocument();
+    expect(await screen.findByText("4 resultados.")).toBeInTheDocument();
+    const names = (list: string) =>
+      within(screen.getByRole("list", { name: list }))
+        .getAllByRole("button")
+        .map((button) => button.textContent);
+    expect(names("peliculas")[0]).toMatch(/^uno-1\.txten peliculas\/Docs/);
+    expect(names("archivos")[0]).toMatch(/^dos-1\.txten archivos\/Docs/);
+
     fireEvent.click(within(group).getByRole("radio", { name: "archivos" }));
     expect(box()).toHaveAccessibleName("Buscar en archivos");
-    expect(await screen.findByRole("button", { name: /^dos-1\.txt/ })).toBeInTheDocument();
+    expect(names("Resultados")).toHaveLength(2);
+    expect(screen.getByText("2 resultados.")).toBeInTheDocument();
     expect(searches()).toEqual([
       ["s1", "nota"],
       ["s2", "nota"],
+    ]);
+  });
+
+  test("un resultado de todas se abre en su carpeta y se guarda como búsqueda en todas", async () => {
+    setup();
+    await open();
+    type("nota");
+    fireEvent.click(await screen.findByRole("button", { name: /^dos-2\.txt/ }));
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent("/s/s2/Docs?ver=dos-2.txt"),
+    );
+    expect(stored()).toEqual([[null, "nota"]]);
+  });
+
+  test("de cada carpeta salen los 8 primeros y un botón para verlos todos", async () => {
+    const { searches } = setup("/", { replies: { s1: found("uno", 200, "count") } });
+    await open();
+    type("nota");
+    const list = await screen.findByRole("list", { name: "peliculas" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(8);
+    // El límite se avisa al verlos todos.
+    expect(screen.queryByText(/Se muestran los primeros 200/)).not.toBeInTheDocument();
+    const more = screen.getByRole("button", { name: "Ver los primeros 200 de peliculas" });
+    // Las flechas pasan por él, entre una carpeta y la siguiente.
+    within(list).getByRole("button", { name: /^uno-8\.txt/ }).focus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(more).toHaveFocus();
+    await screen.findByRole("list", { name: "archivos" });
+    fireEvent.keyDown(more, { key: "ArrowDown" });
+    expect(screen.getByRole("button", { name: /^dos-1\.txt/ })).toHaveFocus();
+
+    fireEvent.click(more);
+    expect(screen.getByRole("radio", { name: "peliculas" })).toBeChecked();
+    expect(box()).toHaveFocus();
+    expect(
+      within(screen.getByRole("list", { name: "Resultados" })).getAllByRole("listitem"),
+    ).toHaveLength(200);
+    expect(screen.getByText(/Se muestran los primeros 200/)).toBeInTheDocument();
+    expect(searches()).toHaveLength(2);
+  });
+
+  test("si falla una, las demás se ven igual y se puede reintentar", async () => {
+    setup("/", {
+      replies: {
+        s1: [apiError(503, "SHARE_UNAVAILABLE", "La carpeta no está disponible."), found("uno")],
+      },
+    });
+    await open();
+    type("nota");
+    expect(await screen.findByRole("list", { name: "archivos" })).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No se pudo buscar en peliculas. La carpeta no está disponible.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar en peliculas" }));
+    expect(await screen.findByRole("list", { name: "peliculas" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  test("si fallan todas, un solo error que las reintenta", async () => {
+    const down = apiError(503, "SHARE_UNAVAILABLE", "La carpeta no está disponible.");
+    setup("/", { replies: { s1: [down, found("uno")], s2: [down, found("dos")] } });
+    await open();
+    type("nota");
+    fireEvent.click(await screen.findByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByText("4 resultados.")).toBeInTheDocument();
+  });
+
+  test("sin resultados en ninguna, un solo aviso; si alguna falló, lo dice de las demás", async () => {
+    const down = apiError(503, "SHARE_UNAVAILABLE", "La carpeta no está disponible.");
+    setup("/", { replies: { s1: found("", 0), s2: [found("", 0), down] } });
+    const dialog = await open();
+    const headings = () =>
+      within(dialog)
+        .getAllByRole("heading")
+        .map((heading) => heading.textContent);
+    type("nota");
+    await within(dialog).findByRole("heading", { name: /^No hay resultados/ });
+    expect(headings()).toEqual(["No hay resultados para «nota» en ninguna carpeta"]);
+    type("acta");
+    await within(dialog).findByRole("alert");
+    await within(dialog).findByRole("heading", { name: /«acta»/ });
+    expect(headings()).toEqual(["archivos", "No hay resultados para «acta» en las demás carpetas"]);
+  });
+
+  test("lanza dos búsquedas a la vez; al cambiar el texto, la que esperaba no sale", async () => {
+    const shares = [...SHARES, { ...SHARES[0]!, id: "s3", name: "series" }];
+    const { searches, fetchMock } = setup("/", { shares });
+    await open();
+    // Las búsquedas de «lenta» solo acaban al cancelarlas.
+    const reply = fetchMock.getMockImplementation()!;
+    const slow: string[] = [];
+    fetchMock.mockImplementation((input, init) => {
+      if (!String(input).includes("q=lenta")) return reply(input, init);
+      slow.push(String(input));
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("", "AbortError")));
+      });
+    });
+    type("lenta");
+    fireEvent.submit(screen.getByRole("search"));
+    await waitFor(() => expect(slow).toHaveLength(2));
+    type("nota");
+    fireEvent.submit(screen.getByRole("search"));
+    expect(await screen.findByText("6 resultados.")).toBeInTheDocument();
+    expect(slow).toHaveLength(2);
+    expect(searches()).toEqual([
+      ["s1", "nota"],
+      ["s2", "nota"],
+      ["s3", "nota"],
     ]);
   });
 
@@ -221,11 +345,29 @@ describe("Buscador › historial", () => {
     expect(stored()[0]).toEqual(["s2", "factura"]);
   });
 
-  test("fuera del explorador se parte de la carpeta de la última búsqueda", async () => {
-    store([["s2", "factura"]]);
-    setup();
+  test("fuera del explorador se parte siempre de todas; una de todas se repite en todas", async () => {
+    store([
+      ["s2", "factura"],
+      [null, "acta"],
+    ]);
+    const { searches } = setup();
     await open();
-    expect(box()).toHaveAccessibleName("Buscar en archivos");
+    expect(box()).toHaveAccessibleName("Buscar en todas las carpetas");
+    expect(recent()).toEqual(["facturaen archivos", "actaen todas"]);
+    fireEvent.click(screen.getByRole("button", { name: /^acta/ }));
+    await screen.findByText("4 resultados.");
+    expect(searches().map(([share]) => share)).toEqual(["s1", "s2"]);
+    expect(stored()[0]).toEqual([null, "acta"]);
+  });
+
+  test("en el explorador no salen las hechas en todas", async () => {
+    store([
+      [null, "acta"],
+      ["s1", "uno"],
+    ]);
+    setup("/s/s1/");
+    await open();
+    expect(recent()).toEqual(["uno"]);
   });
 
   test("flechas: de la barra a las recientes y vuelta", async () => {
@@ -274,7 +416,6 @@ describe("Buscador › historial", () => {
     setup();
     await open();
     expect(recent()).toEqual(["míaen peliculas"]);
-    expect(box()).toHaveAccessibleName("Buscar en peliculas");
   });
 
   test("con el almacenamiento dañado o bloqueado, se busca igual", async () => {

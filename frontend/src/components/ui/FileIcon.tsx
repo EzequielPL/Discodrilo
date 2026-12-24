@@ -5,8 +5,8 @@ const PATHS = {
   folder: "M10 4H2v16h20V6H12l-2-2z",
   // image
   image: "M21 21V3H3v18h18zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z",
-  // movie
-  video: "m18 4 2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4z",
+  // smart_display
+  video: "M22 4H2v16h20V4zM9.5 16.5v-9l7 4.5-7 4.5z",
   // music_note
   audio: "M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z",
   // picture_as_pdf

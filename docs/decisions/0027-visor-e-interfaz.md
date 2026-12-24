@@ -757,8 +757,10 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
 90. **Iconos de tipo de archivo** (completa §73): carpetas y archivos usan los
     Material Icons de Google en su tema Sharp, rellenos, que se distinguen mejor a
     20 px que las hojas de contorno anteriores, casi iguales entre sí. El PDF tiene
-    icono propio. Se aplican en las filas del explorador, la búsqueda, la Papelera,
-    el selector de «Mover» y las carpetas intermedias de las migas, siempre en
+    icono propio. El vídeo es una pantalla con «reproducir» (desde el 2026-12-24; las
+    rayas de la claqueta se emborronaban a 20 px). Se aplican en las filas del
+    explorador, la búsqueda, la Papelera, el selector de «Mover» y las carpetas
+    intermedias de las migas, siempre en
     `muted`. Botones, menús y navegación siguen con Lucide. Solo se copian los
     trazados que se usan (`FileIcon`), sin dependencia nueva; licencia Apache 2.0 en
     `docs/licenses/material-icons.txt`.

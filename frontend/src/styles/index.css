@@ -117,6 +117,85 @@ samp {
   font-family: var(--font-mono);
 }
 
+/* Cocodrilo del panel de subidas oculto (UploadCroc, ADR 0027 §95). */
+.upload-croc {
+  --croc-ink: #10271b;
+  --croc-skin: #5cd99a;
+  --croc-water: #11774a;
+  --croc-foam: #8fdcb4;
+}
+
+@media (prefers-color-scheme: dark) {
+  .upload-croc {
+    --croc-water: #1f7a50;
+    --croc-foam: #5fc490;
+  }
+}
+
+.croc-ring {
+  transition: stroke-dashoffset 220ms linear;
+}
+
+.upload-croc[data-state="moving"] {
+  .croc-arrow {
+    animation: croc-lift 1.4s ease-in-out infinite;
+  }
+  .croc-head {
+    animation: croc-bob 2.8s ease-in-out infinite;
+  }
+  .croc-eyes {
+    transform-origin: 24px 26px;
+    animation: croc-blink 4.2s linear infinite;
+  }
+  .croc-wave {
+    animation: croc-swim 2.8s linear infinite;
+  }
+}
+
+.croc-done {
+  animation: croc-done 200ms ease-out;
+}
+
+@keyframes croc-lift {
+  0%,
+  100% {
+    transform: translateY(1px);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes croc-bob {
+  50% {
+    transform: translateY(1.1px);
+  }
+}
+
+@keyframes croc-blink {
+  0%,
+  72%,
+  77%,
+  100% {
+    transform: scaleY(1);
+  }
+  74.5% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes croc-swim {
+  to {
+    transform: translateX(-24px);
+  }
+}
+
+@keyframes croc-done {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Sin animaciones ni transiciones si el sistema pide movimiento reducido. */
 @media (prefers-reduced-motion: reduce) {
   *,

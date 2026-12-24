@@ -73,8 +73,15 @@ test("las subidas continúan al navegar entre pantallas", async ({ page }, info)
   await expect(panel(page).getByText("grande.bin")).toBeVisible();
   await expect(panel(page).getByText("Completado")).toHaveCount(0);
 
-  // Oculto, la subida sigue: en el contador y en su página, que no repite el panel (§91).
+  // Oculto queda el cocodrilo, también al navegar; al pulsarlo vuelve el panel (§95).
   await panel(page).getByRole("button", { name: "Ocultar el panel de subidas" }).click();
+  await expect(panel(page).getByText("grande.bin")).toHaveCount(0);
+  await nav.getByRole("link", { name: "Inicio" }).click();
+  await panel(page).getByRole("button", { name: "Mostrar el panel de subidas" }).click();
+  await expect(panel(page).getByText("grande.bin")).toBeVisible();
+
+  // Cerrado, la subida sigue: en el contador y en su página, que no repite el panel (§91).
+  await panel(page).getByRole("button", { name: "Cerrar el panel de subidas" }).click();
   await expect(panel(page)).toHaveCount(0);
   await nav.getByRole("link", { name: /Transferencias.*1 activa/ }).click();
   await expect(page.getByRole("heading", { name: "Transferencias", level: 1 })).toBeVisible();

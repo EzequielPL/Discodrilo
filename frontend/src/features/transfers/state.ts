@@ -54,11 +54,12 @@ export interface UploadItem {
 
 export interface UploadsState {
   items: UploadItem[];
-  minimized: boolean;
   /**
-   * El usuario ocultó el panel (ADR 0027 §91); las subidas siguen. Vuelve al
-   * añadir otras o si alguna falla o pide una decisión.
+   * El panel está oculto tras el cocodrilo (ADR 0027 §95); las subidas siguen. Se
+   * abre al añadir otras o si alguna falla o pide una decisión.
    */
+  minimized: boolean;
+  /** El usuario cerró el panel: tampoco queda el cocodrilo. Vuelve igual (§91). */
   hidden: boolean;
 }
 
@@ -119,14 +120,25 @@ function update(
   return changed ? { ...state, items } : state;
 }
 
-/** Como `update`, y vuelve a mostrar el panel: la subida necesita al usuario. */
+/** Como `update`, y abre el panel: la subida necesita al usuario. */
 function reveal(
   state: UploadsState,
   id: string,
   change: (item: UploadItem) => UploadItem,
 ): UploadsState {
   const next = update(state, id, change);
-  return next === state ? state : { ...next, hidden: false };
+  return next === state ? state : { ...next, minimized: false, hidden: false };
+}
+
+/**
+ * Abre el panel tras el cocodrilo cuando ya no queda nada en marcha y algo espera
+ * al usuario (lo ocultó después del fallo): no es un final con ✓.
+ */
+function settle(state: UploadsState): UploadsState {
+  const waiting = state.items.some((item) => item.status === "error" || item.status === "conflict");
+  return state.minimized && waiting && !state.items.some(isMoving)
+    ? { ...state, minimized: false }
+    : state;
 }
 
 export function uploadsReducer(state: UploadsState, action: UploadsAction): UploadsState {
@@ -226,18 +238,20 @@ export function uploadsReducer(state: UploadsState, action: UploadsAction): Uplo
         error: null,
       }));
     case "complete":
-      return update(state, action.id, (item) => ({
-        ...item,
-        status: "completed",
-        retrying: null,
-        transferred: true,
-        bytesSent: item.size,
-        speed: null,
-        sample: null,
-        error: null,
-        conflict: null,
-        finalPath: action.finalPath,
-      }));
+      return settle(
+        update(state, action.id, (item) => ({
+          ...item,
+          status: "completed",
+          retrying: null,
+          transferred: true,
+          bytesSent: item.size,
+          speed: null,
+          sample: null,
+          error: null,
+          conflict: null,
+          finalPath: action.finalPath,
+        })),
+      );
     case "fail":
       return reveal(state, action.id, (item) => ({
         ...item,
@@ -253,7 +267,7 @@ export function uploadsReducer(state: UploadsState, action: UploadsAction): Uplo
         item.status === "error" ? { ...item, status: "queued", error: null } : item,
       );
     case "remove":
-      return { ...state, items: state.items.filter((item) => item.id !== action.id) };
+      return settle({ ...state, items: state.items.filter((item) => item.id !== action.id) });
     case "clear-completed":
       return { ...state, items: state.items.filter((item) => item.status !== "completed") };
     case "minimize":
@@ -265,7 +279,7 @@ export function uploadsReducer(state: UploadsState, action: UploadsAction): Uplo
   }
 }
 
-/** Si toca mostrar el panel flotante (fuera de «Transferencias»). */
+/** Si toca mostrar el panel o su cocodrilo (fuera de «Transferencias»). */
 export function panelVisible(state: UploadsState): boolean {
   return state.items.length > 0 && !state.hidden;
 }
@@ -273,6 +287,11 @@ export function panelVisible(state: UploadsState): boolean {
 /** Estados que justifican avisar antes de cerrar la pestaña. */
 export function isActive(item: UploadItem): boolean {
   return item.status !== "completed" && item.status !== "error";
+}
+
+/** Avanza sola: ni en pausa ni a la espera del usuario. */
+export function isMoving(item: UploadItem): boolean {
+  return isActive(item) && item.status !== "paused" && item.status !== "conflict";
 }
 
 export interface UploadsSummary {

@@ -8,7 +8,7 @@ Fuente normativa: sección 7 de REQUIREMENTS.md. Navegación: Inicio, carpetas m
 | Inicio | Tarjetas de shares, permiso, ro, espacio libre real; vacío sin acceso o sin montajes |
 | Explorador | Breadcrumbs, tabla nombre/tipo/tamaño/fecha, ordenación, selección, acciones según permiso (barra contextual y, en escritorio, menú contextual sobre la fila, la cabecera de columnas y cualquier carpeta: ADR 0027 §80 y §94), vacío/carga/error |
 | Móvil | Lista compacta, menú por elemento, pulsación larga, subida flotante solo con editar |
-| Subida | Archivos/carpeta, drag overlay solo editar, panel persistente con velocidad/ETA/pausa/reintento/error/minimizar/ocultar/aviso salida, que flota sin mover el contenido (ADR 0027 §91) |
+| Subida | Archivos/carpeta, drag overlay solo editar, panel persistente con velocidad/ETA/pausa/reintento/error/ocultar/cerrar/aviso salida, que flota sin mover el contenido (ADR 0027 §91); oculto, un cocodrilo animado con el progreso (§95) |
 | Transferencias | Subidas en curso con sus acciones; historial propio (completada, cancelada, sin terminar) con carpeta, tamaño y fecha, cargar más y borrar; vacío/carga/error (ADR 0027 §91) |
 | Conflicto | Reemplazar, renombrar, omitir, aplicar a todos; fusionar carpetas |
 | Gestión | Crear/renombrar con validación; mover dentro del share con selector y destinos inválidos deshabilitados |

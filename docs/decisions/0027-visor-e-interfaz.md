@@ -773,9 +773,9 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
 
     El panel flota sobre el contenido y **no reserva sitio**: antes alargaba la lista
     y la página según su alto, y todo se movía al abrirlo, minimizarlo o cerrarlo. A
-    cambio puede tapar la última fila mientras se ve; por eso se puede ocultar
+    cambio puede tapar la última fila mientras se ve; por eso se puede cerrar
     siempre, también con subidas en curso, que siguen (el contador del menú las
-    cuenta). Vuelve solo al añadir archivos o si una subida falla o pide una decisión;
+    cuenta), u ocultar tras un icono (§95). Vuelve solo al añadir archivos o si una subida falla o pide una decisión;
     no se muestra en «Transferencias», que ya lista lo mismo. Lo demás que flota (los
     avisos y, en móvil, el botón «Subir» y la barra de selección) se pone encima.
 92. **Papelera sin desplegable** (corrige el selector de ADR 0025, punto 8): abre con
@@ -847,3 +847,18 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
       sesión). Dos excepciones: los campos de texto, donde sirve para pegar, y la
       pulsación larga con el dedo, con la que se selecciona texto y se abren enlaces.
     - Los resultados de búsqueda, la Papelera y el visor siguen sin menú propio.
+95. **Panel de subidas oculto tras un cocodrilo** (corrige el minimizado de §58 y §91): el
+    panel minimizado ocupaba casi lo mismo que abierto con una subida. Ahora tiene dos
+    botones:
+    - **Ocultar** (solo con algo en curso): queda abajo a la derecha un botón redondo de
+      52 px con un cocodrilo que asoma del agua, una flecha que sube y un anillo con el
+      progreso total. Al pasar el ratón dice «2 de 3 completadas · 40 %». Al pulsarlo
+      vuelve el panel. Se queda quieto si lo que falta está en pausa o espera una decisión.
+    - **Cerrar**: no queda nada en pantalla, como el «Ocultar» de §91.
+
+    Al terminar todo, el cocodrilo pasa a un ✓ y se va a los 4 segundos. Si una subida
+    falla o choca con un archivo, el panel se abre solo; también si se ocultó después del
+    fallo y ya no queda nada en marcha, para no acabar con un ✓ que no es cierto. En móvil,
+    el botón «Subir» queda encima; la barra de selección va abajo y es el cocodrilo el que
+    se pone sobre ella. Es un SVG en línea animado con CSS, sin dependencias; con movimiento
+    reducido no se anima, pero el anillo sigue avanzando.

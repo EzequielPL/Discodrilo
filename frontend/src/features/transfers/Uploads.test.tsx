@@ -572,20 +572,71 @@ describe("Subir › panel", () => {
     await waitFor(() => expect(calls.some((call) => call.method === "DELETE")).toBe(true));
   });
 
-  test("minimizar deja solo el progreso total", async () => {
+  const HIDE = "Ocultar el panel de subidas";
+  const SHOW = "Mostrar el panel de subidas";
+  const CLOSE = "Cerrar el panel de subidas";
+  const croc = () => panel().getByRole("button", { name: SHOW }).querySelector("svg");
+
+  test("ocultar deja el cocodrilo con el progreso; al pulsarlo vuelve el panel, sin perder el foco", async () => {
     setup({ "POST /shares/s1/upload-plan": plan({}) });
     await pickFiles([makeFile("nuevo.pdf")]);
-    await startedUpload();
-    const minimize = panel().getByRole("button", { name: "Minimizar el panel de subidas" });
-    expect(minimize).toHaveAttribute("aria-expanded", "true");
-    fireEvent.click(minimize);
+    const upload = await startedUpload();
+    act(() => upload.options.onProgress(2, 5));
+    const hide = panel().getByRole("button", { name: HIDE });
+    expect(hide).toHaveAttribute("aria-expanded", "true");
+    hide.focus();
+    fireEvent.click(hide);
     expect(panel().queryByText("nuevo.pdf")).not.toBeInTheDocument();
-    expect(panel().getByRole("progressbar", { name: "Progreso total de las subidas" })).toBeInTheDocument();
-    fireEvent.click(panel().getByRole("button", { name: "Expandir el panel de subidas" }));
-    expect(panel().getByText("nuevo.pdf")).toBeInTheDocument();
+    const show = panel().getByRole("button", { name: SHOW });
+    expect(show).toHaveFocus();
+    expect(show).toHaveAttribute("title", "0 de 1 completadas · 40 %");
+    expect(croc()).toHaveAttribute("data-state", "moving");
+    expect(
+      panel().getByRole("progressbar", { name: "Progreso total de las subidas" }),
+    ).toHaveAttribute("aria-valuenow", "40");
+    expect(upload.aborts).toEqual([]);
+
+    fireEvent.click(show);
+    expect(panel().getByRole("button", { name: HIDE })).toHaveFocus();
+    fireEvent.click(panel().getByRole("button", { name: "Pausar nuevo.pdf" }));
+    fireEvent.click(panel().getByRole("button", { name: HIDE }));
+    expect(croc()).toHaveAttribute("data-state", "still");
   });
 
-  test("ocultar no cancela nada; vuelve al añadir archivos o si una subida falla", async () => {
+  test("oculto, si una subida falla el panel se abre solo", async () => {
+    setup({ "POST /shares/s1/upload-plan": plan({}) });
+    await pickFiles([makeFile("nuevo.pdf")]);
+    const upload = await startedUpload();
+    fireEvent.click(panel().getByRole("button", { name: HIDE }));
+    fail(upload, 507, "INSUFFICIENT_STORAGE");
+    expect(await panel().findByText("Error: Disco lleno")).toBeInTheDocument();
+    // Sin nada en curso no hay cocodrilo que dejar.
+    expect(panel().queryByRole("button", { name: HIDE })).not.toBeInTheDocument();
+  });
+
+  test("oculto, al terminar enseña un ✓ unos segundos y se va", async () => {
+    setup({ "POST /shares/s1/upload-plan": plan({}), "GET /uploads/up1": info() });
+    await pickFiles([makeFile("nuevo.pdf")]);
+    const upload = await startedUpload();
+    create(upload, "up1");
+    fireEvent.click(panel().getByRole("button", { name: HIDE }));
+    panel().getByRole("button", { name: SHOW }).focus();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      succeed(upload);
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      expect(croc()).toHaveAttribute("data-state", "done");
+      expect(panel().getByText("Subidas: 1 de 1 completadas.")).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(screen.queryByRole("region", { name: "Subidas" })).not.toBeInTheDocument();
+    expect(document.getElementById("contenido")).toHaveFocus();
+  });
+
+  test("cerrar no cancela nada ni deja el cocodrilo; vuelve al añadir archivos o si una subida falla", async () => {
     const { calls } = setup({
       "POST /shares/s1/upload-plan": plan({}),
       "GET /uploads/up1": info(),
@@ -594,10 +645,9 @@ describe("Subir › panel", () => {
     await pickFiles([makeFile("nuevo.pdf")]);
     const upload = await startedUpload();
     create(upload, "up1");
-    const hide = () =>
-      fireEvent.click(panel().getByRole("button", { name: "Ocultar el panel de subidas" }));
+    const close = () => fireEvent.click(panel().getByRole("button", { name: CLOSE }));
     const shown = () => screen.queryByRole("region", { name: "Subidas" }) !== null;
-    hide();
+    close();
     expect(shown()).toBe(false);
     expect(document.getElementById("contenido")).toHaveFocus();
     expect(upload.aborts).toEqual([]);
@@ -610,7 +660,7 @@ describe("Subir › panel", () => {
     expect(await panel().findByText("Error: Disco lleno")).toBeInTheDocument();
     fireEvent.click(panel().getByRole("button", { name: "Reintentar nuevo.pdf" }));
     await waitFor(() => expect(upload.starts).toBe(2));
-    hide();
+    close();
     succeed(upload);
     await waitFor(() =>
       expect(within(nav).getByRole("link", { name: "Transferencias" })).toBeInTheDocument(),
@@ -621,14 +671,14 @@ describe("Subir › panel", () => {
     expect(await screen.findByRole("region", { name: "Subidas" })).toHaveTextContent("otro.pdf");
   });
 
-  test("ocultar sin nada en curso quita las completadas", async () => {
+  test("cerrar sin nada en curso quita las completadas", async () => {
     setup({ "POST /shares/s1/upload-plan": plan({}), "GET /uploads/up1": info() });
     await pickFiles([makeFile("nuevo.pdf")]);
     const upload = await startedUpload();
     create(upload, "up1");
     succeed(upload);
     await panel().findByText("Completado");
-    fireEvent.click(panel().getByRole("button", { name: "Ocultar el panel de subidas" }));
+    fireEvent.click(panel().getByRole("button", { name: CLOSE }));
     await pickFiles([makeFile("otro.pdf")]);
     expect(await screen.findByRole("region", { name: "Subidas" })).toHaveTextContent("otro.pdf");
     expect(panel().queryByText("nuevo.pdf")).not.toBeInTheDocument();

@@ -271,7 +271,12 @@ sistema, como exige §6.
 - **Panel de subidas** (§91): flota sobre el contenido, que no reserva sitio ni se
   mueve; en móvil, pegado abajo con `max-h-[60dvh]`. Su alto se publica en `html`
   como `--upload-panel-space` (px) solo para lo que también flota: avisos, botón
-  «Subir» y barra de selección de móvil. Botones de minimizar y ocultar.
+  «Subir» y barra de selección de móvil. Botones de ocultar y cerrar.
+- **Cocodrilo de subidas** (§95): `UploadCroc`, botón redondo `size-13` (52 px a
+  escala 1) en `right-4 bottom-4` con `shadow-lg`. Fondo `surface`, anillo `accent`
+  sobre `line` y flecha `accent`; colores propios solo para el dibujo (`--croc-*` en
+  `index.css`). Al terminar, círculo `accent` con ✓ `surface`. Se anima con
+  `transform` y `opacity`, salvo el anillo (`stroke-dashoffset`, 220 ms).
 - **Transferencias** (§91): listas `surface` con borde `line`, `rounded-lg` y
   `divide-y`. Resultado con icono y texto, no solo color: «Completada» (`accent`,
   `CircleCheck`), «Cancelada» (`muted`, `CircleX`), «Sin terminar» (`warning`,

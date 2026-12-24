@@ -243,7 +243,9 @@ export function SelectionBar({
     <div
       role="region"
       aria-label="Selección"
-      className="fixed inset-x-0 bottom-[var(--upload-panel-space,0px)] z-20 flex items-center gap-1 border-t border-line bg-surface px-2 py-1"
+      data-selection-bar=""
+      // Sobre el panel de subidas; con el cocodrilo, abajo, y es él quien sube (§95).
+      className="fixed inset-x-0 bottom-[var(--upload-panel-space,0px)] [html:has([data-upload-panel=croc])_&]:bottom-0 z-20 flex items-center gap-1 border-t border-line bg-surface px-2 py-1"
     >
       <button
         type="button"

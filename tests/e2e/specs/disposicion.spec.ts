@@ -117,7 +117,7 @@ test.describe("panel de subidas (§58, §91)", () => {
     null,
   ]) {
     const size = viewport ? `${viewport.width}×${viewport.height}` : "móvil";
-    test(`${size}: flota sin mover el contenido al aparecer, minimizarse, ocultarse y volver`, async ({
+    test(`${size}: flota sin mover el contenido al aparecer, ocultarse, cerrarse y volver`, async ({
       page,
     }, info) => {
       test.skip(isMobile(info) !== (viewport === null), "Cada tamaño, en su proyecto");
@@ -155,8 +155,8 @@ test.describe("panel de subidas (§58, §91)", () => {
       await expect(panel.getByText("zz-3.txt")).toBeVisible();
       expect(await layout(page), "al aparecer").toEqual(before);
       for (const [name, state] of [
-        ["Minimizar", "minimizado"],
-        ["Expandir", "desplegado"],
+        ["Ocultar", "oculto"],
+        ["Mostrar", "desplegado"],
       ] as const) {
         await button(name).click();
         await expect(button(name)).toHaveCount(0);
@@ -174,10 +174,10 @@ test.describe("panel de subidas (§58, §91)", () => {
         }
       }
 
-      // Oculto deja ver y pulsar la última fila; las subidas siguen.
-      await button("Ocultar").click();
+      // Cerrado deja ver y pulsar la última fila; las subidas siguen.
+      await button("Cerrar").click();
       await expect(panel).toHaveCount(0);
-      expect(await layout(page), "oculto").toEqual(before);
+      expect(await layout(page), "cerrado").toEqual(before);
       await expect(sidebar.getByRole("link", { name: /Transferencias.*3 activas/ })).toBeVisible();
       if (!viewport) await expect(page.getByRole("button", { name: "Subir" })).toBeInViewport({ ratio: 1 });
       else {
@@ -191,8 +191,21 @@ test.describe("panel de subidas (§58, §91)", () => {
       await expect(panel.getByText("zz-4.txt")).toBeVisible();
       expect(await layout(page), "al volver").toEqual(before);
 
+      // Oculto, al terminar enseña un ✓ y se va solo (§95).
+      await button("Ocultar").click();
+      if (!viewport) {
+        // La barra de selección va abajo del todo y el cocodrilo, encima.
+        await last.getByRole("checkbox").click();
+        const bar = page.getByRole("region", { name: "Selección" });
+        const box = (await bar.boundingBox())!;
+        expect(Math.round(box.y + box.height)).toBe(page.viewportSize()!.height);
+        await expect.poll(() => overlaps(button("Mostrar"), bar), "cocodrilo y selección").toBe(false);
+        await bar.getByRole("button", { name: "Quitar selección" }).click();
+      }
       release();
-      await expect(panel.getByText("4 de 4 completadas", { exact: true })).toBeVisible();
+      await expect(panel.locator('[data-state="done"]')).toBeVisible();
+      await expect(button("Mostrar")).toHaveAttribute("title", "4 de 4 completadas");
+      await expect(panel).toHaveCount(0);
       await expect(page.getByText("44 elementos")).toBeVisible();
     });
   }

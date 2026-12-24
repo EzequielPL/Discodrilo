@@ -253,12 +253,10 @@ function UploadRow({ item }: { item: UploadItem }) {
 export function ProgressBar({
   value,
   label,
-  thin = false,
   tone = "accent",
 }: {
   value: number;
   label: string;
-  thin?: boolean;
   /** Aviso mientras tus reintenta solo. */
   tone?: "accent" | "warning";
 }) {
@@ -270,7 +268,7 @@ export function ProgressBar({
       aria-valuemax={100}
       aria-valuenow={value}
       aria-valuetext={`${value} %`}
-      className={`w-full overflow-hidden bg-line ${thin ? "h-1" : "h-1.5 rounded-full"}`}
+      className="h-1.5 w-full overflow-hidden rounded-full bg-line"
     >
       {/* Escala en X en vez de `width`: el avance no recalcula el diseño. */}
       <div

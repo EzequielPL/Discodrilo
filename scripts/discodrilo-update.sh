@@ -376,9 +376,12 @@ container_body() {
   printf '}'
 }
 
-# Montajes de un contenedor, para compararlos.
-mounts() {
-  get "$1" '{{range .Mounts}}{{.Type}} {{.Source}} {{.Destination}} {{.RW}}{{println}}{{end}}' | sort
+# Montajes, puertos y límites de un contenedor, para compararlos: un dato por línea.
+# Sin los vacíos, que Docker escribe de varias formas: OomKillDisable pasa de null a
+# false, y al revés, cada vez que se crea un contenedor copiando otro.
+settings() {
+  get "$1" '{{json .HostConfig}}' | sed -E 's/"[A-Za-z]+":(null|false|""|\[\]|\{\}),?//g' | tr ',' '\n'
+  get "$1" '{{range .Mounts}}"Mounts": {{.Type}} {{.Source}} {{.Destination}} {{.RW}}{{println}}{{end}}' | sort
 }
 
 create_new() {
@@ -404,9 +407,13 @@ $(api_error "$answer")"
 $(api_error "$answer")"
   done <"$WORK/networks"
   # Antes de parar nada: el nuevo tiene que tener los mismos montajes, puertos y límites.
-  if [ "$(get "$OLD" '{{json .HostConfig}}')" != "$(get "$NEW" '{{json .HostConfig}}')" ] ||
-    [ "$(mounts "$OLD")" != "$(mounts "$NEW")" ]; then
-    die "el contenedor nuevo no quedó igual que el actual. Actualízalo a mano."
+  settings "$OLD" >"$WORK/old"
+  settings "$NEW" >"$WORK/new"
+  if ! cmp -s "$WORK/old" "$WORK/new"; then
+    # Solo los nombres: los valores pueden llevar claves.
+    fields=$({ grep -Fxv -f "$WORK/old" "$WORK/new"; grep -Fxv -f "$WORK/new" "$WORK/old"; } |
+      sed -n 's/^[^"]*"\([A-Za-z]*\)":.*/\1/p' | sort -u | tr '\n' ' ')
+    die "el contenedor nuevo no quedó igual que el actual (${fields% }). Actualízalo a mano."
   fi
 }
 

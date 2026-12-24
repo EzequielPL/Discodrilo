@@ -48,6 +48,8 @@ publish() {
 
 responds() { [ "$(curl -fsS --max-time 5 "$URL")" = '{"setup_required":true}' ]; }
 field() { docker inspect -f "$1" prueba; }
+# Docker alterna null y false en OomKillDisable cada vez que se copia un contenedor.
+host_config() { field '{{json .HostConfig}}' | sed 's/"OomKillDisable":null/"OomKillDisable":false/'; }
 in_data() { docker exec prueba sh -c "cd /data/update && $1"; }
 
 echo "== Preparación"
@@ -90,7 +92,7 @@ EOF
 docker compose -f "$WORK/compose.yaml" up -d
 for _ in 1 2 3 4 5 6 7 8 9 10; do responds 2>/dev/null && break || sleep 1; done
 responds || fail "La versión inicial no responde."
-host_config=$(field '{{json .HostConfig}}')
+initial=$(host_config)
 
 echo "== Sin versión nueva"
 run_update prueba | grep "ya usa la última versión" || fail "Tenía que ser la misma imagen."
@@ -100,7 +102,7 @@ publish 'ENV NUEVA=si'
 run_update prueba
 responds || fail "La versión nueva no responde."
 [ "$(field '{{.Image}}')" != "$current" ] || fail "Sigue con la imagen anterior."
-[ "$(field '{{json .HostConfig}}')" = "$host_config" ] || fail "Cambió la configuración."
+[ "$(host_config)" = "$initial" ] || fail "Cambió la configuración."
 docker exec prueba env >"$WORK/env"
 for value in PUID=1234 PORT=8099 'RARA=comillas " y $ y ñ' NUEVA=si; do
   grep -Fxq "$value" "$WORK/env" || fail "Falta la variable $value."

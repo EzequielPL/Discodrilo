@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Discodrilo API
-  version: 1.1.1
+  version: 1.1.2
   license:
     name: MIT
     identifier: MIT
@@ -10,13 +10,16 @@ info:
     GET /shares), 2 (listado, info, búsqueda, descarga y ZIP), 3 (crear
     carpeta, renombrar, mover, papelera y borrado definitivo), 4 (subida
     reanudable tus y plan de subida) y 5 (previsualización) están completos, y
-    también el aviso de versiones nuevas y la actualización (1.1.1).
+    también el aviso de versiones nuevas (1.1.1).
 
     Convenciones: JSON salvo transferencias; rutas relativas al share
     separadas por "/", raíz ""; tamaños en bytes; fechas RFC 3339 UTC con
     milisegundos (YYYY-MM-DDTHH:MM:SS.sssZ); ids opacos.
     Toda mutación autenticada por cookie exige la cabecera X-CSRF-Token.
     Un share sin acceso responde 403 y un id de share inexistente, 404.
+    En la raíz de un share, los elementos del sistema de Windows
+    (`$RECYCLE.BIN`, `pagefile.sys`…) se tratan como ocultos y crear uno con
+    ese nombre responde INVALID_INPUT (ADR 0033).
     Las mutaciones sobre un montaje de solo lectura responden
     `403 SHARE_READ_ONLY`, también para el admin.
 
@@ -710,10 +713,10 @@ paths:
     get:
       tags: [admin]
       operationId: getUpdates
-      summary: Versión instalada, última publicada y si se puede actualizar desde la web.
+      summary: Versión instalada y última publicada.
       description: |
         Solo admin. No consulta GitHub: devuelve lo guardado en la última consulta
-        (una al día). `installer` se lee en cada petición (ADR 0031).
+        (una al día; ADR 0031).
       responses:
         "200":
           description: Estado de las versiones.
@@ -805,37 +808,6 @@ paths:
         "503":
           $ref: "#/components/responses/Error"
           description: "UPDATE_CHECK_FAILED: GitHub no respondió (reintentable); se conserva lo guardado."
-        default:
-          $ref: "#/components/responses/Error"
-  /admin/updates/install:
-    post:
-      tags: [admin]
-      operationId: installUpdate
-      summary: Pide al script del host que instale la última versión.
-      description: |
-        Solo admin. Deja una señal en `/data/update` y no espera: el servidor se cierra
-        poco después. El resultado se ve en `installer` y en `current_version`.
-      parameters:
-        - $ref: "#/components/parameters/CsrfHeader"
-      responses:
-        "202":
-          description: Petición recibida; `installer.state` es `installing`.
-          headers:
-            Cache-Control:
-              $ref: "#/components/headers/CacheControl"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/UpdateStatus"
-        "401":
-          $ref: "#/components/responses/Error"
-          description: "UNAUTHENTICATED: sin sesión válida."
-        "403":
-          $ref: "#/components/responses/Error"
-          description: "FORBIDDEN: X-CSRF-Token no válido o el usuario no es admin."
-        "409":
-          $ref: "#/components/responses/Error"
-          description: "CONFLICT: no hay versión nueva, no hay script que la instale o ya se está instalando. SETUP_REQUIRED: falta el primer admin."
         default:
           $ref: "#/components/responses/Error"
 
@@ -3282,7 +3254,7 @@ components:
       properties:
         current_version:
           type: string
-          examples: ["1.1.1"]
+          examples: ["1.1.2"]
         enabled:
           type: boolean
           description: Consulta diaria y aviso activados.
@@ -3300,21 +3272,16 @@ components:
           description: La última versión es posterior a la instalada.
         installer:
           type: object
-          description: Script de actualización del host (ADR 0031).
+          deprecated: true
+          description: |
+            Siempre igual. Solo lo leen las páginas de la 1.1.1 que sigan
+            abiertas al actualizar (ADR 0032); se quita en la 1.2.0.
           required: [state, last_result]
           properties:
             state:
-              type: string
-              enum: [none, pinned, ready, installing]
-              description: |
-                `none`: no está instalado; `pinned`: el contenedor usa una versión
-                fija; `ready`: se puede actualizar; `installing`: en marcha.
+              const: none
             last_result:
-              type: [string, "null"]
-              enum: [failed, unchanged, null]
-              description: |
-                `failed`: se volvió a la versión anterior o nadie atendió la
-                petición; `unchanged`: la imagen publicada es la misma.
+              type: "null"
     LatestVersion:
       type: object
       required: [version, published_at, url]

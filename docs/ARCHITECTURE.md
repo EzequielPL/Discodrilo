@@ -64,7 +64,7 @@ toca `/shares` y solo `db` ejecuta SQL.
 | | `text` | Lectura como texto para MCP, incluida la extracción PDF en el hijo. |
 | | `search` | Búsqueda recursiva por nombre sin índice, ≤ 200 resultados y 10 s (ADR 0024). |
 | | `users` | Gestión de usuarios y matriz de permisos; protege al último admin en transacción. |
-| | `updates` | Versión instalada, consulta de la última a GitHub y señales con el script de actualización del host (ADR 0031). |
+| | `updates` | Versión instalada y consulta de la última a GitHub (ADR 0031, 0032). |
 | Mantenimiento | `maintenance` | Tarea Tokio horaria: sesiones caducadas, contadores de bloqueo, purga de papelera a 30 días, subidas abandonadas 24 h y, una vez al día, la versión nueva. |
 
 REST y MCP llaman a los mismos servicios de dominio con el mismo `Principal`, así
@@ -76,8 +76,6 @@ se consultan en cada operación, nunca se guardan en la sesión ni en el token.
 - **`/data/discodrilo.db`** (SQLite): usuarios, permisos por share, sesiones, tokens
   MCP (solo hash), shares conocidos, entradas de papelera, subidas en curso e
   historial de subidas de cada usuario, y la última versión consultada.
-- **`/data/update/`**: señales entre Discodrilo y el script de actualización, y la copia
-  de la base de datos que este hace antes de actualizar.
 - **`<share>/.discodrilo/`**: `uploads/` (staging de subidas) y `trash/` (papelera).
   Está oculto en el listado, la búsqueda, el ZIP y el MCP, y no se puede direccionar.
 - Los archivos subidos o creados heredan `PUID:PGID` y `UMASK` del proceso.
@@ -88,6 +86,8 @@ se consultan en cada operación, nunca se guardan en la sesión ni en el token.
   (`..`, absolutas, `.discodrilo`; `\` solo se rechaza en nombres nuevos, ADR
   0016) y se resuelve con `cap-std` dentro del share.
   Los symlinks que salen del share se listan deshabilitados y no se pueden abrir.
+  En la raíz del share, los elementos del sistema de Windows se tratan como los
+  ocultos (ADR 0033).
   Los montajes `ro` son de solo lectura para todos, incluido el admin.
 - **Sesiones** (ADR 0010, 0023): cookie `HttpOnly`, `SameSite=Lax` y `Secure` solo
   bajo HTTPS, 30 días desde el último uso; cambiar la contraseña cierra las demás.
@@ -97,10 +97,9 @@ se consultan en cada operación, nunca se guardan en la sesión ni en el token.
   toma de `X-Forwarded-For` si la conexión viene de `TRUSTED_PROXIES`.
 - **MCP**: solo `Authorization: Bearer` con un token activo (la cookie nunca vale),
   comprobación de `Origin`, límite de cuerpo y de peticiones simultáneas.
-- **Actualización** (ADR 0031): Discodrilo no tiene acceso a Docker. Solo deja un archivo
-  vacío de significado en `/data/update`; el script del host, opcional, mira que exista y
-  usa siempre la misma imagen y las mismas órdenes. La única petición saliente es la
-  consulta diaria a `api.github.com`, sin credenciales.
+- **Versiones nuevas** (ADR 0031, 0032): Discodrilo avisa, pero no se actualiza ni tiene
+  acceso a Docker. La única petición saliente es la consulta diaria a `api.github.com`,
+  sin credenciales.
 
 ## Frontend (`frontend/src`)
 
@@ -117,5 +116,4 @@ TanStack Virtual, subidas con `tus-js-client` y PDF con `pdf.js`. Diseño:
 binario y compila en cruzado a musl con `cargo-zigbuild` para `amd64` y `arm64`; la
 imagen final es `alpine` con el binario y los datos de zona horaria. CI en cada
 push/PR (`.github/workflows/ci.yml`) y publicación en GHCR con cada tag `v*`
-(`release.yml`). Versiones publicadas: `ROADMAP.md`. `scripts/discodrilo-update.sh`
-actualiza el contenedor desde el host (ADR 0031); no va dentro de la imagen.
+(`release.yml`). Versiones publicadas: `ROADMAP.md`.

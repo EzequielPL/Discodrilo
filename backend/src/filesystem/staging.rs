@@ -21,7 +21,8 @@ use cap_std::fs::{Dir, OpenOptions};
 use tokio::io::AsyncWriteExt;
 
 use super::mutate::{
-    numbered_name, open_or_create_dir, remove_nofollow, rename_noreplace, INTERNAL_DIR,
+    check_not_reserved, numbered_name, open_or_create_dir, remove_nofollow, rename_noreplace,
+    INTERNAL_DIR,
 };
 use super::path::{SharePath, MAX_COMPONENT_BYTES};
 use super::root::{FsError, FsResult, ShareRoot};
@@ -309,9 +310,11 @@ impl ShareRoot {
         }
         let dir = match parents {
             Parents::Create => self.ensure_dirs(&parent),
-            Parents::MustExist => self
-                .resolve(&parent)
-                .and_then(|real| self.open_dir_nofollow(&real)),
+            // Aquí sí se siguen los symlinks internos: el destino puede ser la raíz.
+            Parents::MustExist => self.resolve(&parent).and_then(|real| {
+                check_not_reserved(&real, file_name)?;
+                self.open_dir_nofollow(&real)
+            }),
         };
         let dir = match dir {
             Ok(dir) => dir,
@@ -613,6 +616,7 @@ mod tests {
     #[cfg(unix)]
     mod symlinks {
         use super::*;
+        use crate::filesystem::PathError;
         use std::os::unix::fs::symlink;
 
         #[test]
@@ -641,6 +645,23 @@ mod tests {
                 std::fs::read(tmp.path().join("docs/a.txt")).expect("lee"),
                 b"viejo"
             );
+        }
+
+        #[test]
+        fn a_link_to_the_root_cannot_publish_a_windows_system_name() {
+            let (tmp, root) = fixture();
+            symlink("..", tmp.path().join("docs/raiz")).expect("symlink");
+            staged(&root, &tmp, "s1", b"nuevo");
+            let result = root.publish_staging_into_existing(
+                "s1",
+                &path("docs/raiz/PAGEFILE.SYS"),
+                PublishPolicy::Replace,
+            );
+            assert!(
+                matches!(result, Err(FsError::Path(PathError::SystemName))),
+                "{result:?}"
+            );
+            assert!(!tmp.path().join("PAGEFILE.SYS").exists());
         }
 
         #[test]

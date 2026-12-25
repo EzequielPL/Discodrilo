@@ -230,6 +230,7 @@ fn sample(fx: &ReadFixture) {
     fx.put("peliculas", "series/canción.txt", b"letra");
     fx.put("peliculas", "suelto.txt", b"suelto");
     fx.put("peliculas", ".discodrilo/trash/borrado", b"x");
+    fx.put("peliculas", "$RECYCLE.BIN/borrado", b"x");
 }
 
 #[tokio::test]
@@ -301,7 +302,7 @@ async fn zip_of_selection_and_root() {
     let (_, name) = archive_id(&fx, &fx.viewer, json!(["suelto.txt"])).await;
     assert_eq!(name, "peliculas.zip");
 
-    // La raíz: relativa al share, sin ocultos ni `.discodrilo`.
+    // La raíz: relativa al share, sin ocultos, `.discodrilo` ni `$RECYCLE.BIN`.
     let (id, name) = archive_id(&fx, &fx.viewer, json!(["", "suelto.txt"])).await;
     assert_eq!(name, "peliculas.zip");
     let resp = get_archive(&fx, &fx.viewer, &id).await;

@@ -60,7 +60,7 @@ docker run -d --name discodrilo \
   arrancar; su nombre es el del directorio.
 - Montajes `:ro` se tratan como solo lectura para todos.
 - `/data` contiene la base de datos SQLite (usuarios, permisos, sesiones,
-  tokens) y las señales y la copia de RF-12.
+  tokens).
 
 | Variable | Defecto | Descripción |
 |---|---|---|
@@ -95,8 +95,9 @@ cambiar su contraseña (cierra sus otras sesiones).
 
 ### RF-4 Navegación
 Listado con nombre, tipo, tamaño y fecha; ordenación; selección múltiple;
-migas de pan. Los archivos ocultos (`.*`) no se muestran. Debe funcionar con
-carpetas de miles de elementos.
+migas de pan. Los archivos ocultos (`.*`) no se muestran, ni los elementos del
+sistema de Windows en la raíz de una carpeta compartida (a petición el 2026-12-25,
+ADR 0033). Debe funcionar con carpetas de miles de elementos.
 
 ### RF-5 Subida
 - Archivos y carpetas completas, por botón o arrastrar y soltar.
@@ -148,15 +149,14 @@ los límites se aplican a cada una.
   salvo `overwrite: true`).
 - Sin herramientas de administración.
 
-### RF-12 Aviso de versiones nuevas y actualización
-Añadido a petición el 2026-12-24 (ADR 0031). Solo para el admin.
+### RF-12 Aviso de versiones nuevas
+Añadido a petición el 2026-12-24 (ADR 0031) y reducido al aviso el 2026-12-25 (ADR
+0032). Solo para el admin.
 - Consulta a GitHub una vez al día, y a petición, la última versión publicada. Se
   puede desactivar. No envía datos de archivos ni de usuarios.
 - Si hay una versión nueva, un aviso emergente una vez y una notificación que permanece.
-- Con un script opcional instalado en el host (Linux), un botón «Actualizar» instala la
-  versión nueva; antes copia la base de datos y, si la nueva no responde, vuelve a la
-  anterior. Sin el script se muestran las órdenes. El contenedor nunca tiene acceso a
-  Docker.
+- «Cómo actualizar» muestra las órdenes, que empiezan por guardar una copia de `/data`.
+  Discodrilo no se actualiza a sí mismo y el contenedor nunca tiene acceso a Docker.
 
 ## 6. Requisitos no funcionales
 
@@ -196,9 +196,9 @@ Añadido a petición el 2026-12-24 (ADR 0031). Solo para el admin.
 | Admin › Usuarios | Lista con rol y resumen de permisos |
 | Admin › Usuario | Datos, rol, matriz de permisos (oculta para admin), errores |
 | Mi cuenta | Cambio de contraseña; tokens MCP (crear, copiar una vez, revocar) |
-| Notificaciones | Panel del admin: versión nueva con «Actualizar» o «Cómo actualizar»; vacío; avisos desactivados (añadida a petición el 2026-12-24) |
-| Ajustes | Admin: versión instalada y última, buscar ahora, avisos, si se puede actualizar desde la web (añadida a petición el 2026-12-24) |
-| Actualizar | Órdenes para copiar; confirmación; actualizando; error con vuelta a la anterior (añadida a petición el 2026-12-24) |
+| Notificaciones | Panel del admin: versión nueva con «Cómo actualizar»; vacío; avisos desactivados (añadida a petición el 2026-12-24) |
+| Ajustes | Admin: versión instalada y última, buscar ahora, avisos (añadida a petición el 2026-12-24) |
+| Cómo actualizar | Pasos con órdenes para copiar: copia de `/data`, Compose y `docker run` (añadida a petición el 2026-12-24) |
 | Error | 404; servidor inalcanzable |
 | Avisos (toasts) | Éxito, error e información |
 

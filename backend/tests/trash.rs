@@ -728,6 +728,29 @@ async fn startup_reconciles_every_intermediate_state() {
     );
 }
 
+/// Una entrada borrada antes de reservar los nombres del sistema de Windows no se
+/// restaura en la raíz, pero sigue en la papelera y se purga como las demás.
+#[tokio::test]
+async fn an_old_windows_system_entry_stays_in_the_trash_until_purged() {
+    let fx = EditFixture::new().await;
+    fx.put(".discodrilo/trash/s1", b"uno");
+    let old = row(&fx, "r1", "pagefile.sys", "s1", TrashState::Trashed);
+    trash_db::insert(&fx.app.state.db, &old)
+        .await
+        .expect("inserta");
+    let resp = restore(&fx, &fx.editor, "r1").await;
+    fx.app
+        .assert_error(&resp, StatusCode::BAD_REQUEST, "INVALID_INPUT");
+    assert_eq!(rows(&fx).await[0].state, TrashState::Trashed);
+    assert!(!fx.disk("pagefile.sys").exists());
+    assert_eq!(fx.read(".discodrilo/trash/s1"), b"uno");
+
+    fx.app.advance(Duration::days(31));
+    maintenance::run_once(&fx.app.state).await;
+    assert!(rows(&fx).await.is_empty());
+    assert!(fx.trash_dir_names().is_empty());
+}
+
 #[tokio::test]
 async fn reconciliation_skips_unmounted_and_read_only_shares() {
     let mut fx = EditFixture::new().await;

@@ -29,7 +29,7 @@ export function SettingsPage() {
 function UpdatesSection({ status }: { status: UpdateStatus }) {
   const check = useUpdateAction(api.checkUpdates);
   const notices = useUpdateAction(api.setUpdateNotices);
-  const { latest, installer } = status;
+  const { latest } = status;
   return (
     <Section
       title="Actualizaciones"
@@ -74,30 +74,11 @@ function UpdatesSection({ status }: { status: UpdateStatus }) {
             onChange={(enabled) => notices.mutate(enabled)}
           />
           {notices.isError && <Alert tone="error">{errorMessage(notices.error)}</Alert>}
-          <div className="flex flex-col gap-1 text-sm">
-            <p className="font-medium">
-              Actualizar desde Discodrilo:{" "}
-              {installer.state === "none"
-                ? "no disponible"
-                : installer.state === "pinned"
-                  ? "versión fija"
-                  : "disponible"}
-            </p>
-            <p className="max-w-prose text-muted">{INSTALLER_TEXT[installer.state]}</p>
-          </div>
         </div>
       </div>
     </Section>
   );
 }
-
-const INSTALLER_TEXT = {
-  none: "Instala el script de actualización en el servidor (Linux) para tener un botón «Actualizar» cuando salga una versión nueva. Las órdenes están en «Cómo actualizar» y en el README.",
-  pinned:
-    "El script está instalado, pero tu contenedor usa una versión fija de la imagen. Usa la etiqueta «latest» para poder actualizar desde aquí.",
-  ready: "El script de actualización está instalado. Cuando salga una versión nueva podrás instalarla desde aquí.",
-  installing: "Se está instalando la versión nueva.",
-};
 
 function Item({ label, children }: { label: string; children: ReactNode }) {
   return (

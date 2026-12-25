@@ -1,5 +1,5 @@
-//! Aviso de versiones nuevas y actualización desde la web (RF-12, ADR 0031). GitHub es
-//! aquí un servidor local: las pruebas nunca salen a la red.
+//! Aviso de versiones nuevas (RF-12, ADR 0031). GitHub es aquí un servidor local: las
+//! pruebas nunca salen a la red.
 
 mod common;
 
@@ -19,7 +19,6 @@ use common::{Req, Resp, Session, TestApp, USER_PASSWORD};
 
 const UPDATES: &str = "/api/v1/admin/updates";
 const CHECK: &str = "/api/v1/admin/updates/check";
-const INSTALL: &str = "/api/v1/admin/updates/install";
 
 /// GitHub de mentira: responde lo que se le diga y cuenta las consultas.
 #[derive(Clone)]
@@ -90,16 +89,6 @@ async fn status(app: &TestApp, admin: &Session) -> Value {
 
 async fn check(app: &TestApp, admin: &Session) -> Resp {
     app.send(Req::post(CHECK).session(admin)).await
-}
-
-async fn install(app: &TestApp, admin: &Session) -> Resp {
-    app.send(Req::post(INSTALL).session(admin)).await
-}
-
-fn signal(app: &TestApp, name: &str, text: &str) {
-    let dir = app.data_dir().join("update");
-    std::fs::create_dir_all(&dir).expect("carpeta de señales");
-    std::fs::write(dir.join(name), text).expect("señal");
 }
 
 #[tokio::test]
@@ -267,7 +256,6 @@ async fn only_the_admin_sees_or_changes_anything() {
     let (app, admin, github) = setup().await;
     github.release("v99.0.0");
     check(&app, &admin).await;
-    signal(&app, "agent", "ready\n");
     app.create_user(&admin, "vera", USER_PASSWORD, "user", json!([]))
         .await;
     let vera = app.login_ok("vera", USER_PASSWORD).await;
@@ -276,7 +264,6 @@ async fn only_the_admin_sees_or_changes_anything() {
             Req::get(UPDATES),
             Req::patch(UPDATES).json(json!({ "enabled": false })),
             Req::post(CHECK),
-            Req::post(INSTALL),
         ]
         .map(|req| match session {
             Some(session) => req.session(session),
@@ -292,52 +279,10 @@ async fn only_the_admin_sees_or_changes_anything() {
         app.assert_error(&resp, StatusCode::UNAUTHORIZED, "UNAUTHENTICATED");
     }
     // Sin token CSRF tampoco.
-    let resp = app.send(Req::post(INSTALL).cookie(&admin.token)).await;
+    let resp = app.send(Req::post(CHECK).cookie(&admin.token)).await;
     app.assert_error(&resp, StatusCode::FORBIDDEN, "FORBIDDEN");
     assert_eq!(github.count(), 1);
-    assert!(!app.data_dir().join("update/request").exists());
     assert_eq!(status(&app, &admin).await["enabled"], true);
-}
-
-#[tokio::test]
-async fn installing_leaves_a_signal_for_the_script() {
-    let (app, admin, github) = setup().await;
-    github.release("v99.0.0");
-    check(&app, &admin).await;
-    signal(&app, "agent", "ready\n");
-    signal(&app, "result", "failed\n");
-    assert_eq!(
-        status(&app, &admin).await["installer"],
-        json!({ "state": "ready", "last_result": "failed" })
-    );
-    let resp = install(&app, &admin).await;
-    assert_eq!(resp.status, StatusCode::ACCEPTED, "{}", resp.text());
-    assert_eq!(
-        resp.json()["installer"],
-        json!({ "state": "installing", "last_result": null })
-    );
-    let request = std::fs::read(app.data_dir().join("update/request")).expect("petición");
-    assert_eq!(request, b"install\n");
-    // Una segunda pulsación no la repite.
-    let resp = install(&app, &admin).await;
-    app.assert_error(&resp, StatusCode::CONFLICT, "CONFLICT");
-}
-
-#[tokio::test]
-async fn it_cannot_install_without_a_new_version_or_a_ready_script() {
-    let (app, admin, github) = setup().await;
-    signal(&app, "agent", "ready\n");
-    let resp = install(&app, &admin).await;
-    app.assert_error(&resp, StatusCode::CONFLICT, "CONFLICT");
-    github.release("v99.0.0");
-    check(&app, &admin).await;
-    for (agent, state) in [("pinned\n", "pinned"), ("", "none")] {
-        signal(&app, "agent", agent);
-        assert_eq!(status(&app, &admin).await["installer"]["state"], state);
-        let resp = install(&app, &admin).await;
-        app.assert_error(&resp, StatusCode::CONFLICT, "CONFLICT");
-    }
-    assert!(!app.data_dir().join("update/request").exists());
 }
 
 /// Las restricciones de la tabla: una sola fila, y versión y fecha van juntas.

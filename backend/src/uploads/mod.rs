@@ -38,7 +38,7 @@ use crate::db::uploads::{self as uploads_db, UploadRow};
 use crate::db::{self, users as users_db, Db};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::filesystem::staging::{PublishConflict, PublishPolicy, Published, Staging, TargetState};
-use crate::filesystem::{self, validate_new_name, FsError, SharePath, ShareRoot};
+use crate::filesystem::{self, validate_new_name, FsError, PathError, SharePath, ShareRoot};
 use crate::permissions::Capability;
 use crate::shares::{access, ShareAccess};
 use crate::AppState;
@@ -338,6 +338,8 @@ pub fn is_excluded_name(name: &str) -> bool {
 pub enum PathRejection {
     /// Algún componente es un nombre de sistema excluido.
     Excluded,
+    /// En la raíz, un nombre que usa el sistema de Windows.
+    System,
     /// Ruta mal formada, raíz, componente oculto o nombre no válido (ADR 0025 §1).
     Invalid,
 }
@@ -348,6 +350,7 @@ impl From<PathRejection> for AppError {
             PathRejection::Excluded => AppError::invalid(
                 "Los archivos de sistema (.DS_Store, Thumbs.db, desktop.ini, ._*) no se suben.",
             ),
+            PathRejection::System => PathError::SystemName.into(),
             PathRejection::Invalid => AppError::invalid(
                 "Ruta de destino no válida: cada parte debe ser un nombre válido, sin «..», «\\» ni «.» inicial.",
             ),
@@ -356,12 +359,16 @@ impl From<PathRejection> for AppError {
 }
 
 /// Valida la ruta de destino de una subida: relativa, no vacía, sin componentes
-/// ocultos ni excluidos, y cada componente un nombre nuevo válido.
+/// ocultos, excluidos ni del sistema de Windows, y cada componente un nombre nuevo
+/// válido.
 pub fn target_path(raw: &str) -> Result<SharePath, PathRejection> {
     if raw.split('/').any(is_excluded_name) {
         return Err(PathRejection::Excluded);
     }
-    let path = SharePath::parse(raw).map_err(|_| PathRejection::Invalid)?;
+    let path = SharePath::parse(raw).map_err(|error| match error {
+        PathError::System => PathRejection::System,
+        _ => PathRejection::Invalid,
+    })?;
     if path.is_root() {
         return Err(PathRejection::Invalid);
     }
@@ -457,8 +464,11 @@ async fn owned(state: &AppState, principal: &Principal, id: &str) -> AppResult<U
 }
 
 fn stored_path(row: &UploadRow) -> AppResult<SharePath> {
-    SharePath::parse(&row.target_path)
-        .map_err(|_| AppError::internal(format!("ruta guardada no válida en la subida {}", row.id)))
+    SharePath::parse(&row.target_path).map_err(|error| match error {
+        // Empezada con una versión anterior, que aún la admitía.
+        PathError::System => PathError::SystemName.into(),
+        _ => AppError::internal(format!("ruta guardada no válida en la subida {}", row.id)),
+    })
 }
 
 async fn free_space(state: &AppState, share_name: &str) -> AppResult<Option<u64>> {
@@ -590,13 +600,14 @@ async fn publish(
     from: UploadState,
     policy: Policy,
 ) -> AppResult<UploadRow> {
+    // Antes de cambiar el estado: si la ruta no vale, la subida aún se puede cancelar.
+    let target = stored_path(row)?;
     if !uploads_db::begin_commit(&state.db, &row.id, from, policy).await? {
         return Err(AppError::conflict(
             "La subida cambió de estado; consulta su estado.",
         ));
     }
     let staging = row.staging_name.clone();
-    let target = stored_path(row)?;
     let result = access
         .run(move |root| root.publish_staging(&staging, &target, policy.into()))
         .await;
@@ -992,7 +1003,7 @@ pub async fn plan(
     for (index, file) in files.iter().enumerate() {
         statuses.push(match target_path(&file.path) {
             Err(PathRejection::Excluded) => Some(PlanStatus::Excluded),
-            Err(PathRejection::Invalid) => Some(PlanStatus::Invalid),
+            Err(PathRejection::Invalid | PathRejection::System) => Some(PlanStatus::Invalid),
             Ok(path) if active.contains(&path.to_string()) => Some(PlanStatus::InProgress),
             Ok(path) => {
                 to_check.push((index, path));
@@ -1456,6 +1467,11 @@ mod tests {
                 "{excluded}"
             );
         }
+        assert_eq!(
+            target_path("$recycle.bin/a.txt"),
+            Err(PathRejection::System)
+        );
+        assert!(target_path("copia/$RECYCLE.BIN/a.txt").is_ok());
         for invalid in [
             "",
             "/abs.txt",

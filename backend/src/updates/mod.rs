@@ -1,16 +1,11 @@
-//! Aviso de versiones nuevas y actualización desde la web (RF-12, ADR 0031). Solo
-//! para el admin. Discodrilo no descarga ni instala nada: pregunta a GitHub cuál es la
-//! última versión y, si el host tiene el script de actualización, le deja una señal.
+//! Aviso de versiones nuevas (RF-12, ADR 0031 y 0032). Solo para el admin. Discodrilo no
+//! descarga ni instala nada: solo pregunta a GitHub cuál es la última versión.
 
 pub mod github;
-pub mod installer;
 mod version;
-
-use std::time::SystemTime;
 
 use time::{Duration, OffsetDateTime};
 
-pub use installer::{InstallResult, Installer, InstallerState};
 pub use version::Version;
 
 use crate::auth::Principal;
@@ -43,7 +38,6 @@ pub struct UpdateStatus {
     pub latest: Option<Latest>,
     /// La última versión es posterior a la que se ejecuta.
     pub available: bool,
-    pub installer: Installer,
 }
 
 fn require_admin(principal: &Principal) -> AppResult<()> {
@@ -93,41 +87,8 @@ pub async fn check_if_due(state: &AppState) -> AppResult<()> {
     Ok(())
 }
 
-/// Pide al script del host que actualice. El botón solo existe si hay una versión
-/// nueva y un script que pueda instalarla, y aquí se comprueba lo mismo.
-pub async fn install(state: &AppState, principal: &Principal) -> AppResult<UpdateStatus> {
-    require_admin(principal)?;
-    let current = load(state).await?;
-    if !current.available {
-        return Err(AppError::conflict("No hay ninguna versión nueva."));
-    }
-    match current.installer.state {
-        InstallerState::Ready => {}
-        InstallerState::Installing => {
-            return Err(AppError::conflict("La actualización ya está en marcha."));
-        }
-        InstallerState::None | InstallerState::Pinned => {
-            return Err(AppError::conflict(
-                "Esta instalación no se puede actualizar desde aquí.",
-            ));
-        }
-    }
-    let data_dir = state.config.data_dir.clone();
-    tokio::task::spawn_blocking(move || installer::request(&data_dir))
-        .await
-        .map_err(AppError::internal)?
-        .map_err(AppError::internal)?;
-    tracing::info!("actualización solicitada");
-    load(state).await
-}
-
 async fn load(state: &AppState) -> AppResult<UpdateStatus> {
     let row = updates_db::get(&state.db).await?;
-    let data_dir = state.config.data_dir.clone();
-    let installer =
-        tokio::task::spawn_blocking(move || installer::read(&data_dir, SystemTime::now()))
-            .await
-            .map_err(AppError::internal)?;
     let available = row
         .latest
         .as_ref()
@@ -143,7 +104,6 @@ async fn load(state: &AppState) -> AppResult<UpdateStatus> {
             published_at,
         }),
         available,
-        installer,
     })
 }
 

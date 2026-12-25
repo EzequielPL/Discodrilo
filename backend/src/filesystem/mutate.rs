@@ -8,6 +8,9 @@
 //!   mueve o borra como enlace (ADR 0007).
 //! - Nunca se sobrescribe: `renameat2(RENAME_NOREPLACE)` en Linux y, donde no se
 //!   admite, comprobación justo antes del `rename`.
+//! - En la raíz del share, los elementos del sistema de Windows no existen y sus
+//!   nombres no se pueden usar. Se comprueba antes de tocar el disco y con la carpeta
+//!   real, porque a la raíz también se llega por un symlink interno.
 //! - Los archivos y carpetas nuevos heredan PUID/PGID (el proceso ya corre con
 //!   ellos) y el `UMASK` del proceso.
 
@@ -17,8 +20,8 @@ use std::path::{Path, PathBuf};
 use cap_fs_ext::DirExt;
 use cap_std::fs::Dir;
 
-use super::path::{validate_new_name, SharePath};
-use super::root::{entry_from, Entry, FsError, FsResult, ShareRoot};
+use super::path::{validate_new_name, PathError, SharePath};
+use super::root::{entry_from, is_system_in, Entry, FsError, FsResult, ShareRoot};
 
 /// Carpeta interna de Discodrilo dentro de cada share (oculta, ADR 0007).
 pub const INTERNAL_DIR: &str = ".discodrilo";
@@ -42,6 +45,9 @@ impl ShareRoot {
             return Err(FsError::Forbidden);
         };
         let parent_real = self.resolve(&parent)?;
+        if is_system_in(&parent_real, name) {
+            return Err(FsError::NotFound);
+        }
         let parent_dir = self.open_dir_nofollow(&parent_real)?;
         // Debe existir (como archivo, carpeta o enlace).
         parent_dir.symlink_metadata(name)?;
@@ -80,7 +86,8 @@ impl ShareRoot {
     /// Crea la carpeta `name` dentro de `parent`.
     pub fn create_dir(&self, parent: &SharePath, name: &str) -> FsResult<Entry> {
         validate_new_name(name)?;
-        let (dir, _) = self.open_target_dir(parent)?;
+        let (dir, real) = self.open_target_dir(parent)?;
+        check_not_reserved(&real, name)?;
         dir.create_dir(name)?;
         let path = parent.child(name)?;
         let metadata = dir.symlink_metadata(name)?;
@@ -95,6 +102,7 @@ impl ShareRoot {
         if located.name == new_name {
             return Ok(path.clone());
         }
+        check_not_reserved(&located.parent_real, new_name)?;
         let case_only = located.name.to_lowercase() == new_name.to_lowercase();
         rename_noreplace(
             &located.parent,
@@ -110,6 +118,7 @@ impl ShareRoot {
     pub fn move_to(&self, path: &SharePath, destination: &SharePath) -> FsResult<SharePath> {
         let located = self.locate(path)?;
         let (target, target_real) = self.open_target_dir(destination)?;
+        check_not_reserved(&target_real, &located.name)?;
         // Una carpeta no puede ir dentro de sí misma ni de sus descendientes.
         let source_real = normalized(&located.parent_real.join(&located.name));
         let target_real = normalized(&target_real);
@@ -310,6 +319,15 @@ pub fn numbered_name(name: &str, attempt: u32) -> String {
         Some(dot) if dot > 0 => format!("{}{suffix}{}", &name[..dot], &name[dot..]),
         _ => format!("{name}{suffix}"),
     }
+}
+
+/// Rechaza un nombre nuevo que el sistema de Windows usa en la carpeta `real`, ya
+/// resuelta. Los sufijos (« (1)», « (restaurado)») nunca producen uno de ellos.
+pub(super) fn check_not_reserved(real: &Path, name: &str) -> FsResult<()> {
+    if is_system_in(real, name) {
+        return Err(PathError::SystemName.into());
+    }
+    Ok(())
 }
 
 fn is_same_or_inside(candidate: &Path, ancestor: &Path) -> bool {
@@ -525,6 +543,48 @@ mod tests {
         ));
     }
 
+    /// En `folder`, que es la raíz del share, no se puede crear nada con un nombre del
+    /// sistema de Windows, y el intento no deja rastro.
+    fn assert_reserved(tmp: &tempfile::TempDir, root: &ShareRoot, folder: &SharePath) {
+        let reserved = |result: FsResult<()>| {
+            assert!(
+                matches!(result, Err(FsError::Path(PathError::SystemName))),
+                "{result:?}"
+            );
+        };
+        let suelto = folder.child("suelto.txt").expect("ruta");
+        reserved(root.create_dir(folder, "$recycle.bin").map(drop));
+        reserved(root.rename(&suelto, "PageFile.sys").map(drop));
+        reserved(root.move_to(&path("docs/Config.Msi"), folder).map(drop));
+        let mut names: Vec<_> = std::fs::read_dir(tmp.path())
+            .expect("lee")
+            .map(|e| e.expect("e").file_name().into_string().expect("utf-8"))
+            .collect();
+        names.sort();
+        assert_eq!(names, ["docs", "otra", "suelto.txt"]);
+        assert!(tmp.path().join("docs/Config.Msi").exists());
+    }
+
+    #[test]
+    fn windows_system_names_are_reserved_only_in_the_root() {
+        let (tmp, root) = fixture();
+        std::fs::write(tmp.path().join("suelto.txt"), b"x").expect("archivo");
+        root.create_dir(&path("docs"), "Config.Msi").expect("crea");
+        assert_reserved(&tmp, &root, &SharePath::root());
+
+        // En una subcarpeta son nombres normales, también al restaurar.
+        root.rename(&path("docs/a.txt"), "pagefile.sys")
+            .expect("renombra");
+        root.move_to(&path("docs/pagefile.sys"), &path("otra"))
+            .expect("mueve");
+        root.move_to_trash(&path("otra/pagefile.sys"), "t1")
+            .expect("papelera");
+        let restored = root
+            .restore_from_trash("t1", &path("otra/pagefile.sys"))
+            .expect("restaura");
+        assert_eq!(restored.to_string(), "otra/pagefile.sys");
+    }
+
     #[test]
     fn trash_round_trip_with_conflicts_and_missing_parents() {
         let (tmp, root) = fixture();
@@ -678,6 +738,28 @@ mod tests {
                 deleted > 0 && created > 0,
                 "{deleted} borrados, {created} creadas"
             );
+        }
+
+        #[test]
+        fn windows_system_names_are_reserved_through_a_link_to_the_root() {
+            let (tmp, root) = fixture();
+            std::fs::write(tmp.path().join("suelto.txt"), b"x").expect("archivo");
+            std::fs::create_dir(tmp.path().join("docs/Config.Msi")).expect("dir");
+            symlink("..", tmp.path().join("docs/raiz")).expect("symlink");
+            assert_reserved(&tmp, &root, &path("docs/raiz"));
+
+            // Los que ya están no se pueden tocar por el enlace.
+            std::fs::write(tmp.path().join("pagefile.sys"), b"x").expect("archivo");
+            let system = path("docs/raiz/pagefile.sys");
+            for result in [
+                root.rename(&system, "x").map(drop),
+                root.move_to(&system, &path("otra")).map(drop),
+                root.move_to_trash(&system, "t1"),
+                root.delete_permanently(&system),
+            ] {
+                assert!(matches!(result, Err(FsError::NotFound)), "{result:?}");
+            }
+            assert!(tmp.path().join("pagefile.sys").exists());
         }
 
         #[test]

@@ -156,6 +156,7 @@ fn asset_content_types() {
         ("assets/index-abc.js", "text/javascript"),
         ("assets/index-abc.css", "text/css"),
         ("logo.svg", "image/svg+xml"),
+        ("favicon.svg", "image/svg+xml"),
         ("index.html", "text/html"),
         ("sin-extension", "application/octet-stream"),
     ] {

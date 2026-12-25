@@ -62,7 +62,6 @@ pub fn router(state: AppState) -> Router<AppState> {
             get(updates::get_status).patch(updates::patch_settings),
         )
         .route("/admin/updates/check", post(updates::check))
-        .route("/admin/updates/install", post(updates::install))
         .route("/shares", get(shares::list_shares))
         .route("/shares/{share_id}/entries", get(files::list_entries))
         .route("/shares/{share_id}/info", get(files::entry_info))

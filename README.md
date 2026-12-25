@@ -44,7 +44,7 @@ y oscuro según el sistema y usable en el móvil.
 - Usuarios y permisos por carpeta (`ninguno`, `ver`, `editar`) gestionados desde
   la web.
 - Servidor MCP en `/mcp` con tokens personales.
-- Aviso al admin cuando hay una versión nueva y, si quieres, actualización con un botón.
+- Aviso al admin cuando hay una versión nueva, con los pasos para actualizar.
 
 **Qué no hace (v1):** SMB/WebDAV, HTTPS propio, enlaces públicos, registro
 abierto, reproducción de vídeo/audio, miniaturas, cuotas ni sincronización de
@@ -142,6 +142,9 @@ datos). No hay más volúmenes ni puertos.
 - Los **ocultos** (nombres que empiezan por `.`) no se muestran ni se pueden abrir
   por ruta directa, y no se pueden crear nombres que empiecen por `.`. Ahí vive
   `.discodrilo/`, la carpeta interna de cada share (papelera y subidas en curso).
+- **Un disco entero de Windows** (`-v 'D:\:/shares/Disco D'`): lo que Windows guarda en su
+  raíz (`$RECYCLE.BIN`, `System Volume Information`, `pagefile.sys`…) tampoco se muestra ni
+  se puede abrir, y no se pueden crear ahí elementos con esos nombres.
 - **Symlinks**: los que apuntan dentro del mismo share funcionan como su destino;
   los que salen del share, están rotos o apuntan a algo oculto se muestran
   **deshabilitados** y nunca se siguen (tampoco se revela su destino).
@@ -510,100 +513,105 @@ para cada versión y `latest` para la última versión final.
 nueva, avisa a los admins en «Notificaciones». Es la única conexión que hace hacia fuera y
 no envía datos de tus archivos ni usuarios. Se desactiva en «Ajustes».
 
-### Con el script (Linux)
-
-En el servidor donde está Docker:
-
-```bash
-curl -fsSLO https://raw.githubusercontent.com/EzequielPL/Discodrilo/v1.1.1/scripts/discodrilo-update.sh
-sudo sh discodrilo-update.sh              # actualiza ahora
-sudo sh discodrilo-update.sh --install    # opcional: activa el botón «Actualizar» en la web
-```
-
-Descarga la imagen, crea un contenedor con la misma configuración (vale para `docker run`,
-Compose y Portainer), guarda una copia de la base de datos en `/data/update/backup` y los
-cambia. Si la versión nueva no responde en dos minutos, vuelve sola a la anterior con sus
-datos. Si tienes varios contenedores de Discodrilo, añade el nombre al final.
-
-Con `--install` se copia en `/usr/local/sbin` y systemd (o cron) lo ejecuta como root cada
-minuto, solo para ver si un admin ha pulsado «Actualizar» en Discodrilo. El contenedor no
-recibe acceso a Docker: deja una señal en `/data/update` y el script instala siempre la
-imagen oficial `latest`. Para ver qué ha hecho, `journalctl -u discodrilo-update` (con
-cron, `/var/log/discodrilo-update.log`). Para quitarlo:
+**1. Guarda una copia de `/data`.** Una versión anterior no arranca con una base de datos ya
+migrada por otra más nueva: sin la copia no hay vuelta atrás. Si la carpeta
+`discodrilo-copia` ya existe, usa otro nombre. Si tu contenedor no se llama `discodrilo`
+(míralo con `docker ps`), cambia el nombre en las órdenes.
 
 ```bash
-sudo sh /usr/local/sbin/discodrilo-update --uninstall
+docker stop discodrilo
+docker cp discodrilo:/data discodrilo-copia
 ```
 
-No cambia nada y dice por qué si el contenedor usa una versión fija en lugar de `latest`,
-si `/data` no tiene un volumen con nombre ni una carpeta del host, o si se creó con `--rm`,
-`--link` o Swarm. Necesita `curl` y no sirve con Docker sin root (*rootless*). El script
-instalado no se actualiza solo: para renovarlo, descarga el nuevo y repite `--install`.
+**2. Actualiza**, según cómo lo instalaste. Las órdenes valen igual en Linux y en Windows. Si
+usas una versión fija (`:1.2.3`) en lugar de `latest`, cambia antes el número.
 
-### A mano
+Con Compose, en la carpeta de `compose.yaml`:
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+Con `docker run` o Docker Desktop:
 
 ```bash
 docker pull ghcr.io/ezequielpl/discodrilo:latest
-docker stop discodrilo && docker rm discodrilo
-docker run -d --name discodrilo …            # mismo comando que al instalar
+docker rename discodrilo discodrilo-anterior
+```
 
-# o con Compose
-docker compose pull && docker compose up -d
+Después repite el `docker run` que usaste al instalar, con las mismas carpetas y el mismo
+volumen de `/data`. Si no lo guardaste, `docker inspect discodrilo-anterior` muestra los
+puertos, las carpetas y las variables. Cuando compruebes que todo funciona, borra el
+anterior; si no, la próxima vez ese nombre estará ocupado:
+
+```bash
+docker rm discodrilo-anterior
 ```
 
 Los datos están en el volumen de `/data` y en tus carpetas, no en el contenedor:
 recrearlo no pierde nada. Las **migraciones de la base de datos se aplican solas
-al arrancar**. Haz antes una copia de `/data` (abajo): una versión anterior no
-arranca con una base de datos ya migrada por otra más nueva, así que para volver
-atrás hay que restaurar la copia. Para no actualizar sin querer, fija una versión
+al arrancar**. Para no actualizar sin querer, fija una versión
 (`ghcr.io/ezequielpl/discodrilo:1.2.3`) en lugar de `latest`.
 
 `docker stop` es seguro: Discodrilo deja de aceptar conexiones, espera a las
 peticiones en curso unos segundos y cierra la base de datos. Las subidas cortadas
 se reanudan después.
 
+**Si instalaste el script de la 1.1.1.** Desde la 1.1.2 no se actualiza desde la web y el
+script ya no se distribuye. En la 1.1.1, «Cómo actualizar» lo descarga de una dirección que
+ya no existe: sigue los pasos de arriba. Si activaste el botón, quítalo del servidor (con el
+nombre del contenedor al final si tienes varios):
+
+```bash
+sudo sh /usr/local/sbin/discodrilo-update --uninstall
+```
+
+Después, la carpeta `/data/update` ya no se usa. Contiene la copia que hizo el script antes de
+la última actualización: bórrala cuando la versión nueva te funcione.
+
 ## Copia de seguridad
 
 `/data` contiene la base de datos SQLite (`discodrilo.db` y, mientras funciona,
-`discodrilo.db-wal` y `discodrilo.db-shm`) y la carpeta `update/`, con las señales del
-script de actualización y la copia de la base de datos que hace antes de actualizar.
-Guarda usuarios y hashes de contraseñas, permisos, sesiones, hashes de los tokens MCP y
-los registros de la papelera y de las subidas en curso. Trátala como algo privado.
+`discodrilo.db-wal` y `discodrilo.db-shm`): usuarios y hashes de contraseñas, permisos,
+sesiones, hashes de los tokens MCP y los registros de la papelera y de las subidas en
+curso. Trátala como algo privado.
 
 **No** contiene tus archivos: lo que hay en `/shares` (incluidas la papelera y
 las subidas en curso de cada `.discodrilo/`) se copia aparte, con tu sistema de
 copias habitual.
 
 La copia segura se hace **con el contenedor parado** (copiar la base de datos en
-marcha puede dar una copia inconsistente):
+marcha puede dar una copia inconsistente). Usa una carpeta nueva cada vez:
 
 ```bash
 docker stop discodrilo
-docker run --rm --volumes-from discodrilo -v "$PWD":/backup alpine \
-  tar czf /backup/discodrilo-data-$(date +%F).tar.gz -C /data .
+docker cp discodrilo:/data discodrilo-copia
 docker start discodrilo
 ```
 
-Si `/data` es una carpeta del host (`-v /srv/discodrilo:/data`), basta
-`docker stop discodrilo && cp -a /srv/discodrilo /copias/discodrilo-$(date +%F) &&
-docker start discodrilo`. Copia siempre la carpeta entera: los archivos `-wal` y
-`-shm` forman parte de la base de datos.
+Copia siempre la carpeta entera: los archivos `-wal` y `-shm` forman parte de la base de
+datos.
 
-**Restaurar:**
+**Restaurar.** Se sustituye la base de datos actual por la de la copia. Antes comprueba que
+estás en la carpeta donde se guardó y que `discodrilo-copia` contiene `discodrilo.db`.
+Ejecuta las órdenes de una en una y no sigas si alguna falla; la segunda guarda los datos
+actuales en `discodrilo-actual`, por si acaso.
 
 ```bash
 docker stop discodrilo
-docker run --rm --volumes-from discodrilo -v "$PWD":/backup alpine \
-  sh -c 'rm -rf /data/* && tar xzf /backup/discodrilo-data-AAAA-MM-DD.tar.gz -C /data'
+docker cp discodrilo:/data discodrilo-actual
+docker run --rm --volumes-from discodrilo --entrypoint sh ghcr.io/ezequielpl/discodrilo:latest -c "rm -f /data/discodrilo.db*"
+docker cp discodrilo-copia/. discodrilo:/data
 docker start discodrilo
 ```
 
 Al arrancar, Discodrilo vuelve a dar `/data` a `PUID:PGID` y concilia la
 papelera y las subidas con lo que hay en disco.
 
-Para volver a la versión anterior a la última actualización hecha con el script, para el
-contenedor, sustituye `discodrilo.db*` por los de `/data/update/backup` y créalo de nuevo
-con la versión anterior (`ghcr.io/ezequielpl/discodrilo:X.Y.Z`).
+**Volver a la versión anterior.** Crea de nuevo el contenedor con la versión de antes
+(`ghcr.io/ezequielpl/discodrilo:X.Y.Z`) y restaura la copia. Si no arranca hasta que la
+restaures, es normal: la base de datos es de una versión más nueva.
 
 ## Desarrollo local
 
@@ -613,8 +621,7 @@ Requisitos: Rust estable (ver `rust-toolchain.toml`), Node 22.
 backend/      Rust (axum, tokio, sqlx) — API REST, MCP y SPA embebida en un binario
 frontend/     React + Vite + TypeScript + Tailwind
 docs/         Requisitos, arquitectura, contratos (api/), decisiones (decisions/)
-scripts/      Script de actualización para el host
-tests/        End-to-end (Playwright), script de actualización y aceptación
+tests/        End-to-end (Playwright) y aceptación
 .github/      CI y publicación en GHCR
 ```
 
@@ -654,9 +661,6 @@ temporales): compila el frontend (`npm run build`) y el backend
 (`cargo build -p discodrilo`) y ejecuta
 `cd tests/e2e && npm ci && npx playwright install chromium && npm test`.
 Detalles en [`tests/e2e/README.md`](tests/e2e/README.md).
-
-**Script de actualización**: `sh tests/update/run.sh IMAGEN` lo prueba con Docker, Compose
-y systemd de verdad. Está pensado para la CI: instala y quita el temporizador del equipo.
 
 **Capturas de este README.** Se generan con Playwright sobre la aplicación real
 con datos de ejemplo (shares «Películas», «Documentos» y «Fotos», admin `ana`):

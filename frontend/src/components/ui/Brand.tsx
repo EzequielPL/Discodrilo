@@ -1,18 +1,42 @@
 /**
  * Logotipo completo: el símbolo y el nombre en un solo SVG (ADR 0027 §88). Va en
  * línea y no como `<img>` para que el nombre siga el color del tema. El símbolo es
- * el mismo dibujo que `public/logo.svg`; el nombre, trazados de Geist 700.
+ * el mismo dibujo que `public/logo.svg`; el nombre, trazados de Geist 700. El agua ya
+ * va trazada con las esquinas del marco: sin `clipPath`, cuyo `id` se repetiría al
+ * pintar el logotipo más de una vez en la página.
  */
 export function Brand() {
   return (
     <svg viewBox="0 0 322 80" role="img" aria-label="discodrilo" className="h-8 w-auto shrink-0">
       <rect width="80" height="80" rx="20" fill="#193c2b" />
-      <path
-        d="M9 49L19 29L28 34L39 20L49 30L58 25L70 35L73 46L49 46L43 52L71 53L63 63L29 63L18 56Z"
+      <g
+        transform="translate(-8.4 -17) scale(2.017)"
         fill="#5cd99a"
+        stroke="#10271b"
+        strokeWidth="1.4"
+      >
+        <path d="M12 31v-4.5a5.5 5.5 0 0 1 11 0h2a5.5 5.5 0 0 1 11 0V31Q41 34 36 40H12Q7 34 12 31Z" />
+        <g stroke="none">
+          <g fill="#fff">
+            <circle cx="17.5" cy="26.5" r="3.6" />
+            <circle cx="30.5" cy="26.5" r="3.6" />
+          </g>
+          <g fill="#10271b">
+            <circle cx="18.2" cy="25.9" r="2" />
+            <circle cx="29.8" cy="25.9" r="2" />
+          </g>
+        </g>
+        <rect x="9" y="29.5" width="30" height="12" rx="6" />
+        <path d="M18 33.5l.5 1m11.5-1-.5 1" strokeWidth="2.3" strokeLinecap="round" />
+      </g>
+      <path
+        d="M0 59.46Q8.5 56.95 17 61Q27.5 66 38 61Q48.5 56 59 61Q69.49 65.99 79.97 61.01A20 20 0 0 1 60 80H20A20 20 0 0 1 0 60Z"
+        fill="#1f7a50"
       />
-      <circle cx="57" cy="36" r="3" fill="#10271b" />
-      <path d="M51 46L56 51L61 46L66 51L71 46" fill="#fff" />
+      <path
+        d="M0 58.1Q8.78 55.65 17.56 59.83Q27.5 64.56 37.44 59.83Q48.5 54.56 59.56 59.83Q69.5 64.56 79.44 59.83L80 59.57V60A20 20 0 0 1 79.84 62.5Q69.14 67.27 58.44 62.17Q48.5 57.44 38.56 62.17Q27.5 67.44 16.44 62.17Q8.23 58.26 .02 60.81A20 20 0 0 1 0 60Z"
+        fill="#8fdcb4"
+      />
       <path className="fill-fg" d={NAME} />
     </svg>
   );

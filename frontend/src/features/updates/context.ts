@@ -7,8 +7,6 @@ export interface UpdatesApi {
   setPanelOpen: (open: boolean) => void;
   /** Diálogo «Cómo actualizar». */
   showHowTo: () => void;
-  /** Diálogo para confirmar la actualización desde aquí. */
-  confirmInstall: () => void;
 }
 
 export const UpdatesContext = createContext<UpdatesApi | null>(null);

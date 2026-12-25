@@ -3,7 +3,8 @@
 //! Llega separada por `/` y la raíz es `""`. Se rechazan rutas absolutas, `..`,
 //! componentes vacíos o `.`, NUL y cualquier componente que empiece por `.`
 //! (incluido `.discodrilo`). `\` es un carácter válido de un nombre existente
-//! (ADR 0016).
+//! (ADR 0016). Tampoco se aceptan, en la raíz, los elementos del sistema de Windows
+//! que aparecen al compartir un disco entero.
 
 use std::fmt;
 use std::path::PathBuf;
@@ -16,14 +17,36 @@ pub const MAX_COMPONENT_BYTES: usize = 255;
 /// Longitud máxima de una ruta completa en bytes.
 pub const MAX_PATH_BYTES: usize = 4096;
 
+/// Lo que Windows guarda en la raíz de un disco. Solo nombres inequívocos: nada que
+/// una persona pueda haber creado («Recovery», «Windows»…).
+const SYSTEM_ROOT_NAMES: [&str; 13] = [
+    "$RECYCLE.BIN",
+    "System Volume Information",
+    "$WinREAgent",
+    "$SysReset",
+    "$Windows.~BT",
+    "$Windows.~WS",
+    "Config.Msi",
+    "msdownld.tmp",
+    "pagefile.sys",
+    "hiberfil.sys",
+    "swapfile.sys",
+    "DumpStack.log",
+    "DumpStack.log.tmp",
+];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PathError {
     /// Formato inválido (absoluta, `..`, vacíos, NUL, demasiado larga).
     Invalid,
     /// Algún componente está oculto: se responde como inexistente (ADR 0024).
     Hidden,
+    /// Elemento del sistema de Windows: se responde como inexistente.
+    System,
     /// Nombre nuevo no válido (ADR 0025).
     InvalidName,
+    /// Nombre nuevo que, en la raíz, usa el sistema de Windows.
+    SystemName,
 }
 
 impl From<PathError> for AppError {
@@ -33,7 +56,12 @@ impl From<PathError> for AppError {
             PathError::InvalidName => AppError::invalid(
                 "Nombre no válido: no puede estar vacío, empezar por «.» ni contener «/» o «\\».",
             ),
-            PathError::Hidden => AppError::new(ErrorCode::NotFound, "No existe."),
+            PathError::SystemName => AppError::invalid(
+                "Nombre no válido: en la raíz de un disco, Windows lo usa para el sistema.",
+            ),
+            PathError::Hidden | PathError::System => {
+                AppError::new(ErrorCode::NotFound, "No existe.")
+            }
         }
     }
 }
@@ -75,6 +103,9 @@ impl SharePath {
         if hidden {
             return Err(PathError::Hidden);
         }
+        if is_system_entry(true, &components[0]) {
+            return Err(PathError::System);
+        }
         Ok(Self { components })
     }
 
@@ -98,13 +129,17 @@ impl SharePath {
         })
     }
 
-    /// Hijo con un nombre leído del disco. Los nombres ocultos no se aceptan.
+    /// Hijo con un nombre leído del disco. No se aceptan los nombres ocultos ni, en
+    /// la raíz, los del sistema de Windows.
     pub fn child(&self, name: &str) -> Result<Self, PathError> {
         if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\0']) {
             return Err(PathError::Invalid);
         }
         if is_hidden_name(name) {
             return Err(PathError::Hidden);
+        }
+        if is_system_entry(self.is_root(), name) {
+            return Err(PathError::System);
         }
         let mut components = self.components.clone();
         components.push(name.to_owned());
@@ -142,6 +177,16 @@ pub fn validate_new_name(name: &str) -> Result<(), PathError> {
 /// Nombre oculto: empieza por `.` (RF-4; incluye `.discodrilo`).
 pub fn is_hidden_name(name: &str) -> bool {
     name.starts_with('.')
+}
+
+/// ¿`name` es un elemento del sistema de Windows? Solo lo es en la raíz de un share
+/// (o como share): en una subcarpeta es un nombre normal. `in_root` debe referirse a
+/// la carpeta real, porque a la raíz también se llega por un symlink interno.
+pub(super) fn is_system_entry(in_root: bool, name: &str) -> bool {
+    in_root
+        && SYSTEM_ROOT_NAMES
+            .iter()
+            .any(|system| system.eq_ignore_ascii_case(name))
 }
 
 #[cfg(test)]
@@ -198,6 +243,32 @@ mod tests {
     fn hidden_components_are_not_found() {
         for raw in [".discodrilo", ".discodrilo/trash", "a/.oculto/b", ".env"] {
             assert_eq!(SharePath::parse(raw), Err(PathError::Hidden), "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn windows_system_entries_are_reserved_only_in_the_root() {
+        for name in SYSTEM_ROOT_NAMES {
+            for name in [name.to_owned(), name.to_lowercase(), name.to_uppercase()] {
+                assert_eq!(SharePath::parse(&name), Err(PathError::System), "{name}");
+                assert_eq!(
+                    SharePath::parse(&format!("{name}/x")),
+                    Err(PathError::System),
+                    "{name}"
+                );
+                assert_eq!(SharePath::root().child(&name), Err(PathError::System));
+                let below = SharePath::parse(&format!("copia/{name}")).expect("subcarpeta");
+                assert_eq!(below.parent().expect("padre").child(&name), Ok(below));
+            }
+        }
+        for name in [
+            "Recovery",
+            "Windows",
+            "Program Files",
+            "pagefile.sys (1)",
+            "RECYCLE.BIN",
+        ] {
+            assert!(SharePath::parse(name).is_ok(), "{name}");
         }
     }
 

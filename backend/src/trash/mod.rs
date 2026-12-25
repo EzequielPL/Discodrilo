@@ -15,7 +15,7 @@ use crate::auth::Principal;
 use crate::db::trash::{self as trash_db, Position, TrashRow};
 use crate::db::{self, Db};
 use crate::error::{AppError, AppResult};
-use crate::filesystem::{EntryKind, FsError, SharePath, ShareRoot};
+use crate::filesystem::{EntryKind, FsError, PathError, SharePath, ShareRoot};
 use crate::permissions::{check, Capability, Level};
 use crate::shares::manage::{item_path, validate_batch, ItemOutcome};
 use crate::shares::{access, accessible_ids, ShareAccess};
@@ -366,10 +366,17 @@ pub async fn restore(
 ) -> AppResult<Restored> {
     let access = access(state, principal, share_id, Capability::Restore).await?;
     // La ruta original se validó al borrar; se vuelve a validar por si acaso.
-    let Some(row) = trash_db::get(&state.db, entry_id).await? else {
+    let Some(row) = trash_db::get(&state.db, entry_id)
+        .await?
+        .filter(|row| row.share_id == share_id)
+    else {
         return Err(AppError::not_found());
     };
-    let original = SharePath::parse(&row.original_path).map_err(|_| AppError::not_found())?;
+    let original = SharePath::parse(&row.original_path).map_err(|error| match error {
+        // Borrado con una versión anterior, que aún lo mostraba: sigue en la papelera.
+        PathError::System => PathError::SystemName.into(),
+        _ => AppError::not_found(),
+    })?;
     let Some(row) =
         trash_db::begin_restore(&state.db, share_id, entry_id, &row.original_path).await?
     else {

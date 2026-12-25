@@ -1,14 +1,13 @@
-//! Versión instalada, aviso de versiones nuevas y actualización (RF-12, ADR 0031).
+//! Versión instalada y aviso de versiones nuevas (RF-12, ADR 0031 y 0032).
 //! La autorización la decide el servicio `updates`.
 
 use axum::extract::State;
-use axum::http::StatusCode;
 use axum::Json;
 use serde::{Deserialize, Serialize};
 
 use super::extract::{ApiJson, Authenticated};
 use crate::error::AppResult;
-use crate::updates::{self, InstallResult, InstallerState, UpdateStatus};
+use crate::updates::{self, UpdateStatus};
 use crate::AppState;
 
 #[derive(Serialize)]
@@ -18,6 +17,8 @@ pub struct LatestBody {
     url: String,
 }
 
+/// Solo para las páginas de la 1.1.1 que sigan abiertas al actualizar: sin este campo
+/// se rompen antes de poder recargarse (ADR 0032). Se quita en la 1.2.0.
 #[derive(Serialize)]
 pub struct InstallerBody {
     state: &'static str,
@@ -47,16 +48,8 @@ impl From<UpdateStatus> for UpdateBody {
             }),
             update_available: status.available,
             installer: InstallerBody {
-                state: match status.installer.state {
-                    InstallerState::None => "none",
-                    InstallerState::Pinned => "pinned",
-                    InstallerState::Ready => "ready",
-                    InstallerState::Installing => "installing",
-                },
-                last_result: status.installer.last_result.map(|result| match result {
-                    InstallResult::Failed => "failed",
-                    InstallResult::Unchanged => "unchanged",
-                }),
+                state: "none",
+                last_result: None,
             },
         }
     }
@@ -91,12 +84,4 @@ pub async fn check(
 ) -> AppResult<Json<UpdateBody>> {
     let status = updates::check_now(&state, auth.principal()).await?;
     Ok(Json(status.into()))
-}
-
-pub async fn install(
-    State(state): State<AppState>,
-    auth: Authenticated,
-) -> AppResult<(StatusCode, Json<UpdateBody>)> {
-    let status = updates::install(&state, auth.principal()).await?;
-    Ok((StatusCode::ACCEPTED, Json(status.into())))
 }

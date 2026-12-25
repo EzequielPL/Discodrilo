@@ -260,7 +260,6 @@ export const api = {
   setUpdateNotices: (enabled: boolean) =>
     request<UpdateStatus>("PATCH", "/admin/updates", { body: { enabled } }),
   checkUpdates: () => request<UpdateStatus>("POST", "/admin/updates/check"),
-  installUpdate: () => request<UpdateStatus>("POST", "/admin/updates/install"),
 
   shares: () => request<{ shares: Share[] }>("GET", "/shares"),
   entries: (shareId: string, params: EntriesParams, signal?: AbortSignal) =>

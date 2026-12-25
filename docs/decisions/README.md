@@ -35,7 +35,9 @@ añadir una, usa la skill `discodrilo-registrar-decision`.
 | [0028](0028-servidor-mcp.md) | Servidor MCP sin estado: Origin, read_file, write_file, resultados y guía | aceptada |
 | [0029](0029-extraccion-pdf-en-subproceso.md) | Extracción de texto PDF en un subproceso del mismo binario, con límites | aceptada |
 | [0030](0030-distribucion-y-entrega.md) | Distribución: Alpine, parada ordenada, CI con humo y 30 MB, release, README y aceptación | aceptada; precisada por 0031 |
-| [0031](0031-aviso-y-actualizacion.md) | Aviso de versiones nuevas (GitHub) y actualización con un script del host | aceptada |
+| [0031](0031-aviso-y-actualizacion.md) | Aviso de versiones nuevas (GitHub) y actualización con un script del host | aceptada; actualización retirada por 0032 |
+| [0032](0032-sin-actualizacion-desde-la-web.md) | Se retira la actualización desde la web: aviso y guía | aceptada |
+| [0033](0033-elementos-del-sistema-de-windows.md) | Elementos del sistema de Windows ocultos en la raíz de un share | aceptada |
 
 Repositorio: `EzequielPL/Discodrilo`; imagen: `ghcr.io/ezequielpl/discodrilo`.
 Resultados de la fase 0: [docs/spikes/fase0.md](../spikes/fase0.md).

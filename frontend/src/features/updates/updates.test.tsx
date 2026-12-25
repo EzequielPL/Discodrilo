@@ -20,7 +20,6 @@ const upToDate: UpdateStatus = {
     url: "https://github.com/EzequielPL/Discodrilo/releases/tag/v1.1.1",
   },
   update_available: false,
-  installer: { state: "none", last_result: null },
 };
 
 const available: UpdateStatus = {
@@ -31,12 +30,6 @@ const available: UpdateStatus = {
     url: "https://github.com/EzequielPL/Discodrilo/releases/tag/v1.2.0",
   },
   update_available: true,
-};
-
-const ready: UpdateStatus = { ...available, installer: { state: "ready", last_result: null } };
-const installing: UpdateStatus = {
-  ...available,
-  installer: { state: "installing", last_result: null },
 };
 
 function setup(
@@ -62,13 +55,11 @@ const bell = async () => {
   return within(nav).findByRole("button", { name: /^Notificaciones/ });
 };
 const polite = () => screen.getByTestId("toasts-polite");
-const assertive = () => screen.getByTestId("toasts-assertive");
 
 const reload = vi.fn();
 
 beforeEach(() => {
   localStorage.clear();
-  sessionStorage.clear();
   reload.mockReset();
   vi.stubGlobal("location", { ...window.location, reload });
 });
@@ -166,99 +157,101 @@ describe("panel de Notificaciones", () => {
     expect(await within(panel).findByText("No hay notificaciones.")).toBeInTheDocument();
   });
 
-  test("sin el script, enseña las órdenes de esa versión", async () => {
+  test("lleva a las novedades y a la guía para actualizar", async () => {
     setup(available);
     fireEvent.click(await bell());
     const link = await screen.findByRole("link", { name: /Ver novedades/ });
     expect(link).toHaveAttribute("href", available.latest!.url);
     expect(link).toHaveAttribute("rel", "noreferrer");
-    expect(screen.queryByRole("button", { name: "Actualizar" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Cómo actualizar" }));
-    const dialog = await screen.findByRole("dialog", { name: "Actualizar a Discodrilo 1.2.0" });
+    expect(screen.queryByRole("dialog", { name: "Notificaciones" })).toBeNull();
     expect(
-      (within(dialog).getByRole("textbox", {
-        name: "Actualizar con el script",
-      }) as HTMLTextAreaElement).value,
-    ).toBe(
-      "curl -fsSLO https://raw.githubusercontent.com/EzequielPL/Discodrilo/v1.2.0/scripts/discodrilo-update.sh\nsudo sh discodrilo-update.sh",
-    );
-  });
-
-  test("con una versión fija de la imagen, explica qué cambiar", async () => {
-    setup({ ...available, installer: { state: "pinned", last_result: null } });
-    fireEvent.click(await bell());
-    fireEvent.click(await screen.findByRole("button", { name: "Cómo actualizar" }));
-    expect(await screen.findByText(/usa una versión fija de la imagen/)).toBeInTheDocument();
+      await screen.findByRole("dialog", { name: "Actualizar a Discodrilo 1.2.0" }),
+    ).toBeInTheDocument();
   });
 });
 
-describe("actualizar desde Discodrilo", () => {
-  async function start(after: UpdateStatus) {
-    const result = setup([ready, after], {
-      "POST /admin/updates/install": { status: 202, body: installing },
-    });
+describe("guía «Cómo actualizar»", () => {
+  async function openGuide() {
     fireEvent.click(await bell());
-    fireEvent.click(await screen.findByRole("button", { name: "Actualizar" }));
-    const confirm = await screen.findByRole("dialog", { name: "¿Actualizar a Discodrilo 1.2.0?" });
-    expect(result.calls.some((call) => call.method === "POST")).toBe(false);
-    fireEvent.click(within(confirm).getByRole("button", { name: "Actualizar" }));
-    await screen.findByRole("dialog", { name: "Actualizando Discodrilo…" });
-    return result;
+    fireEvent.click(await screen.findByRole("button", { name: "Cómo actualizar" }));
+    return screen.findByRole("dialog", { name: "Actualizar a Discodrilo 1.2.0" });
   }
-  const poll = (client: ReturnType<typeof setup>["client"]) =>
-    act(() => client.refetchQueries({ queryKey: updatesKey }));
 
-  test("pide confirmación, espera y recarga con la versión nueva", async () => {
-    const { client, calls } = await start({
-      ...available,
-      current_version: "1.2.0",
-      update_available: false,
-      installer: { state: "ready", last_result: null },
-    });
-    const post = calls.find((call) => call.method === "POST")!;
-    expect(post.headers["X-CSRF-Token"]).toBe("csrf-ana");
-    await poll(client);
-    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
-    expect(sessionStorage.getItem("discodrilo:recien-actualizado")).toBe("1.2.0");
+  test("primero la copia y órdenes que sirven en cualquier terminal", async () => {
+    setup(available);
+    const guide = await openGuide();
+    const commands = within(guide).getAllByRole<HTMLTextAreaElement>("textbox");
+    expect(commands.map((command) => command.value)).toEqual([
+      "docker stop discodrilo\ndocker cp discodrilo:/data discodrilo-copia",
+      "docker compose pull\ndocker compose up -d",
+      "docker pull ghcr.io/ezequielpl/discodrilo:latest\ndocker rename discodrilo discodrilo-anterior",
+      "docker inspect discodrilo-anterior",
+      "docker rm discodrilo-anterior",
+    ]);
+    expect(within(guide).getByText(/versión fija/)).toHaveTextContent("por 1.2.0.");
+    // Empieza por arriba, no en el botón del final.
+    expect(within(guide).getByText(/Ejecuta estas órdenes/)).toHaveFocus();
   });
 
-  test("mientras el servidor está cerrado, sigue esperando", async () => {
-    const { client, fetchMock } = await start(ready);
-    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
-    await poll(client);
-    expect(screen.getByRole("dialog", { name: "Actualizando Discodrilo…" })).toBeInTheDocument();
-  });
-
-  test.each([
-    ["failed" as const, assertive, "No se pudo actualizar."],
-    ["unchanged" as const, polite, "todavía no está publicada"],
-  ])("si acaba en %s, lo dice y se puede volver a intentar", async (last_result, region, text) => {
-    const { client } = await start({ ...ready, installer: { state: "ready", last_result } });
-    await poll(client);
-    await waitFor(() => expect(region()).toHaveTextContent(text));
-    expect(screen.queryByRole("dialog", { name: "Actualizando Discodrilo…" })).toBeNull();
-    expect(reload).not.toHaveBeenCalled();
-    fireEvent.click(await bell());
-    const panel = await screen.findByRole("dialog", { name: "Notificaciones" });
-    expect(panel).toHaveTextContent(text);
-    expect(within(panel).getByRole("button", { name: "Actualizar" })).toBeEnabled();
-  });
-
-  test("tras la recarga lo confirma una sola vez", async () => {
-    sessionStorage.setItem("discodrilo:recien-actualizado", "1.1.1");
-    setup(upToDate);
-    await waitFor(() =>
-      expect(polite()).toHaveTextContent("Discodrilo se actualizó a la versión 1.1.1."),
+  test("copia cada orden y, si no puede, lo dice", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...window.navigator, clipboard: { writeText } });
+    setup(available);
+    const guide = await openGuide();
+    const copy = within(guide).getByRole("button", { name: "Copiar: Guardar una copia" });
+    fireEvent.click(copy);
+    const command = within(guide).getByRole("textbox", { name: "Guardar una copia" });
+    await waitFor(() => expect(command).toHaveAccessibleDescription("Copiado."));
+    expect(writeText).toHaveBeenCalledWith(
+      "docker stop discodrilo\ndocker cp discodrilo:/data discodrilo-copia",
     );
-    expect(sessionStorage.getItem("discodrilo:recien-actualizado")).toBeNull();
+
+    writeText.mockRejectedValue(new Error("bloqueado"));
+    fireEvent.click(copy);
+    await waitFor(() => expect(command).toHaveAccessibleDescription(/No se pudo copiar/));
   });
 
-  test("si se actualizó por otro lado, ofrece recargar sin hacerlo", async () => {
+  test("sigue abierta con el servidor parado y al cerrarla ofrece recargar", async () => {
+    let server: "antes" | "parado" | "después" = "antes";
+    const down = apiError(502, "BAD_GATEWAY", "Sin servidor.");
+    const { client } = setup(available, {
+      "GET /me": () => (server === "parado" ? down : { body: adminMe }),
+      "GET /admin/updates": () =>
+        server === "parado"
+          ? down
+          : {
+              body:
+                server === "antes"
+                  ? available
+                  : { ...available, current_version: "1.2.0", update_available: false },
+            },
+    });
+    const guide = await openGuide();
+    server = "parado";
+    await act(() => client.refetchQueries());
+    expect(guide).toBeInTheDocument();
+    server = "después";
+    await act(() => client.refetchQueries());
+    expect(guide).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Recargar" })).toBeNull();
+
+    fireEvent.click(within(guide).getByRole("button", { name: "Entendido" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Recargar" }));
+    expect(reload).toHaveBeenCalledOnce();
+  });
+});
+
+describe("servidor actualizado con la página abierta", () => {
+  test("ofrece recargar sin hacerlo", async () => {
     const { client } = setup([available, { ...upToDate, current_version: "1.2.0" }]);
     await screen.findByRole("button", { name: "Notificaciones 1 nueva" });
-    await poll(client);
+    await act(() => client.refetchQueries({ queryKey: updatesKey }));
+    await waitFor(() =>
+      expect(polite()).toHaveTextContent("Discodrilo se actualizó a la versión 1.2.0."),
+    );
     expect(reload).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole("button", { name: "Recargar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Recargar" }));
     expect(reload).toHaveBeenCalledOnce();
   });
 });

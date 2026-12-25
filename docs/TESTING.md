@@ -6,7 +6,6 @@
 | Integración backend | `backend/tests/` | `cargo test` | API, tus, papelera, recuperación, MCP y paridad REST/MCP |
 | Unitarias frontend | `frontend/src/**/*.test.tsx` | Vitest + Testing Library | Componentes, estados, validación, visibilidad por permiso |
 | End-to-end | `tests/e2e/` | Playwright | Flujos completos contra el binario real |
-| Script de actualización | `tests/update/run.sh` | sh, Docker, Compose y systemd (solo CI) | Actualización, vuelta atrás y botón contra la imagen construida (ADR 0031) |
 | Aceptación | `tests/acceptance/` | Manual reproducible | Criterios de §9 que requieren Docker, 20 GB, reloj o GHCR |
 
 Pruebas transversales obligatorias: matriz de permisos aplicada a REST y MCP;

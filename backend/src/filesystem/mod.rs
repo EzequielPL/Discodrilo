@@ -29,8 +29,8 @@ pub fn open_share(root: &Path, share_name: &str) -> io::Result<ShareRoot> {
 }
 
 /// Subcarpetas directas de `root` (§4). Se omiten los ocultos (empiezan por `.`,
-/// ADR 0007), los nombres que no son UTF-8 y lo que no sea un directorio real,
-/// incluidos los symlinks.
+/// ADR 0007), los elementos del sistema de Windows (si `root` es un disco entero), los
+/// nombres que no son UTF-8 y lo que no sea un directorio real, incluidos los symlinks.
 pub fn discover_shares(root: &Path) -> io::Result<Vec<DiscoveredShare>> {
     let mut shares = Vec::new();
     for entry in std::fs::read_dir(root)? {
@@ -39,7 +39,10 @@ pub fn discover_shares(root: &Path) -> io::Result<Vec<DiscoveredShare>> {
             tracing::warn!("se omite un share con nombre no UTF-8");
             continue;
         };
-        if name.starts_with('.') || !entry.file_type()?.is_dir() {
+        if path::is_hidden_name(&name)
+            || path::is_system_entry(true, &name)
+            || !entry.file_type()?.is_dir()
+        {
             continue;
         }
         let read_only = mount_is_read_only(&entry.path());
@@ -97,7 +100,13 @@ mod tests {
     #[test]
     fn discovers_visible_directories_only() {
         let root = tempfile::tempdir().expect("tmp");
-        for dir in ["peliculas", "archivos", ".oculto"] {
+        for dir in [
+            "peliculas",
+            "archivos",
+            ".oculto",
+            "$RECYCLE.BIN",
+            "system volume information",
+        ] {
             std::fs::create_dir(root.path().join(dir)).expect("dir");
         }
         std::fs::write(root.path().join("suelto.txt"), b"x").expect("archivo");

@@ -1,5 +1,5 @@
-// Avisos de versiones nuevas y actualización desde la web (RF-12, ADR 0031). El
-// servidor real consulta un GitHub simulado en el que la última versión es la
+// Avisos de versiones nuevas y guía para actualizar (RF-12, ADR 0031). El servidor
+// real consulta un GitHub simulado en el que la última versión es la
 // instalada (support/servidor.ts); los demás estados se simulan en la respuesta.
 
 import { type Page, type TestInfo, expect, test } from "@playwright/test";
@@ -19,7 +19,6 @@ function status(changes: Record<string, unknown> = {}) {
       url: `https://github.com/EzequielPL/Discodrilo/releases/tag/v${NEW}`,
     },
     update_available: true,
-    installer: { state: "none", last_result: null },
     ...changes,
   };
 }
@@ -74,8 +73,24 @@ test.describe("admin", () => {
 
       await panel(page).getByRole("button", { name: "Cómo actualizar" }).click();
       const howTo = page.getByRole("dialog", { name: `Actualizar a Discodrilo ${NEW}` });
-      await expect(howTo.getByRole("textbox", { name: "Instalar el script" })).toBeVisible();
+      // Se abre por el principio, cabe en la ventana y se desplaza hasta el final.
+      await expect(howTo.getByRole("textbox", { name: "Guardar una copia" })).toBeInViewport();
+      const guide = (await howTo.boundingBox())!;
+      expect(guide.y).toBeGreaterThanOrEqual(0);
+      expect(guide.y + guide.height).toBeLessThanOrEqual(viewport.height);
+      expect(
+        await howTo.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth),
+      ).toBe(true);
+      // Ninguna orden queda cortada dentro de su campo.
+      for (const command of await howTo.getByRole("textbox").all()) {
+        expect(await command.evaluate((field) => field.scrollHeight <= field.clientHeight)).toBe(
+          true,
+        );
+      }
       await expectNoSeriousViolations(page, `cómo actualizar (${colorScheme})`);
+      const done = howTo.getByRole("button", { name: "Entendido" });
+      await done.scrollIntoViewIfNeeded();
+      await expect(done).toBeInViewport();
       await page.keyboard.press("Escape");
       await expect(howTo).toHaveCount(0);
       await expect(bell(page)).toBeFocused();
@@ -108,39 +123,29 @@ test.describe("admin", () => {
     await expect(bell(page)).toBeFocused();
   });
 
-  test("actualizar: confirma, espera con el servidor cerrado y recarga", async ({ page }) => {
-    let current = status({ installer: { state: "ready", last_result: null } });
-    let down = false;
-    await page.route("**/api/v1/admin/updates", (route) =>
-      down ? route.abort("connectionrefused") : route.fulfill({ json: current }),
-    );
-    await page.route("**/api/v1/admin/updates/install", (route) => {
-      current = status({ installer: { state: "installing", last_result: null } });
-      return route.fulfill({ status: 202, json: current });
-    });
-    await page.goto("/cuenta");
-    await bell(page).click();
-    await panel(page).getByRole("button", { name: "Actualizar", exact: true }).click();
-    const confirm = page.getByRole("dialog", { name: `¿Actualizar a Discodrilo ${NEW}?` });
-    await expectNoSeriousViolations(page, "confirmar la actualización");
-    await confirm.getByRole("button", { name: "Actualizar", exact: true }).click();
+  test("tras actualizar a mano, al cerrar la guía ofrece recargar", async ({ page }) => {
+    let current = status();
+    await page.clock.install();
+    await simulate(page, () => current);
+    await page.goto("/admin/ajustes");
+    await page.getByRole("button", { name: "Cómo actualizar" }).click();
+    const howTo = page.getByRole("dialog", { name: `Actualizar a Discodrilo ${NEW}` });
+    await expect(howTo).toBeVisible();
 
-    const waiting = page.getByRole("dialog", { name: "Actualizando Discodrilo…" });
-    await expect(waiting).toBeVisible();
-    down = true;
-    await page.waitForEvent("requestfailed", (request) => request.url().endsWith("/admin/updates"));
-    await expect(waiting).toBeVisible();
-
-    current = status({
-      current_version: NEW,
-      update_available: false,
-      installer: { state: "ready", last_result: null },
-    });
-    down = false;
-    await expect(page.getByTestId("toasts-polite")).toContainText(
-      `Discodrilo se actualizó a la versión ${NEW}.`,
-    );
-    await expect(waiting).toHaveCount(0);
+    // Al volver a la ventana se pide de nuevo, pasado el minuto en que vale lo que había.
+    current = status({ current_version: NEW, update_available: false });
+    await page.clock.fastForward("02:00");
+    const answer = page.waitForResponse("**/api/v1/admin/updates");
+    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    await answer;
+    await howTo.getByRole("button", { name: "Entendido" }).click();
+    const toast = page.getByTestId("toasts-polite");
+    await expect(toast).toContainText(`Discodrilo se actualizó a la versión ${NEW}.`);
+    await Promise.all([
+      page.waitForEvent("load"),
+      toast.getByRole("button", { name: "Recargar" }).click(),
+    ]);
+    await expect(page.getByText("Tienes la última versión.")).toBeVisible();
   });
 });
 

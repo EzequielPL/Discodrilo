@@ -884,3 +884,17 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
       «Cómo actualizar» muestra las órdenes para copiarlas.
     - En la franja móvil el admin tiene seis iconos: por debajo de 416 px, el activo no
       muestra su texto.
+
+## Precisiones (2026-12-25, 1.1.2)
+
+97. **Logotipo nuevo** (corrige el dibujo y el favicon de §88): el símbolo es ahora el
+    cocodrilo de las subidas (§95), de frente y asomando del agua, y no el perfil
+    anterior: la marca y la animación son el mismo personaje. El nombre y los sitios
+    donde se usa no cambian. El favicon deja de ser `logo.svg`: a 16 px el agua y los
+    ojos se emborronaban, así que `favicon.svg` es una versión sin agua, con los ojos más
+    grandes y las formas ajustadas a los píxeles de ese tamaño.
+98. **Actualizar** (corrige §96, ADR 0032): sin botón «Actualizar», diálogo de espera ni
+    recarga sola. «Cómo actualizar» abre una guía por pasos; cada orden tiene su «Copiar» y
+    un nombre accesible propio. El foco empieza arriba, y no en «Entendido», para que la
+    guía no se abra por el final. Si el servidor vuelve con otra versión, un aviso ofrece
+    «Recargar»; con la guía abierta espera a que se cierre.

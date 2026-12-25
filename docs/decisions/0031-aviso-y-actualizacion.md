@@ -1,6 +1,6 @@
 # 0031. Aviso de versiones nuevas y actualización desde la web
 
-- Estado: aceptada
+- Estado: aceptada; los puntos 6–11 (actualización) quedan sin efecto por la 0032
 - Fecha: 2026-12-24
 - Requisitos: RF-12 (nuevo), §7; corrige ADR 0030 §5
 

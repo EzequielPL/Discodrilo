@@ -84,8 +84,9 @@ pub fn decode(content: String, encoding: Encoding) -> AppResult<Vec<u8>> {
     Ok(bytes)
 }
 
-/// Valida la ruta del archivo: sin excluidos ni ocultos (`INVALID_INPUT`, no
-/// `NOT_FOUND` como en la lectura) y con un nombre final nuevo válido.
+/// Valida la ruta del archivo: sin excluidos, ocultos ni elementos del sistema de
+/// Windows (`INVALID_INPUT`, no `NOT_FOUND` como en la lectura) y con un nombre final
+/// nuevo válido.
 pub fn target_path(raw: &str) -> AppResult<SharePath> {
     if raw.split('/').any(is_excluded_name) {
         return Err(PathRejection::Excluded.into());
@@ -97,6 +98,7 @@ pub fn target_path(raw: &str) -> AppResult<SharePath> {
                 "No se puede escribir en elementos ocultos (los que empiezan por «.»).",
             ))
         }
+        Err(PathError::System) => return Err(PathError::SystemName.into()),
         Err(error) => return Err(error.into()),
     };
     let name = path
@@ -236,6 +238,7 @@ mod tests {
             "",
             "docs/.oculto",
             ".discodrilo/uploads/x",
+            "PAGEFILE.SYS",
             "docs/Thumbs.db",
             "._x/nota.txt",
             "../fuera.txt",

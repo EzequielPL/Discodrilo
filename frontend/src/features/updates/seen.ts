@@ -26,26 +26,3 @@ export function writeSeen(kind: Seen, version: string) {
     // Sin almacenamiento solo dura hasta recargar.
   }
 }
-
-const UPDATED = "discodrilo:recien-actualizado";
-
-/** Recarga la página para usar la interfaz de la versión nueva y lo confirma al volver. */
-export function reloadUpdated(version: string) {
-  try {
-    sessionStorage.setItem(UPDATED, version);
-  } catch {
-    // Sin almacenamiento se recarga igual, sin confirmación.
-  }
-  window.location.reload();
-}
-
-/** Versión recién instalada, si la página se acaba de recargar por eso. Solo una vez. */
-export function takeUpdated(): string | null {
-  try {
-    const version = sessionStorage.getItem(UPDATED);
-    sessionStorage.removeItem(UPDATED);
-    return version;
-  } catch {
-    return null;
-  }
-}

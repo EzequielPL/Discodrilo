@@ -6,8 +6,6 @@ import type { UpdateStatus } from "@/types/api";
 export const updatesKey = ["updates"] as const;
 
 const HOUR = 60 * 60_000;
-/** Mientras se instala, para saber cuándo vuelve el servidor. */
-const INSTALLING = 3_000;
 
 /** Estado de la versión instalada. Solo lo pide el admin. */
 export function useUpdates() {
@@ -17,8 +15,7 @@ export function useUpdates() {
     queryFn: api.updates,
     enabled: me.role === "admin",
     staleTime: 60_000,
-    refetchInterval: (query) =>
-      query.state.data?.installer.state === "installing" ? INSTALLING : HOUR,
+    refetchInterval: HOUR,
   });
 }
 

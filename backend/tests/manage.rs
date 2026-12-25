@@ -480,6 +480,89 @@ async fn moves_with_per_item_results() {
     assert_eq!(fx.read("conflicto.txt"), b"origen");
 }
 
+/// Un disco de Windows montado entero: sus elementos del sistema no se ven, no se
+/// tocan ni se pueden suplantar en la raíz; en una subcarpeta son nombres normales.
+#[tokio::test]
+async fn windows_system_entries_are_hidden_and_reserved_in_the_root() {
+    let fx = EditFixture::new().await;
+    fx.put("$RECYCLE.BIN/borrado.txt", b"x");
+    fx.put("System Volume Information/borrado.dat", b"x");
+    fx.put("pagefile.sys", b"x");
+    fx.put("suelto.txt", b"suelto");
+    fx.put("copia/Config.Msi", b"normal");
+    let get = |endpoint: &str| {
+        let req = Req::get(&fx.url(endpoint)).session(&fx.admin);
+        fx.app.send(req)
+    };
+
+    let body = get("entries?path=").await.json();
+    assert_eq!(body["total"], 2, "{body}");
+    let body = get("search?q=borrado").await.json();
+    assert_eq!(body["results"], json!([]));
+
+    // Por ruta directa, con cualquier combinación de mayúsculas: no existen.
+    for path in [
+        "%24RECYCLE.BIN",
+        "%24Recycle.Bin",
+        "%24recycle.bin/borrado.txt",
+        "PAGEFILE.SYS",
+    ] {
+        for endpoint in ["entries", "info", "download"] {
+            let resp = get(&format!("{endpoint}?path={path}")).await;
+            fx.app
+                .assert_error(&resp, StatusCode::NOT_FOUND, "NOT_FOUND");
+        }
+    }
+    let resp = move_items(
+        &fx,
+        &fx.admin,
+        json!(["pagefile.sys", "copia/Config.Msi"]),
+        "",
+    )
+    .await;
+    let results = item_results(&resp);
+    assert_eq!(results[0]["error"]["code"], "NOT_FOUND");
+    assert_eq!(results[1]["error"]["code"], "INVALID_INPUT");
+    for endpoint in ["trash", "purge"] {
+        let resp = fx
+            .post(&fx.admin, endpoint, json!({ "paths": ["$RECYCLE.BIN"] }))
+            .await;
+        assert_eq!(item_results(&resp)[0]["error"]["code"], "NOT_FOUND");
+    }
+
+    // Crear o renombrar en la raíz: rechazado sin dejar nada en el disco.
+    for (endpoint, body) in [
+        ("folders", json!({ "path": "", "name": "config.msi" })),
+        (
+            "rename",
+            json!({ "path": "suelto.txt", "new_name": "HiberFil.sys" }),
+        ),
+    ] {
+        let resp = fx.post(&fx.editor, endpoint, body).await;
+        fx.app
+            .assert_error(&resp, StatusCode::BAD_REQUEST, "INVALID_INPUT");
+        assert!(resp.text().contains("Windows"), "{}", resp.text());
+    }
+    assert!(!fx.disk("config.msi").exists());
+    assert!(!fx.disk("HiberFil.sys").exists());
+    assert_eq!(fx.read("suelto.txt"), b"suelto");
+    assert_eq!(fx.read("copia/Config.Msi"), b"normal");
+    assert_eq!(fx.read("$RECYCLE.BIN/borrado.txt"), b"x");
+    assert_eq!(fx.read("pagefile.sys"), b"x");
+
+    // En una subcarpeta.
+    let resp = fx
+        .post(
+            &fx.editor,
+            "folders",
+            json!({ "path": "copia", "name": "$RECYCLE.BIN" }),
+        )
+        .await;
+    assert_eq!(resp.status, StatusCode::CREATED, "{}", resp.text());
+    let body = get("entries?path=copia").await.json();
+    assert_eq!(body["total"], 2, "{body}");
+}
+
 #[tokio::test]
 async fn admin_deletes_permanently() {
     let fx = EditFixture::new().await;
@@ -584,5 +667,29 @@ mod linux {
         let resp = move_items(&fx, &fx.editor, json!(["carpeta/b.txt"]), "interno").await;
         assert!(resp.status.is_client_error(), "{}", resp.text());
         assert_eq!(fx.read("carpeta/b.txt"), b"b");
+    }
+
+    #[tokio::test]
+    async fn windows_system_entries_stay_hidden_through_a_link_to_the_root() {
+        let fx = EditFixture::new().await;
+        fx.put("$RECYCLE.BIN/borrado.txt", b"x");
+        fx.mkdir("docs");
+        symlink("..", fx.disk("docs/raiz")).expect("symlink");
+        for path in ["%24RECYCLE.BIN", "%24RECYCLE.BIN/borrado.txt"] {
+            let url = format!("{}?path=docs/raiz/{path}", fx.url("info"));
+            let resp = fx.app.send(Req::get(&url).session(&fx.editor)).await;
+            fx.app
+                .assert_error(&resp, StatusCode::NOT_FOUND, "NOT_FOUND");
+        }
+        let resp = fx
+            .post(
+                &fx.editor,
+                "folders",
+                json!({ "path": "docs/raiz", "name": "Config.Msi" }),
+            )
+            .await;
+        fx.app
+            .assert_error(&resp, StatusCode::BAD_REQUEST, "INVALID_INPUT");
+        assert!(!fx.disk("Config.Msi").exists());
     }
 }

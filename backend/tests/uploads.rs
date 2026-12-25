@@ -729,6 +729,8 @@ async fn excluded_hidden_and_malformed_targets_are_rejected() {
         ".oculto/a.txt",
         "a/.env",
         ".discodrilo/uploads/x",
+        "pagefile.sys",
+        "$Recycle.Bin/a.txt",
         "../fuera.txt",
         "a/../../fuera.txt",
         "/etc/passwd",
@@ -1084,6 +1086,25 @@ async fn finish_completes_a_commit_interrupted_after_the_rename() {
     assert_eq!(resp.status, StatusCode::OK, "{}", resp.text());
 }
 
+/// Una subida a un elemento del sistema de Windows empezada antes de reservar esos
+/// nombres no se publica, pero sigue pudiéndose cancelar.
+#[tokio::test]
+async fn an_old_upload_to_a_windows_system_name_can_only_be_cancelled() {
+    let fx = EditFixture::new().await;
+    fx.put(".discodrilo/uploads/st-v1", b"viejo");
+    let old = row(&fx, "v1", "pagefile.sys", UploadState::Receiving, 5, 5);
+    assert!(uploads_db::insert(&fx.app.state.db, &old)
+        .await
+        .expect("inserta"));
+    let resp = finish(&fx, &fx.editor, "v1", "rename").await;
+    fx.app
+        .assert_error(&resp, StatusCode::BAD_REQUEST, "INVALID_INPUT");
+    assert_eq!(status(&fx, &fx.editor, "v1").await["state"], "receiving");
+    let resp = terminate(&fx, &fx.editor, "v1").await;
+    assert_eq!(resp.status, StatusCode::NO_CONTENT, "{}", resp.text());
+    assert!(!fx.disk("pagefile.sys").exists());
+}
+
 #[tokio::test]
 async fn each_user_has_a_cap_of_unfinished_uploads() {
     let fx = EditFixture::new().await;
@@ -1160,6 +1181,7 @@ async fn upload_plan_reports_every_status_in_order() {
         { "path": "../x", "size": 1600 },
         { "path": r"a\b.txt", "size": 1600 },
         { "path": ".oculto/x", "size": 1600 },
+        { "path": "$RECYCLE.BIN/x", "size": 1600 },
         { "path": "docs/en curso.txt", "size": 1600 },
         { "path": "docs/nuevo.txt", "size": 40 },
     ]);
@@ -1189,6 +1211,7 @@ async fn upload_plan_reports_every_status_in_order() {
         ("../x", "invalid"),
         (r"a\b.txt", "invalid"),
         (".oculto/x", "invalid"),
+        ("$RECYCLE.BIN/x", "invalid"),
         ("docs/en curso.txt", "in_progress"),
         ("docs/nuevo.txt", "ok"),
     ];

@@ -8,14 +8,12 @@ import {
   type CSSProperties,
   type RefObject,
 } from "react";
-import { Alert } from "@/components/ui/Alert";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Loading, QueryError } from "@/components/ui/QueryState";
 import { useCurrentUser } from "@/features/auth/session";
 import { formatDay } from "@/lib/format";
 import type { UpdateStatus } from "@/types/api";
 import { useUpdatesUi } from "./context";
-import { FAILED, UNCHANGED } from "./messages";
 import { useUpdates } from "./queries";
 
 type Props =
@@ -213,39 +211,29 @@ function Content({ status, onAction }: { status: UpdateStatus; onAction: () => v
 
 /** Qué hacer con la versión nueva: lo comparten el panel y Ajustes. */
 export function UpdateActions({ status, onAction }: { status: UpdateStatus; onAction?: () => void }) {
-  const { showHowTo, confirmInstall } = useUpdatesUi();
-  const ready = status.installer.state === "ready";
-  const result = status.installer.last_result;
+  const { showHowTo } = useUpdatesUi();
   return (
-    <>
-      {result && (
-        <Alert tone={result === "failed" ? "error" : "info"}>
-          {result === "failed" ? FAILED : UNCHANGED}
-        </Alert>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          onClick={() => {
-            onAction?.();
-            if (ready) confirmInstall();
-            else showHowTo();
-          }}
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        onClick={() => {
+          onAction?.();
+          showHowTo();
+        }}
+      >
+        Cómo actualizar
+      </Button>
+      {status.latest && (
+        <a
+          href={status.latest.url}
+          target="_blank"
+          rel="noreferrer"
+          className={buttonClass("secondary")}
         >
-          {ready ? "Actualizar" : "Cómo actualizar"}
-        </Button>
-        {status.latest && (
-          <a
-            href={status.latest.url}
-            target="_blank"
-            rel="noreferrer"
-            className={buttonClass("secondary")}
-          >
-            Ver novedades
-            <ExternalLink aria-hidden="true" className="size-4 text-muted" />
-            <span className="sr-only"> (se abre en GitHub, en otra pestaña)</span>
-          </a>
-        )}
-      </div>
-    </>
+          Ver novedades
+          <ExternalLink aria-hidden="true" className="size-4 text-muted" />
+          <span className="sr-only"> (se abre en GitHub, en otra pestaña)</span>
+        </a>
+      )}
+    </div>
   );
 }

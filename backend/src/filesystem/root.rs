@@ -3,7 +3,8 @@
 //! salga del share, también a través de symlinks y en kernels sin `openat2`.
 //!
 //! Además, la ruta real (sin symlinks) de lo que se toca no puede contener
-//! componentes ocultos: un symlink interno hacia `.discodrilo` queda bloqueado.
+//! componentes ocultos ni pasar por los elementos del sistema de Windows de la raíz:
+//! un symlink interno hacia `.discodrilo` o `$RECYCLE.BIN` queda bloqueado.
 //! Tras resolverla, se abre componente a componente **sin seguir symlinks**: si
 //! alguien sustituye una carpeta por un symlink entre la comprobación y el uso,
 //! la apertura falla en vez de llegar a algo oculto (skill rutas-seguras).
@@ -20,7 +21,7 @@ use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
 use cap_std::fs::{Dir, File, Metadata, OpenOptions};
 use time::OffsetDateTime;
 
-use super::path::{is_hidden_name, PathError, SharePath};
+use super::path::{is_hidden_name, is_system_entry, PathError, SharePath};
 use crate::error::{AppError, ErrorCode};
 
 /// Profundidad máxima de los recorridos (búsqueda y ZIP).
@@ -87,8 +88,10 @@ pub enum FsError {
 impl From<PathError> for FsError {
     fn from(error: PathError) -> Self {
         match error {
-            PathError::Hidden => Self::NotFound,
-            PathError::Invalid | PathError::InvalidName => Self::Path(error),
+            PathError::Hidden | PathError::System => Self::NotFound,
+            PathError::Invalid | PathError::InvalidName | PathError::SystemName => {
+                Self::Path(error)
+            }
         }
     }
 }
@@ -169,7 +172,7 @@ impl ShareRoot {
     }
 
     /// Resuelve `path` dentro del share sin symlinks y comprueba que su ruta real
-    /// no contiene componentes ocultos.
+    /// no contiene componentes ocultos ni elementos del sistema de Windows.
     ///
     /// Sigue los enlaces uno a uno, leyendo su destino, en vez de pedírselo al
     /// sistema: si un enlace se borra mientras Linux lo sigue, puede abrir la
@@ -187,6 +190,9 @@ impl ShareRoot {
                 // Por encima de la raíz del share no hay nada.
                 opened.pop().ok_or(FsError::Forbidden)?;
                 continue;
+            }
+            if is_system_entry(opened.is_empty(), &name.to_string_lossy()) {
+                return Err(FsError::NotFound);
             }
             let dir = opened.last().map_or(&self.dir, |(_, dir)| dir);
             let metadata = dir.symlink_metadata(&name)?;
@@ -276,7 +282,8 @@ impl ShareRoot {
         Ok(entry_from(path, &metadata, self.is_symlink(path)))
     }
 
-    /// Contenido visible de una carpeta, sin ordenar. Los ocultos no aparecen.
+    /// Contenido visible de una carpeta, sin ordenar. Los ocultos y los elementos del
+    /// sistema de Windows no aparecen.
     pub fn list(&self, path: &SharePath) -> FsResult<Vec<Entry>> {
         let real = self.resolve(path)?;
         let dir = self.open_dir_nofollow(&real)?;
@@ -286,6 +293,9 @@ impl ShareRoot {
             let Ok(name) = item.file_name().into_string() else {
                 continue;
             };
+            if is_system_in(&real, &name) {
+                continue;
+            }
             let Ok(child) = path.child(&name) else {
                 continue;
             };
@@ -321,6 +331,9 @@ impl ShareRoot {
             return Err(error);
         };
         let parent_real = self.resolve(&parent)?;
+        if is_system_in(&parent_real, name) {
+            return Err(FsError::NotFound);
+        }
         let parent_dir = self.open_dir_nofollow(&parent_real)?;
         match parent_dir.symlink_metadata(name) {
             Ok(metadata) if metadata.file_type().is_symlink() => Ok(disabled_link(path)),
@@ -393,6 +406,12 @@ impl ShareRoot {
         }
         Ok(())
     }
+}
+
+/// ¿`name` es un elemento del sistema de Windows dentro de la carpeta `real`, ya
+/// resuelta con [`ShareRoot::resolve`]?
+pub(super) fn is_system_in(real: &Path, name: &str) -> bool {
+    is_system_entry(real == Path::new("."), name)
 }
 
 /// Componentes del destino de un symlink. Un destino absoluto apunta fuera del share.
@@ -494,6 +513,43 @@ mod tests {
             .map(|e| e.name)
             .collect();
         assert_eq!(top, ["docs"]);
+    }
+
+    /// Lo que Windows deja en la raíz de un disco, y lo mismo en una subcarpeta.
+    fn windows_disk() -> (tempfile::TempDir, ShareRoot) {
+        let (tmp, root) = fixture();
+        for dir in ["", "docs"] {
+            let dir = tmp.path().join(dir);
+            std::fs::create_dir(dir.join("$Recycle.Bin")).expect("dir");
+            std::fs::write(dir.join("$Recycle.Bin/borrado.txt"), b"x").expect("archivo");
+            std::fs::write(dir.join("pagefile.sys"), b"x").expect("archivo");
+        }
+        (tmp, root)
+    }
+
+    #[test]
+    fn windows_system_entries_are_skipped_only_in_the_root() {
+        let (_tmp, root) = windows_disk();
+        let mut seen = Vec::new();
+        root.walk(&SharePath::root(), &mut |e| {
+            seen.push(e.path.to_string());
+            ControlFlow::Continue(())
+        })
+        .expect("recorre");
+        seen.sort();
+        assert_eq!(
+            seen,
+            [
+                "docs",
+                "docs/$Recycle.Bin",
+                "docs/$Recycle.Bin/borrado.txt",
+                "docs/a.txt",
+                "docs/pagefile.sys",
+                "docs/sub",
+                "docs/sub/b.txt",
+            ]
+        );
+        assert!(root.open_file(&path("docs/pagefile.sys")).is_ok());
     }
 
     #[test]
@@ -610,6 +666,52 @@ mod tests {
             assert!(!seen
                 .iter()
                 .any(|p| p.ends_with("externo") || p.ends_with("oculto")));
+        }
+
+        #[test]
+        fn links_never_reach_windows_system_entries() {
+            let (tmp, root) = windows_disk();
+            let base = tmp.path();
+            symlink("..", base.join("docs/raiz")).expect("symlink");
+            symlink("../$Recycle.Bin", base.join("docs/papelera")).expect("symlink");
+            symlink("../pagefile.sys", base.join("docs/memoria")).expect("symlink");
+            symlink("$Recycle.Bin", base.join("docs/propia")).expect("symlink");
+            // Un enlace con un nombre del sistema en la raíz tampoco se ve.
+            symlink("docs", base.join("Config.Msi")).expect("symlink");
+
+            // La raíz del share, vista a través de un enlace.
+            let names: Vec<_> = root
+                .list(&path("docs/raiz"))
+                .expect("lista")
+                .into_iter()
+                .map(|e| e.name)
+                .collect();
+            assert_eq!(names, ["docs"]);
+            for raw in [
+                "docs/raiz/$RECYCLE.BIN",
+                "docs/raiz/$Recycle.Bin",
+                "docs/raiz/$Recycle.Bin/borrado.txt",
+                "docs/raiz/pagefile.sys",
+                "docs/raiz/Config.Msi",
+                "docs/raiz/Config.Msi/a.txt",
+                "docs/papelera/borrado.txt",
+            ] {
+                let path = path(raw);
+                assert!(
+                    matches!(root.describe(&path), Err(FsError::NotFound)),
+                    "{raw}"
+                );
+                assert!(
+                    matches!(root.open_file(&path), Err(FsError::NotFound)),
+                    "{raw}"
+                );
+            }
+            // Los enlaces hacia ellos salen deshabilitados, como hacia lo oculto.
+            for raw in ["docs/papelera", "docs/memoria"] {
+                assert!(root.describe(&path(raw)).expect(raw).disabled, "{raw}");
+                assert!(root.open_file(&path(raw)).is_err(), "{raw}");
+            }
+            assert!(root.open_file(&path("docs/propia/borrado.txt")).is_ok());
         }
 
         /// La ruta real de cada enlace, seguido paso a paso (ADR 0024 §14).

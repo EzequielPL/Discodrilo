@@ -261,8 +261,11 @@ sistema, como exige §6.
   40 px con `PanelLeftClose`. Contraído (`w-rail`, 64 px): símbolo de 32 px, que lo
   despliega (zona de 44 px, `hover:bg-selection`), y los iconos en el mismo sitio;
   una línea `line` en lugar del título «Carpetas».
-- **Logotipo** (§88): `Brand`, SVG en línea de 32 px de alto con el nombre en `fg`;
-  `BrandSymbol` (`logo.svg`), solo el símbolo.
+- **Logotipo** (§88 y §97): `Brand`, SVG en línea de 32 px de alto con el nombre en `fg`;
+  `BrandSymbol` (`logo.svg`), solo el símbolo: el cocodrilo de las subidas (§95), de
+  frente y asomando del agua, sobre un cuadrado de radio 20/80. Colores propios, iguales
+  en ambos temas. `Brand` y `logo.svg` llevan el mismo dibujo: se cambian a la vez.
+  `favicon.svg` es la versión para 16 px: sin agua y con los ojos más grandes.
 - **Usuario** (§89): pie del menú lateral, separado por una línea `line`; botón de
   48 px con la inicial en un círculo de 32 px (`surface`, borde `control`, `fg` en
   `font-semibold`), nombre `text-sm font-medium`, rol `text-xs text-muted` y

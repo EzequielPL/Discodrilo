@@ -27,3 +27,5 @@ Cada tag `v*` publica `ghcr.io/ezequielpl/discodrilo:<versión>` y `latest` para
 | `v0.1.0` | `91ca107` (2026-12-15) | Fases 0–7 completas. Primera publicación en GHCR, el 2026-12-17 (aceptación, fila 8). |
 | `v0.1.1` | `dab013b` (2026-12-17) | Disco lleno a mitad de subida: la web muestra «Disco lleno» en lugar de «Sin conexión» (ADR 0026 §22). Aceptación completa el 2026-12-18. |
 | `v1.0.0` | `9b44b76` (2026-12-21) | Versión de entrega: pulido visual y menú contextual del explorador en escritorio (ADR 0027 §80). Aceptación repetida sobre la imagen publicada el 2026-12-21 (`tests/acceptance`). |
+| `1.1.0` | `bf5a4e1` (2026-12-24) | Buscar en todas las carpetas a la vez, papelera de todas las carpetas, historial de subidas y renovación de la interfaz. **Sin imagen**: el tag se creó sin la `v` y no lanzó la publicación; sus cambios salen en la `v1.1.1`. |
+| `v1.1.1` | `397c3a0` (2026-12-24) | Aviso de versiones nuevas y actualización desde la web (RF-12, ADR 0031) y borrado seguro de un enlace que cambia durante la operación (ADR 0024). Imagen publicada comprobada el 2026-12-24 (aceptación, fila 8). |

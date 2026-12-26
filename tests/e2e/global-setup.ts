@@ -8,7 +8,7 @@
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SVG_WITH_SCRIPT, TEXT_CONTENT, pdf, png } from "./support/archivos";
-import { ROOT, SHARES, SHARES_DIR } from "./support/entorno";
+import { DISKS, ROOT, SHARES, SHARES_DIR } from "./support/entorno";
 import { startServer } from "./support/servidor";
 
 function write(path: string, content: string | Buffer) {
@@ -16,7 +16,11 @@ function write(path: string, content: string | Buffer) {
   writeFileSync(path, content);
 }
 
-/** Shares y archivos de prueba. Las pruebas que modifican crean su propia carpeta. */
+/**
+ * Discos y archivos de prueba. Montarlos no los comparte: se añaden después, con el
+ * admin ya creado (`preparacion.setup.ts`). Las pruebas que modifican crean su propia
+ * carpeta.
+ */
 function prepareShares() {
   const docs = join(SHARES_DIR, SHARES.documentos);
   mkdirSync(join(docs, "Proyectos"), { recursive: true });
@@ -30,6 +34,10 @@ function prepareShares() {
   write(join(viewer, "e-datos.bin"), Buffer.from([0, 1, 2, 3]));
   mkdirSync(join(SHARES_DIR, SHARES.fotos), { recursive: true });
   write(join(SHARES_DIR, SHARES.fotos, "portada.png"), png(32, [74, 222, 128]));
+  for (const { mount, folder } of Object.values(DISKS)) {
+    mkdirSync(join(SHARES_DIR, mount, folder, "Verano"), { recursive: true });
+    mkdirSync(join(SHARES_DIR, mount, "Vídeos"), { recursive: true });
+  }
 
   // Symlink que sale del share: solo en Linux (en Windows crear symlinks pide privilegios).
   if (process.platform !== "win32") {

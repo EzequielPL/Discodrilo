@@ -6,9 +6,11 @@ import type {
   BatchResult,
   CreatedMcpToken,
   Credentials,
+  Disk,
   EmptyTrashResult,
   Entry,
   EntryPage,
+  FolderListing,
   McpToken,
   Me,
   MoveItemResult,
@@ -254,6 +256,13 @@ export const api = {
   setPermissions: (userId: string, permissions: SharePermission[]) =>
     request<void>("PUT", `/admin/users/${id(userId)}/permissions`, { body: { permissions } }),
   adminShares: () => request<{ shares: AdminShare[] }>("GET", "/admin/shares"),
+  disks: () => request<{ disks: Disk[] }>("GET", "/admin/disks"),
+  folders: (mount: string, path: string, signal?: AbortSignal) =>
+    request<FolderListing>("GET", `/admin/folders${query({ mount, path })}`, { signal }),
+  addShare: (mount: string, path: string) =>
+    request<AdminShare>("POST", "/admin/shares", { body: { mount, path } }),
+  /** Deja de compartir la carpeta: no borra archivos, permisos ni papelera. */
+  removeShare: (shareId: string) => request<void>("DELETE", `/admin/shares/${id(shareId)}`),
 
   // Versiones nuevas (RF-12, ADR 0031).
   updates: () => request<UpdateStatus>("GET", "/admin/updates"),

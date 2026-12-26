@@ -22,6 +22,7 @@ use cap_std::fs::{Dir, File, Metadata, OpenOptions};
 use time::OffsetDateTime;
 
 use super::path::{is_hidden_name, is_system_entry, PathError, SharePath};
+use super::stats::{self, Space};
 use crate::error::{AppError, ErrorCode};
 
 /// Profundidad máxima de los recorridos (búsqueda y ZIP).
@@ -169,6 +170,55 @@ impl ShareRoot {
     pub fn open(path: &Path) -> io::Result<Self> {
         let dir = Dir::open_ambient_dir(path, cap_std::ambient_authority())?;
         Ok(Self { dir })
+    }
+
+    /// Abre una carpeta como otra raíz confinada, para compartirla suelta (ADR 0034). No
+    /// sigue symlinks y cada componente tiene que llamarse exactamente así en el disco:
+    /// en uno que no distingue mayúsculas, la misma carpeta entraría dos veces.
+    pub fn open_folder(&self, path: &SharePath) -> FsResult<Self> {
+        let mut dir = self.dir.try_clone()?;
+        for component in path.components() {
+            if !has_folder(&dir, component)? {
+                return Err(FsError::NotFound);
+            }
+            dir = dir.open_dir_nofollow(component)?;
+        }
+        Ok(Self { dir })
+    }
+
+    /// Nombres de las subcarpetas reales (sin symlinks), sin ordenar. Incluye las
+    /// ocultas. Falla si no se puede leer la carpeta.
+    pub fn folder_names(&self) -> FsResult<Vec<String>> {
+        let mut names = Vec::new();
+        for item in self.dir.entries()? {
+            let item = item?;
+            // Lo que desaparece a mitad se omite.
+            if !item.file_type().is_ok_and(|kind| kind.is_dir()) {
+                continue;
+            }
+            if let Ok(name) = item.file_name().into_string() {
+                names.push(name);
+            }
+        }
+        Ok(names)
+    }
+
+    /// ¿Se puede listar la subcarpeta `name`?
+    pub fn can_read_folder(&self, name: &str) -> bool {
+        self.dir
+            .open_dir_nofollow(name)
+            .and_then(|dir| dir.entries().map(|_| ()))
+            .is_ok()
+    }
+
+    /// ¿Está en un montaje de solo lectura?
+    pub fn is_read_only(&self) -> bool {
+        stats::read_only(&self.dir)
+    }
+
+    /// Espacio de su disco, si el sistema lo informa.
+    pub fn space(&self) -> Option<Space> {
+        stats::space(&self.dir)
     }
 
     /// Resuelve `path` dentro del share sin symlinks y comprueba que su ruta real
@@ -408,6 +458,17 @@ impl ShareRoot {
     }
 }
 
+/// ¿Hay en `dir` una carpeta real que se llama exactamente `name`?
+fn has_folder(dir: &Dir, name: &str) -> FsResult<bool> {
+    for item in dir.entries()? {
+        let item = item?;
+        if item.file_name() == name {
+            return Ok(item.file_type()?.is_dir());
+        }
+    }
+    Ok(false)
+}
+
 /// ¿`name` es un elemento del sistema de Windows dentro de la carpeta `real`, ya
 /// resuelta con [`ShareRoot::resolve`]?
 pub(super) fn is_system_in(real: &Path, name: &str) -> bool {
@@ -553,6 +614,30 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_is_opened_by_its_exact_name() {
+        let (_tmp, root) = fixture();
+        let sub = root.open_folder(&path("docs/sub")).expect("abre");
+        let names: Vec<_> = sub
+            .list(&SharePath::root())
+            .expect("lista")
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert_eq!(names, ["b.txt"]);
+        for missing in ["Docs", "docs/SUB", "docs/a.txt", "nada", "docs/sub/nada"] {
+            assert!(
+                matches!(root.open_folder(&path(missing)), Err(FsError::NotFound)),
+                "{missing}"
+            );
+        }
+        assert!(root.can_read_folder("docs"));
+        assert!(root
+            .folder_names()
+            .expect("carpetas")
+            .contains(&"docs".to_owned()));
+    }
+
+    #[test]
     fn reads_files_and_reports_metadata() {
         let (_tmp, root) = fixture();
         let (_file, entry) = root.open_file(&path("docs/a.txt")).expect("abre");
@@ -601,6 +686,22 @@ mod tests {
     mod symlinks {
         use super::*;
         use std::os::unix::fs::symlink;
+
+        #[test]
+        fn a_linked_folder_is_not_opened_as_a_root() {
+            let (tmp, root) = fixture();
+            symlink("docs", tmp.path().join("enlace")).expect("symlink");
+            for linked in ["enlace", "enlace/sub"] {
+                assert!(
+                    matches!(root.open_folder(&path(linked)), Err(FsError::NotFound)),
+                    "{linked}"
+                );
+            }
+            assert!(!root
+                .folder_names()
+                .expect("carpetas")
+                .contains(&"enlace".to_owned()));
+        }
 
         #[test]
         fn internal_links_work_and_external_ones_are_disabled() {

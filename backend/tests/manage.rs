@@ -114,7 +114,7 @@ async fn permission_matrix_on_every_management_endpoint() {
 
 #[tokio::test]
 async fn read_only_share_rejects_every_mutation_even_for_admin() {
-    let mut fx = EditFixture::new().await;
+    let fx = EditFixture::new().await;
     fx.put("a.txt", b"a");
     fx.mkdir("dir");
     let id = fx.trash(&fx.editor, &["a.txt"]).await.remove(0);

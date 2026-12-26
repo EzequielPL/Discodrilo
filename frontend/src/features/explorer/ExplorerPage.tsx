@@ -19,7 +19,7 @@ import { UploadMenu } from "@/features/transfers/UploadMenu";
 import { useUploadFlow } from "@/features/transfers/useUploadFlow";
 import { useFolderViewer, type MoreEntries } from "@/features/viewer/useFolderViewer";
 import { Viewer } from "@/features/viewer/Viewer";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { BATCH_LIMIT_MESSAGE, MAX_BATCH_PATHS } from "@/lib/validation";
 import type { Entry, Share, SortKey, SortOrder } from "@/types/api";
@@ -58,7 +58,9 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
   const compact = useCompactLayout();
   const shares = useQuery({ queryKey: ["shares"], queryFn: api.shares });
   const share = shares.data?.shares.find((item) => item.id === shareId);
-  const shareName = share?.name ?? shareId;
+  // Quitada por un administrador, sin permiso o con un enlace que no vale.
+  const shareGone = shares.isSuccess && !share;
+  const shareName = share?.name ?? (shareGone ? "Carpeta no disponible" : shareId);
 
   const [sort, setSort] = useState<{ key: SortKey; order: SortOrder }>({
     key: "name",
@@ -135,6 +137,7 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
         shareId={shareId}
         share={share}
         shareName={shareName}
+        shareGone={shareGone}
         path={path}
         folderName={folderName}
         sort={sort.key}
@@ -154,6 +157,8 @@ interface FolderViewProps {
   shareId: string;
   share: Share | undefined;
   shareName: string;
+  /** El share ya no está entre los del usuario. */
+  shareGone: boolean;
   path: string;
   folderName: string;
   sort: SortKey;
@@ -181,6 +186,7 @@ function FolderView({
   shareId,
   share,
   shareName,
+  shareGone,
   path,
   folderName,
   sort,
@@ -220,6 +226,13 @@ function FolderView({
   const isAdmin = useCurrentUser().role === "admin";
   const toast = useToast();
   const queryClient = useQueryClient();
+
+  // Si la carpeta ya no está, puede ser porque se ha quitado el share: se actualiza
+  // la lista, que es lo que distingue los dos casos (y lo que muestra el menú).
+  const missing = listing.error instanceof ApiError && listing.error.status === 404;
+  useEffect(() => {
+    if (missing) void queryClient.invalidateQueries({ queryKey: ["shares"] });
+  }, [missing, queryClient]);
 
   const uploadFlow = useUploadFlow({ shareId, shareName, folder: path });
 
@@ -492,12 +505,14 @@ function FolderView({
   }
 
   if (listing.isPending) return <ListingSkeleton />;
-  if (listing.isError && !listing.data) {
+  // Con un 404 no se deja a la vista el listado anterior.
+  if (listing.isError && (missing || !listing.data)) {
     return <ExplorerError
         error={listing.error}
         onRetry={() => void listing.refetch()}
         shareId={shareId}
         shareName={shareName}
+        shareGone={shareGone}
         path={path}
       />;
   }

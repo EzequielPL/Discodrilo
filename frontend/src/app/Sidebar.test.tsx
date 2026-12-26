@@ -354,7 +354,7 @@ describe("carpetas del menú de escritorio (ADR 0027 §67)", () => {
 
   test.each([
     ["usuario", userMe, "Todavía no tienes acceso a ninguna carpeta."],
-    ["admin", adminMe, "No hay carpetas montadas."],
+    ["admin", adminMe, "Todavía no has añadido carpetas."],
   ])("sin carpetas, un aviso (%s)", async (_, me, message) => {
     mockApi({ "GET /me": { body: me }, "GET /shares": { body: { shares: [] } } });
     renderApp("/cuenta");
@@ -371,7 +371,7 @@ describe("carpetas del menú de escritorio (ADR 0027 §67)", () => {
     renderApp("/cuenta");
     const nav = await screen.findByRole("navigation", { name: "Principal" });
     // Sin datos (cargando o con error) no se afirma que no haya carpetas.
-    expect(within(nav).queryByText(/ninguna carpeta|carpetas montadas/)).toBeNull();
+    expect(within(nav).queryByText(/ninguna carpeta|añadido carpetas/)).toBeNull();
   });
 
   test("sin filtro con pocas carpetas", async () => {

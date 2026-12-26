@@ -279,7 +279,7 @@ async fn all_trash(
 
 #[tokio::test]
 async fn all_trash_joins_only_the_shares_the_user_can_edit() {
-    let mut fx = EditFixture::new().await;
+    let fx = EditFixture::new().await;
     let (peliculas, archivos) = (fx.peliculas.clone(), fx.archivos.clone());
     let pair = |share: &String, name: &str| (share.clone(), name.to_owned());
     assert_eq!(all_trash(&fx, &fx.admin).await, (vec![], vec![]));
@@ -402,7 +402,7 @@ async fn automatic_purge_after_thirty_days() {
 
 #[tokio::test]
 async fn maintenance_does_not_purge_read_only_shares() {
-    let mut fx = EditFixture::new().await;
+    let fx = EditFixture::new().await;
     fx.put("a.txt", b"a");
     fx.trash(&fx.editor, &["a.txt"]).await;
     let peliculas = fx.peliculas.clone();
@@ -473,7 +473,7 @@ async fn only_admin_purges_and_empties() {
 
 #[tokio::test]
 async fn only_admin_empties_every_share_at_once() {
-    let mut fx = EditFixture::new().await;
+    let fx = EditFixture::new().await;
     let (peliculas, archivos) = (fx.peliculas.clone(), fx.archivos.clone());
     for (share, dir, names) in [
         (&peliculas, "peliculas", vec!["a.txt", "b.txt"]),
@@ -753,7 +753,7 @@ async fn an_old_windows_system_entry_stays_in_the_trash_until_purged() {
 
 #[tokio::test]
 async fn reconciliation_skips_unmounted_and_read_only_shares() {
-    let mut fx = EditFixture::new().await;
+    let fx = EditFixture::new().await;
     // Solo lectura: ni el disco ni la fila se tocan.
     fx.put(".discodrilo/trash/ro", b"ro");
     trash_db::insert(

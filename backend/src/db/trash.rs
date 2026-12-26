@@ -173,7 +173,7 @@ pub struct Position {
 /// a igualdad), a partir de `after` (excluida).
 pub async fn list_trashed(
     db: &Db,
-    share_ids: &[&str],
+    share_ids: &[String],
     after: Option<&Position>,
     limit: u32,
 ) -> Result<Vec<TrashRow>, sqlx::Error> {
@@ -202,7 +202,7 @@ pub async fn list_trashed(
 /// Número de entradas `trashed` por share; los que no tienen ninguna no salen.
 pub async fn count_trashed(
     db: &Db,
-    share_ids: &[&str],
+    share_ids: &[String],
 ) -> Result<HashMap<String, i64>, sqlx::Error> {
     sqlx::query(
         "SELECT share_id, COUNT(*) AS total FROM trash_entries

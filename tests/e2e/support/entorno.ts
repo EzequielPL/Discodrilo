@@ -74,5 +74,14 @@ export function authFile(role: Role): string {
   return join(AUTH_DIR, `${role}.json`);
 }
 
-/** Shares que crea el globalSetup. */
+/** Carpetas montadas por el globalSetup que «preparación» añade enteras (RF-13). */
 export const SHARES = { documentos: "Documentos", fotos: "Fotos" } as const;
+
+/**
+ * Discos montados sin añadir para `carpetas.spec.ts`, con la carpeta que añade: uno por
+ * proyecto, que van a la vez (con nombres distintos: el servidor cambia los repetidos).
+ */
+export const DISKS = {
+  escritorio: { mount: "Disco escritorio", folder: "Familia escritorio" },
+  movil: { mount: "Disco movil", folder: "Familia movil" },
+} as const;

@@ -34,7 +34,9 @@ export function uploadErrorMessage({ status, code, method = null }: ErrorInfo): 
       ? "Ya hay otra subida en curso hacia este destino"
       : "La subida cambió en el servidor; reinténtalo";
   }
-  if (status === 404) return "La subida ya no existe en el servidor (caducó o se canceló)";
+  if (status === 404) {
+    return "La subida ya no está disponible (caducó, se canceló o se quitó su carpeta)";
+  }
   if (status === 413) return "El archivo es demasiado grande";
   if (status === 400) return "Nombre o ruta no válidos";
   if ([502, 503, 504].includes(status)) return "Sin conexión con el servidor";

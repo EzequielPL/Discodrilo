@@ -7,6 +7,8 @@ interface ConfirmDialogProps {
   title: string;
   children: ReactNode;
   confirmLabel: string;
+  /** `primary` si lo que se confirma no borra nada. */
+  variant?: "danger" | "primary";
   pending?: boolean;
   error?: string | null;
   onConfirm: () => void;
@@ -17,6 +19,7 @@ export function ConfirmDialog({
   title,
   children,
   confirmLabel,
+  variant = "danger",
   pending = false,
   error,
   onConfirm,
@@ -30,7 +33,7 @@ export function ConfirmDialog({
         <Button variant="secondary" onClick={onCancel} autoFocus>
           Cancelar
         </Button>
-        <Button variant="danger" onClick={onConfirm} pending={pending} pendingLabel="Procesando…">
+        <Button variant={variant} onClick={onConfirm} pending={pending} pendingLabel="Procesando…">
           {confirmLabel}
         </Button>
       </div>

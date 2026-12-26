@@ -1,6 +1,6 @@
 # 0007. Rutas, shares y ocultos
 
-- Estado: aceptada
+- Estado: aceptada; un share puede ser también una carpeta de un montaje (ADR 0034)
 - Fecha: 2026-12-05
 - Requisitos: RF-3, RF-4, RF-7, §6 (seguridad)
 

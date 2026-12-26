@@ -22,7 +22,7 @@ describe("motivo legible de los errores de subida", () => {
     [423, "UPLOAD_LOCKED", "El servidor aún procesa esta subida; reinténtalo en unos segundos"],
     [408, "TRANSFER_INTERRUPTED", "La transferencia se interrumpió; reinténtalo"],
     [409, "CROSS_DEVICE_OPERATION", "No se puede publicar: hay otro montaje dentro de la carpeta"],
-    [404, "NOT_FOUND", "La subida ya no existe en el servidor (caducó o se canceló)"],
+    [404, "NOT_FOUND", "La subida ya no está disponible (caducó, se canceló o se quitó su carpeta)"],
     [400, "INVALID_INPUT", "Nombre o ruta no válidos"],
     [502, undefined, "Sin conexión con el servidor"],
     [500, "INTERNAL", "Error del servidor (500)"],

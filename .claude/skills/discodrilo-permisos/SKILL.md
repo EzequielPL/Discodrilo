@@ -19,7 +19,7 @@ reutilizarán).
 | Crear, renombrar, mover, subir, escribir, borrar a papelera | – | – | ✓* | ✓* |
 | Ver papelera y restaurar | – | – | ✓* | ✓* |
 | Borrado definitivo / vaciar papelera | – | – | – | ✓* |
-| Gestionar usuarios y permisos | – | – | – | ✓ |
+| Gestionar usuarios, permisos y carpetas compartidas | – | – | – | ✓ |
 
 `*` Solo si el montaje es escribible. `ro` prevalece incluso para admin.
 
@@ -29,6 +29,8 @@ reutilizarán).
 - Los permisos se consultan en cada operación (también al continuar y finalizar
   una subida tus); una sesión web o MCP abierta no conserva permisos revocados.
 - Shares nuevos: `ninguno` para no-admins. Shares desaparecidos conservan sus filas.
+- Share quitado por el admin: no existe para nadie, tampoco para él (`NOT_FOUND`), y
+  conserva sus filas aunque se guarde la matriz (ADR 0034).
 - Último admin: no se puede borrar ni degradar. Comprobación y escritura en la
   misma transacción de escritura (`BEGIN IMMEDIATE`).
 

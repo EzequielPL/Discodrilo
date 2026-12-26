@@ -56,8 +56,9 @@ docker run -d --name discodrilo \
   ghcr.io/<usuario>/discodrilo:latest
 ```
 
-- Cada subcarpeta de `/shares` es una **carpeta compartida**, detectada al
-  arrancar; su nombre es el del directorio.
+- Cada subcarpeta de `/shares` es un **montaje** («disco»), detectado al
+  arrancar; su nombre es el del directorio. El admin elige qué **carpetas
+  compartidas** salen de ellos (RF-13).
 - Montajes `:ro` se tratan como solo lectura para todos.
 - `/data` contiene la base de datos SQLite (usuarios, permisos, sesiones,
   tokens).
@@ -75,7 +76,7 @@ docker run -d --name discodrilo \
 ### RF-1 Primer arranque
 Si no existen usuarios, toda ruta redirige a una pantalla de bienvenida donde
 se crea el primer usuario, con rol admin. Tras ello la pantalla deja de estar
-disponible.
+disponible, y un paso que se puede saltar permite elegir las carpetas (RF-13).
 
 ### RF-2 Autenticación
 Login con usuario y contraseña. Sesión por cookie de 30 días. Si la sesión
@@ -90,7 +91,7 @@ cambiar su contraseña (cierra sus otras sesiones).
 - El admin crea, edita y borra usuarios, restablece contraseñas y asigna
   permisos. No se puede eliminar ni degradar al último admin.
 - Carpetas nuevas: `ninguno` para no-admins. Los permisos de una carpeta que
-  desaparece se conservan por si reaparece.
+  desaparece o se quita se conservan por si vuelve.
 - Un usuario solo ve las carpetas a las que tiene acceso.
 
 ### RF-4 Navegación
@@ -121,7 +122,8 @@ Crear carpeta, renombrar y mover (dentro de la misma carpeta compartida).
 Nombres que empiecen por `.` no permitidos.
 
 ### RF-8 Papelera
-- Borrar mueve a `<share>/.discodrilo/trash`. Purga automática a los 30 días.
+- Borrar mueve a `<share>/.discodrilo/trash`. Purga automática a los 30 días,
+  salvo en las carpetas quitadas (RF-13).
 - Usuarios con `editar` ven la papelera y restauran (a la ruta original; si
   existe, como `nombre (restaurado)`).
 - Solo un admin puede borrar definitivamente o vaciar.
@@ -158,6 +160,20 @@ Añadido a petición el 2026-12-24 (ADR 0031) y reducido al aviso el 2026-12-25 
 - «Cómo actualizar» muestra las órdenes, que empiezan por guardar una copia de `/data`.
   Discodrilo no se actualiza a sí mismo y el contenedor nunca tiene acceso a Docker.
 
+### RF-13 Carpetas y discos
+Añadido a petición el 2026-12-25 (ADR 0034). Solo para el admin; nada nuevo en el MCP.
+- Añade y quita carpetas compartidas desde la web, sin reiniciar: un montaje entero o
+  carpetas sueltas de él, nunca una dentro de otra.
+- Una carpeta montada después no se añade sola: se avisa al admin.
+- Quitar una carpeta solo la oculta, para todos. Se conservan sus archivos, permisos y
+  papelera, que no se purga mientras está quitada; al volver a añadirla se recupera todo
+  y quedan al menos 7 días para restaurar.
+- Las carpetas con el mismo nombre se distinguen solas: «Fotos (Disco E)» y, si aún
+  coinciden, un número.
+- Una instalación nueva no comparte nada hasta que el admin elige. Al actualizar desde una
+  versión anterior, lo que ya se compartía sigue igual.
+- «Discos» muestra el espacio usado y libre de cada montaje.
+
 ## 6. Requisitos no funcionales
 
 - **Seguridad:** toda ruta se valida contra la carpeta compartida tras resolver
@@ -179,8 +195,9 @@ Añadido a petición el 2026-12-24 (ADR 0031) y reducido al aviso el 2026-12-25 
 | Pantalla | Contenido y estados |
 |---|---|
 | Bienvenida | Crear admin; errores de validación |
+| Elige tus carpetas | Segundo paso de la bienvenida, solo admin: disco o carpeta que se comparte; «Ahora no» (añadida a petición el 2026-12-25) |
 | Login | Error de credenciales; bloqueo con cuenta atrás; sesión caducada |
-| Inicio | Tarjetas por carpeta (permiso, solo lectura, espacio libre); vacío sin carpetas asignadas; vacío sin montajes (admin) |
+| Inicio | Tarjetas por carpeta (permiso, solo lectura, espacio libre); vacío sin carpetas asignadas; vacío sin carpetas añadidas (admin); carpetas montadas sin añadir (admin) |
 | Navegador | Listado, acciones según permiso, menú Subir (archivos/carpeta), aviso de solo lectura, vacío, cargando, error |
 | Navegador (móvil) | Lista compacta, menú por elemento, selección por pulsación larga, botón flotante de subida |
 | Overlay de arrastre | Solo con permiso `editar` |
@@ -197,7 +214,8 @@ Añadido a petición el 2026-12-24 (ADR 0031) y reducido al aviso el 2026-12-25 
 | Admin › Usuario | Datos, rol, matriz de permisos (oculta para admin), errores |
 | Mi cuenta | Cambio de contraseña; tokens MCP (crear, copiar una vez, revocar) |
 | Notificaciones | Panel del admin: versión nueva con «Cómo actualizar»; vacío; avisos desactivados (añadida a petición el 2026-12-24) |
-| Ajustes | Admin: versión instalada y última, buscar ahora, avisos (añadida a petición el 2026-12-24) |
+| Ajustes | Admin: carpetas compartidas (añadir, quitar, no disponible), discos con su espacio (a petición el 2026-12-25), versión instalada y última, buscar ahora, avisos (añadida a petición el 2026-12-24) |
+| Añadir carpeta | Admin: selector de discos y carpetas; ya añadida, dentro de otra, sin permiso de lectura (añadida a petición el 2026-12-25) |
 | Cómo actualizar | Pasos con órdenes para copiar: copia de `/data`, Compose y `docker run` (añadida a petición el 2026-12-24) |
 | Error | 404; servidor inalcanzable |
 | Avisos (toasts) | Éxito, error e información |

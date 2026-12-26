@@ -537,8 +537,9 @@ async fn absent_share_keeps_id_and_permissions() {
     let admin = app.setup_admin().await;
     std::fs::create_dir(app.shares_dir().join("fotos")).expect("crea share");
     let app = app.restart().await;
-    let shares = app.share_ids(&admin).await;
-    let fotos = shares["fotos"].clone();
+    let resp = app.add_share(&admin, "fotos", "").await;
+    assert_eq!(resp.status, StatusCode::CREATED);
+    let fotos = resp.json()["id"].as_str().expect("id").to_owned();
     let id = app
         .create_user(
             &admin,
@@ -717,15 +718,20 @@ async fn concurrent_demotions_keep_one_admin() {
 #[tokio::test]
 async fn shares_are_listed_ignoring_case_and_accents() {
     // Sin plegar, «Zeta» y «Ébano» irían antes o después de todas las minúsculas.
+    let new = ["Zeta", "documentos", "Ébano", "Ezequiel"];
     let app = TestApp::new()
         .await
         .restart_with(|root| {
-            for name in ["Zeta", "documentos", "Ébano", "Ezequiel"] {
+            for name in new {
                 std::fs::create_dir(root.join(name)).expect("crea share");
             }
         })
         .await;
     let admin = app.setup_admin().await;
+    for name in new {
+        let resp = app.add_share(&admin, name, "").await;
+        assert_eq!(resp.status, StatusCode::CREATED);
+    }
     let expected = [
         "archivos",
         "documentos",

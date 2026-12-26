@@ -3,25 +3,35 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Loading, QueryError, errorMessage } from "@/components/ui/QueryState";
 import { PageHeader, Section } from "@/components/ui/Section";
+import { DisksSection } from "@/features/shares/DisksSection";
+import { FoldersSection } from "@/features/shares/FoldersSection";
 import { api } from "@/lib/api";
 import { formatDate, formatDay } from "@/lib/format";
 import type { UpdateStatus } from "@/types/api";
 import { UpdateActions } from "./Notifications";
 import { useUpdateAction, useUpdates } from "./queries";
 
-/** Ajustes de la instalación (solo admin): por ahora, las actualizaciones (ADR 0031). */
+/** Ajustes de la instalación (solo admin): qué se comparte (ADR 0034) y las actualizaciones (ADR 0031). */
 export function SettingsPage() {
   const updates = useUpdates();
   return (
     <>
       <PageHeader title="Ajustes" />
-      {updates.data ? (
-        <UpdatesSection status={updates.data} />
-      ) : updates.isError ? (
-        <QueryError error={updates.error} onRetry={() => void updates.refetch()} />
-      ) : (
-        <Loading />
-      )}
+      <div className="flex flex-col gap-6">
+        <FoldersSection />
+        <DisksSection />
+        {updates.data ? (
+          <UpdatesSection status={updates.data} />
+        ) : (
+          <Section title="Actualizaciones">
+            {updates.isError ? (
+              <QueryError error={updates.error} onRetry={() => void updates.refetch()} />
+            ) : (
+              <Loading />
+            )}
+          </Section>
+        )}
+      </div>
     </>
   );
 }

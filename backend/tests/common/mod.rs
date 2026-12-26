@@ -46,7 +46,8 @@ pub struct TestApp {
 }
 
 impl TestApp {
-    /// Aplicación sin usuarios con los shares por defecto y una carpeta oculta.
+    /// Aplicación sin usuarios con los shares por defecto ya añadidos y una carpeta
+    /// oculta.
     pub async fn new() -> Self {
         Self::with_env(&[]).await
     }
@@ -54,6 +55,16 @@ impl TestApp {
     /// Como [`TestApp::new`] con variables de entorno adicionales.
     pub async fn with_env(env: &[(&str, &str)]) -> Self {
         let data = tempfile::tempdir().expect("directorio de datos");
+        Self::build(data, env, DEFAULT_SHARES).await
+    }
+
+    /// Sobre un directorio de datos ya preparado: las mismas carpetas, sin añadir
+    /// ninguna.
+    pub async fn with_data(data: TempDir) -> Self {
+        Self::build(data, &[], &[]).await
+    }
+
+    async fn build(data: TempDir, env: &[(&str, &str)], added: &[&str]) -> Self {
         let shares = tempfile::tempdir().expect("directorio de shares");
         for name in DEFAULT_SHARES.iter().chain([".oculto"].iter()) {
             std::fs::create_dir(shares.path().join(name)).expect("crea share");
@@ -62,7 +73,7 @@ impl TestApp {
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect();
-        let state = build_state(data.path(), shares.path(), &env, Clock::manual(T0)).await;
+        let state = build_state(data.path(), shares.path(), &env, Clock::manual(T0), added).await;
         Self {
             router: discodrilo::app(state.clone()),
             state,
@@ -73,7 +84,7 @@ impl TestApp {
     }
 
     /// Simula un reinicio: cierra la base de datos y vuelve a inicializar sobre los
-    /// mismos directorios (redetecta shares), conservando el reloj.
+    /// mismos directorios (redetecta los montajes), conservando el reloj.
     pub async fn restart(self) -> Self {
         self.restart_with(|_| {}).await
     }
@@ -94,7 +105,7 @@ impl TestApp {
         drop(router);
         drop(state);
         while_stopped(shares.path());
-        let state = build_state(data.path(), shares.path(), &env, clock).await;
+        let state = build_state(data.path(), shares.path(), &env, clock, &[]).await;
         Self {
             router: discodrilo::app(state.clone()),
             state,
@@ -112,13 +123,10 @@ impl TestApp {
         self.data.path()
     }
 
-    /// Marca un share como montado en solo lectura y reconstruye el router (simula
-    /// un montaje `ro` sin privilegios para montar).
-    pub fn mark_read_only(&mut self, share_id: &str) {
-        let mut registry = (*self.state.shares).clone();
-        registry.set_read_only(share_id, true);
-        self.state.shares = std::sync::Arc::new(registry);
-        self.router = discodrilo::app(self.state.clone());
+    /// Marca un share como montado en solo lectura (simula un montaje `ro` sin
+    /// privilegios para montar).
+    pub fn mark_read_only(&self, share_id: &str) {
+        self.state.shares.set_read_only(share_id, true);
     }
 
     pub fn advance(&self, by: time::Duration) {
@@ -209,6 +217,22 @@ impl TestApp {
             .to_owned()
     }
 
+    /// Añade una carpeta de un montaje; con la ruta vacía, el montaje entero.
+    pub async fn add_share(&self, admin: &Session, mount: &str, path: &str) -> Resp {
+        self.send(
+            Req::post("/api/v1/admin/shares")
+                .session(admin)
+                .json(json!({ "mount": mount, "path": path })),
+        )
+        .await
+    }
+
+    /// Deja de compartir una carpeta.
+    pub async fn remove_share(&self, admin: &Session, share_id: &str) -> Resp {
+        self.send(Req::delete(&format!("/api/v1/admin/shares/{share_id}")).session(admin))
+            .await
+    }
+
     /// Ids de los shares por nombre, según `GET /admin/shares`.
     pub async fn share_ids(&self, admin: &Session) -> HashMap<String, String> {
         let resp = self
@@ -271,6 +295,7 @@ async fn build_state(
     shares: &Path,
     env: &[(String, String)],
     clock: Clock,
+    added: &[&str],
 ) -> AppState {
     // Ninguna prueba contacta con GitHub: aquí no escucha nadie.
     let mut vars = HashMap::from([(
@@ -293,6 +318,12 @@ async fn build_state(
     let db = Db::open_with_acquire_timeout(&config.data_dir, TEST_ACQUIRE_TIMEOUT)
         .await
         .unwrap_or_else(|error| panic!("base de datos de prueba no abierta: {error:?}"));
+    let now = discodrilo::db::timestamp(clock.now());
+    for name in added {
+        discodrilo::db::shares::add(&db, name, &now, &now)
+            .await
+            .expect("añade el share");
+    }
     let mut state = AppState::initialize_with_db(config, clock, db)
         .await
         .unwrap_or_else(|error| panic!("estado no inicializado: {error:?}"));

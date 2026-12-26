@@ -43,6 +43,8 @@ y oscuro según el sistema y usable en el móvil.
 - Búsqueda por nombre sin distinguir mayúsculas ni acentos.
 - Usuarios y permisos por carpeta (`ninguno`, `ver`, `editar`) gestionados desde
   la web.
+- El admin elige en la web qué carpetas de tus discos se comparten, sin reiniciar, y ve
+  el espacio usado y libre de cada disco.
 - Servidor MCP en `/mcp` con tokens personales.
 - Aviso al admin cuando hay una versión nueva, con los pasos para actualizar.
 
@@ -69,8 +71,9 @@ docker run -d --name discodrilo \
 ```
 
 Abre `http://<ip-del-servidor>:8080`. La primera vez aparece la **bienvenida**:
-crea el primer usuario, que será administrador. Después la bienvenida deja de
-existir; los demás usuarios los crea el admin en «Usuarios».
+crea el primer usuario, que será administrador, y elige qué carpetas quieres
+compartir. Si te lo saltas, se hace después en «Ajustes». Los demás usuarios los crea
+el admin en «Usuarios».
 
 Lo mismo con Docker Compose (`compose.yaml`):
 
@@ -124,17 +127,22 @@ le da `PUID:PGID` y abandona los privilegios antes de atender peticiones. No use
 `--user`; si arranca sin root, conserva ese usuario y no cambia el dueño de
 `/data`.
 
-Rutas fijas de la imagen: `/shares` (carpetas compartidas) y `/data` (base de
+Rutas fijas de la imagen: `/shares` (tus discos y carpetas) y `/data` (base de
 datos). No hay más volúmenes ni puertos.
 
 ## Carpetas compartidas
 
-- **Cada subcarpeta de `/shares` es una carpeta compartida** («share»), con el
-  nombre del directorio: `-v /srv/media/peliculas:/shares/Películas` crea el
-  share «Películas». Solo cuentan los directorios; los que empiezan por `.`,
-  los archivos y los symlinks del primer nivel se ignoran.
-- Los shares se detectan **al arrancar**: tras añadir o quitar un montaje,
+- **Lo que montas en `/shares` aparece en Ajustes › Discos**, con el nombre del
+  directorio: `-v /srv/media/peliculas:/shares/Películas` es el disco «Películas». Solo
+  cuentan los directorios; los que empiezan por `.`, los archivos y los symlinks del
+  primer nivel se ignoran. Se detectan **al arrancar**: tras añadir o quitar un montaje,
   recrea el contenedor ([paso a paso](#añadir-una-carpeta-compartida)).
+- **Nada se comparte solo**: el admin añade en **Ajustes › Carpetas** un disco entero o
+  algunas de sus carpetas («shares»), sin reiniciar. Una carpeta no puede estar dentro de
+  otra ya añadida. Si dos se llaman igual, el nombre lleva también el disco: «Fotos
+  (Disco E)».
+- **Quitar una carpeta no borra nada**: deja de verse para todos, y al volver a añadirla
+  recupera sus permisos y su papelera.
 - **`:ro` = solo lectura para todos**, también para el admin: nadie puede subir,
   renombrar, mover ni borrar, y esa carpeta no tiene papelera. Se detecta en el
   propio montaje, así que también vale un sistema de archivos montado en solo
@@ -153,15 +161,18 @@ datos). No hay más volúmenes ni puertos.
   (`CROSS_DEVICE_OPERATION`): Discodrilo nunca sustituye un `rename` por copiar y
   borrar.
 - Si un montaje desaparece, sus permisos se conservan: al volver a montarlo **con
-  el mismo nombre**, recupera los permisos que tenía. Un share nuevo empieza sin
-  acceso (`ninguno`) para todos los que no son admin.
+  el mismo nombre**, recupera los permisos que tenía. Lo mismo vale para una carpeta
+  dentro del disco: si la renombras fuera de Discodrilo, deja de estar disponible en el
+  siguiente arranque, y otra que ocupe su nombre hereda sus permisos. Un share nuevo
+  empieza sin acceso (`ninguno`) para todos los que no son admin.
 - La pantalla de Inicio muestra en cada carpeta el permiso, si es de solo lectura
   y el espacio libre.
 
 ### Añadir una carpeta compartida
 
 Para crear una carpeta **dentro** de una compartida no hace falta nada de esto: usa
-«Nueva carpeta» en la web. Estos pasos son para que aparezca una más en Inicio, por
+«Nueva carpeta» en la web. Si la carpeta está en un disco que ya tienes montado, ve
+directamente al paso 3. Estos pasos son para compartir una que Discodrilo todavía no ve, por
 ejemplo «fotos».
 
 **1. Crea la carpeta en el servidor** (si ya existe, pasa al siguiente).
@@ -215,8 +226,15 @@ docker run -d --name discodrilo `
 Con Compose, añade la línea en `volumes` (`- /srv/fotos:/shares/fotos`, o
 `- 'D:\fotos:/shares/fotos'` en Windows) y ejecuta `docker compose up -d`.
 
-**3. Da acceso.** El admin ya la ve en Inicio. Para los demás, entra en «Usuarios»,
+**3. Añádela en la web.** Como admin, entra en «Ajustes» › «Carpetas», pulsa «Añadir
+carpeta», abre «fotos» y añádela, entera o solo una de sus carpetas.
+
+**4. Da acceso.** El admin ya la ve en Inicio. Para los demás, entra en «Usuarios»,
 elige a la persona y marca `ver` o `editar` en «Permisos».
+
+Para no repetir los dos primeros pasos con cada carpeta, monta el disco o la carpeta que
+las contiene (`-v /srv:/shares/Servidor`, o `-v 'D:\:/shares/Disco D'` en Windows) y
+elige después en la web cuáles se comparten.
 
 No se pierde nada al recrearlo: los archivos siguen en tus carpetas, y los usuarios y
 permisos en `discodrilo-data`. Eso sí, conserva esa línea y las de las demás carpetas.
@@ -315,7 +333,9 @@ LinuxServer, pon los mismos `PUID`/`PGID` en ambos contenedores.
   todas sus carpetas juntas o una sola): ruta original, autor y días restantes, y puede
   **restaurar**. Se restaura en la ruta original, recreando las carpetas que
   falten; si ya existe algo con ese nombre, como `foto (restaurado).jpg`.
-- A los **30 días** se borra definitivamente (la purga se revisa cada hora).
+- A los **30 días** se borra definitivamente (la purga se revisa cada hora). Si el admin
+  quita la carpeta, su papelera se queda como está; al volver a añadirla hay al menos 7
+  días para restaurar.
 - Solo un **admin** puede vaciar la papelera (la de todas las carpetas o la de una), borrar definitivamente un elemento
   de ella o eliminar algo sin pasar por la papelera.
 - Las carpetas de solo lectura no tienen papelera. El MCP (`delete`) también
@@ -499,8 +519,12 @@ primer admin). Si hace falta más detalle, mira `docker logs discodrilo`.
 - **La carpeta aparece como «solo lectura»**: está montada con `:ro` (o el
   sistema de archivos del host es de solo lectura); se aplica a todos, también
   al admin.
-- **Una carpeta nueva no aparece**: reiniciar no añade montajes; recrea el
-  contenedor con su `-v` ([paso a paso](#añadir-una-carpeta-compartida)).
+- **Una carpeta nueva no aparece**: si está en «Ajustes» › «Discos», añádela en
+  «Carpetas». Si no, reiniciar no añade montajes: recrea el contenedor con su `-v`
+  ([paso a paso](#añadir-una-carpeta-compartida)).
+- **«No montada» o «No encontrada» en Ajustes**: falta el disco o la carpeta se borró o
+  cambió de nombre fuera de Discodrilo. Vuelve a montar el disco y recrea el contenedor,
+  devuelve a la carpeta su nombre y pulsa «Reintentar», o quítala.
 - **`docker stop` corta transferencias**: dale margen con `--stop-timeout 15`
   (`stop_grace_period: 15s` en Compose). Las subidas cortadas se reanudan.
 
@@ -569,6 +593,10 @@ sudo sh /usr/local/sbin/discodrilo-update --uninstall
 
 Después, la carpeta `/data/update` ya no se usa. Contiene la copia que hizo el script antes de
 la última actualización: bórrala cuando la versión nueva te funcione.
+
+**Al pasar a la 1.2.0.** No te saltes la copia de `/data`: la base de datos cambia y, sin
+ella, no puedes volver a la 1.1.2. Lo que ya compartías sigue igual. Lo que montes a partir
+de ahora no se comparte solo: añádelo en «Ajustes» › «Carpetas».
 
 ## Copia de seguridad
 

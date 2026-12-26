@@ -10,6 +10,9 @@ import { startServer } from "../support/servidor";
 
 export const CAPTURE_SHARES = { peliculas: "Películas", documentos: "Documentos", fotos: "Fotos" } as const;
 
+/** Disco sin añadir hasta las capturas de Ajustes, donde se añade una de sus carpetas. */
+export const DISK = "Disco E";
+
 /** Bytes de relleno deterministas (no comprimibles a simple vista) de `size` bytes. */
 function filler(size: number, seed: number): Buffer {
   const out = Buffer.alloc(size);
@@ -142,6 +145,12 @@ function prepareShares() {
   PHOTOS.forEach((photo, index) =>
     put(join(photos, photo.name), landscape(1200, 800, photo.colors, index + 1), photo.daysAgo),
   );
+
+  // Disco E: solo se ven sus carpetas, al elegir cuál añadir.
+  for (const name of ["Copias", "Familia", "Música", "Trabajo", "Vídeos"])
+    folder(join(SHARES_DIR, DISK, name), 30);
+  for (const name of ["Fotos escaneadas", "Recetas"])
+    folder(join(SHARES_DIR, DISK, "Familia", name), 30);
 }
 
 export default async function preparar() {

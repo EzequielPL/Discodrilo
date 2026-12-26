@@ -3,8 +3,8 @@ import { adminMe, apiError, mockApi, renderApp } from "../../../tests/utils";
 
 const shares = {
   shares: [
-    { id: "s1", name: "peliculas", available: true, read_only: false, last_seen_at: "2026-12-06T10:00:00Z" },
-    { id: "s2", name: "archivos", available: false, read_only: true, last_seen_at: "2026-11-01T10:00:00Z" },
+    { id: "s1", name: "peliculas", mount: "peliculas", path: "", available: true, read_only: false, last_seen_at: "2026-12-06T10:00:00Z" },
+    { id: "s2", name: "archivos", mount: "Disco E", path: "archivos", available: false, read_only: true, last_seen_at: "2026-11-01T10:00:00Z" },
   ],
 };
 
@@ -31,7 +31,7 @@ describe("Admin › Usuario", () => {
     expect(screen.queryByRole("button", { name: "Guardar permisos" })).not.toBeInTheDocument();
   });
 
-  test("usuario normal: matriz con carpetas no montadas y envío de la matriz completa", async () => {
+  test("usuario normal: matriz con carpetas no disponibles y envío de la matriz completa", async () => {
     const { calls } = mockApi({
       "GET /me": { body: adminMe },
       "GET /admin/users/u2": { body: baseUser },
@@ -44,7 +44,7 @@ describe("Admin › Usuario", () => {
     expect(within(peliculas).getByRole("radio", { name: "Ver" })).toBeChecked();
     const archivos = screen.getByRole("radiogroup", { name: "archivos" });
     expect(within(archivos).getByRole("radio", { name: "Ninguno" })).toBeChecked();
-    expect(screen.getByText("No montada")).toBeInTheDocument();
+    expect(screen.getByText("No disponible")).toBeInTheDocument();
 
     fireEvent.click(within(archivos).getByRole("radio", { name: "Editar" }));
     fireEvent.click(screen.getByRole("button", { name: "Guardar permisos" }));

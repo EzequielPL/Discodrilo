@@ -2,7 +2,7 @@
 
 Un binario Rust estático (musl) sirve, en el mismo puerto, la SPA React embebida, la
 API REST (`/api/v1`) y el servidor MCP (`/mcp`). SQLite persistente en `/data`;
-archivos reales en `/shares/<nombre>`. Los archivos no se indexan en SQLite: se lee
+archivos reales en `/shares/<montaje>`. Los archivos no se indexan en SQLite: se lee
 el filesystem directamente para convivir con Plex/Jellyfin, que usan las mismas
 carpetas.
 
@@ -28,8 +28,8 @@ flowchart TD
 - **Arranque** (`main.rs`): lee la configuración del entorno (`config`), aplica
   `UMASK`, crea `/data` y, si arranca como root, le da `PUID:PGID` y abandona los
   privilegios (`privileges`), todo antes de crear el runtime Tokio. Después abre
-  SQLite y aplica migraciones, detecta los shares, concilia la papelera y las
-  subidas interrumpidas (`AppState::initialize`) y escucha en `PORT`.
+  SQLite y aplica migraciones, detecta los montajes y abre los shares, concilia la
+  papelera y las subidas interrumpidas (`AppState::initialize`) y escucha en `PORT`.
 - **Parada ordenada** (ADR 0030 §3): con `SIGTERM`/`SIGINT` deja de aceptar
   conexiones, espera como mucho 7 s a las peticiones en curso y cierra SQLite.
 - **Extracción de texto PDF** (ADR 0022 y 0029): `read_file` de MCP convierte PDF a
@@ -56,7 +56,7 @@ toca `/shares` y solo `db` ejecuta SQL.
 | | `permissions` | Autorización pura, sin E/S: rol + nivel del share (ninguno/ver/editar) + `ro` → permitido o denegado. Reutilizable por futuros accesos (SMB/WebDAV). |
 | | `filesystem` | Único acceso a `/shares`: rutas confinadas con `cap-std`, symlinks, ocultos, `.discodrilo`, `ro`, rename atómico y staging (ADR 0020). |
 | | `db` | Pool `sqlx`, WAL, claves foráneas, migraciones (`backend/migrations`) y repositorios (ADR 0001). |
-| Dominios | `shares` | Descubrimiento de `/shares/*` al arrancar, espacio libre y solo lectura; conserva los permisos de shares ausentes. Listado y gestión (crear, renombrar, mover). |
+| Dominios | `shares` | Montajes de `/shares/*`, detectados al arrancar, y carpetas que el admin comparte de ellos, sin reiniciar (ADR 0034); espacio y solo lectura. Conserva los permisos de shares ausentes o quitados. Listado y gestión (crear, renombrar, mover). |
 | | `uploads` | tus 1.0 (núcleo + `creation` + `termination`), plan de conflictos, publicación atómica e historial por usuario (ADR 0005, 0026). |
 | | `downloads` | Streaming con `Range` y ZIP sin compresión al vuelo con ZIP64 (ADR 0019, 0021). |
 | | `trash` | Papelera, restauración y purga; cada operación se anota antes de tocar el disco y se concilia al arrancar (ADR 0008, 0025). |
@@ -65,7 +65,7 @@ toca `/shares` y solo `db` ejecuta SQL.
 | | `search` | Búsqueda recursiva por nombre sin índice, ≤ 200 resultados y 10 s (ADR 0024). |
 | | `users` | Gestión de usuarios y matriz de permisos; protege al último admin en transacción. |
 | | `updates` | Versión instalada y consulta de la última a GitHub (ADR 0031, 0032). |
-| Mantenimiento | `maintenance` | Tarea Tokio horaria: sesiones caducadas, contadores de bloqueo, purga de papelera a 30 días, subidas abandonadas 24 h y, una vez al día, la versión nueva. |
+| Mantenimiento | `maintenance` | Tarea Tokio horaria: sesiones caducadas, contadores de bloqueo, purga de papelera a 30 días (no en los shares quitados), subidas abandonadas 24 h y, una vez al día, la versión nueva. |
 
 REST y MCP llaman a los mismos servicios de dominio con el mismo `Principal`, así
 que un usuario tiene exactamente los mismos permisos por las dos vías. Los permisos
@@ -74,8 +74,8 @@ se consultan en cada operación, nunca se guardan en la sesión ni en el token.
 ## Datos
 
 - **`/data/discodrilo.db`** (SQLite): usuarios, permisos por share, sesiones, tokens
-  MCP (solo hash), shares conocidos, entradas de papelera, subidas en curso e
-  historial de subidas de cada usuario, y la última versión consultada.
+  MCP (solo hash), shares conocidos (añadidos o quitados), entradas de papelera, subidas
+  en curso e historial de subidas de cada usuario, y la última versión consultada.
 - **`<share>/.discodrilo/`**: `uploads/` (staging de subidas) y `trash/` (papelera).
   Está oculto en el listado, la búsqueda, el ZIP y el MCP, y no se puede direccionar.
 - Los archivos subidos o creados heredan `PUID:PGID` y `UMASK` del proceso.
@@ -84,7 +84,8 @@ se consultan en cada operación, nunca se guardan en la sesión ni en el token.
 
 - **Rutas** (ADR 0007, 0020): toda ruta de cliente es relativa al share, se valida
   (`..`, absolutas, `.discodrilo`; `\` solo se rechaza en nombres nuevos, ADR
-  0016) y se resuelve con `cap-std` dentro del share.
+  0016) y se resuelve con `cap-std` dentro del share. Una carpeta de un montaje es su
+  propia raíz: desde ella no se llega al resto del disco (ADR 0034).
   Los symlinks que salen del share se listan deshabilitados y no se pueden abrir.
   En la raíz del share, los elementos del sistema de Windows se tratan como los
   ocultos (ADR 0033).

@@ -599,6 +599,27 @@ describe("Explorador › errores", () => {
     expect(within(alert).getAllByRole("link").map((link) => link.textContent)).toEqual(["Ir a Inicio"]);
   });
 
+  test("404 porque se quitó la carpeta compartida mientras se veía: se dice, sin volver a ella", async () => {
+    let removed = false;
+    const { client } = setup(
+      {
+        "GET /shares": () => ({ body: removed ? { shares: [] } : SHARES }),
+        "GET /shares/s1/entries": () => (removed ? apiError(404, "NOT_FOUND", "No existe.") : page(ROOT)),
+      },
+      "/s/s1/Fotos",
+    );
+    expect(await row("Fotos")).toBeInTheDocument();
+    removed = true;
+    await act(() => client.refetchQueries({ queryKey: ["entries"] }));
+    const heading = await screen.findByRole("heading", { name: "Esta carpeta compartida no existe" });
+    const alert = heading.closest<HTMLElement>("[role=alert]")!;
+    expect(alert).toHaveTextContent("Puede que un administrador la haya quitado");
+    expect(within(alert).getAllByRole("link").map((link) => link.textContent)).toEqual(["Ir a Inicio"]);
+    expect(screen.queryByRole("grid")).toBeNull();
+    // Ni en el menú.
+    expect(screen.queryByRole("link", { name: "peliculas" })).toBeNull();
+  });
+
   test("servidor inalcanzable", async () => {
     setup({ "GET /shares/s1/entries": { status: 502 } });
     const alert = await screen.findByRole("alert");

@@ -51,7 +51,8 @@ pub struct AppState {
     pub clock: Clock,
     pub hasher: auth::password::Hasher,
     pub lockout: Arc<auth::lockout::Lockout>,
-    pub shares: Arc<shares::Registry>,
+    /// Carpetas compartidas; el admin las cambia sin reiniciar (ADR 0034).
+    pub shares: shares::SharedRegistry,
     /// Caché de «ya existe algún usuario» (RF-1).
     pub has_users: Arc<AtomicBool>,
     /// Turnos de búsqueda simultánea en todo el servidor (ADR 0024 §6).
@@ -94,7 +95,7 @@ impl AppState {
             clock,
             hasher: auth::password::Hasher::default(),
             lockout: Arc::default(),
-            shares: Arc::new(shares),
+            shares: shares::SharedRegistry::new(shares),
             has_users: Arc::new(AtomicBool::new(has_users)),
             search_slots: Arc::new(tokio::sync::Semaphore::new(search::MAX_CONCURRENT)),
             archive_slots: Arc::new(tokio::sync::Semaphore::new(

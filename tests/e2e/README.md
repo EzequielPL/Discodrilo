@@ -34,16 +34,18 @@ En depuración rust-embed lee `frontend/dist` del disco; la CI compila con
 `cargo build -p discodrilo --features rust-embed/debug-embed` para probar los
 recursos incrustados como en release (también vale en local).
 
-Shares de prueba: `Documentos` (con `notas.txt`, `Proyectos/` y `Visor/` con PNG,
+Carpetas montadas: `Documentos` (con `notas.txt`, `Proyectos/` y `Visor/` con PNG,
 SVG con `<script>`, PDF mínimo válido, texto y un `.bin` no previsualizable) y
 `Fotos`. En Linux, además, `Documentos/Enlaces/fuera` es un symlink que sale del
-share.
+share. Montarlas no las comparte (ADR 0034): `preparación` añade las dos enteras.
+`Disco escritorio` y `Disco movil` quedan sin añadir para `carpetas.spec.ts`, uno por
+proyecto.
 
 ## Proyectos
 
 | Proyecto | Qué hace |
 |---|---|
-| `preparación` | Bienvenida (validación y primer admin), usuarios `editora` (`editar`) y `lector` (`ver`) y sus sesiones |
+| `preparación` | Bienvenida (validación, primer admin y primera carpeta), usuarios `editora` (`editar`) y `lector` (`ver`) y sus sesiones |
 | `escritorio` | Todos los `specs/*.spec.ts` con Desktop Chrome |
 | `móvil` | Los mismos con un Pixel 7 emulado en Chromium |
 
@@ -51,7 +53,7 @@ share.
 
 | Archivo | Flujo |
 |---|---|
-| `preparacion.setup.ts` | Setup: la bienvenida cabe sin scroll a 1280×720, 1366×768, 1920×1080 y 390×844 (ADR 0027 §56); errores de validación, crear admin, la bienvenida desaparece |
+| `preparacion.setup.ts` | Setup: la bienvenida cabe sin scroll a 1280×720, 1366×768, 1920×1080 y 390×844 (ADR 0027 §56); errores de validación, crear admin, «Elige tus carpetas» añade un disco entero y sale solo ese en Inicio (ADR 0034), la bienvenida desaparece |
 | `auth.spec.ts` | Login: marca, un solo `h1`, panel ilustrado solo en escritorio (oculto a la tecnología de apoyo, sin imágenes externas), sin desbordar en móvil y botón de 44 px; sin scroll a 1280×720, 1366×768 y 1920×1080 (§56); error y retorno a la ruta original; cerrar sesión |
 | `explorador.spec.ts` | Doble clic real del ratón a 768, 1024, 1280, 1366 y 1440 px: abre la carpeta pulsada y la barra no cambia de alto ni desborda al seleccionar (ADR 0027 §81); carpeta con punto: abrir, recargar y enlace directo (§85); menú contextual sobre la fila (§80), la cabecera de columnas con y sin selección, las tarjetas de Inicio, el menú lateral y las migas, y sin el menú del navegador salvo en los campos de texto (§94); Acciones visibles para admin, `editar` y `ver` (en escritorio, «Subir» con Archivos y Carpeta y «Nueva carpeta» como botón aparte en la misma línea, que se oculta con selección, §62); `ver` no puede modificar (tampoco por API); búsqueda con la carpeta de cada resultado y sin resultados (estado vacío); menú lateral; Geist servida como `font/woff2`; symlink deshabilitado (solo Linux) |
 | `subidas.spec.ts` | Subida con conflicto (diálogo → Renombrar); la subida sigue al navegar a Papelera y con el panel oculto (PATCH de tus retenido) y acaba en el historial de «Transferencias», también tras recargar; una cancelada aparece en el historial de su usuario, que no ve las de otros y puede borrarlo, con axe en claro y oscuro (ADR 0026 §29); un 502 en `PATCH` y en `HEAD` reanuda la misma subida, con un solo `POST` y contenido idéntico (ADR 0026 §26); conflicto sin decidir que se resuelve tras recargar (§27); cerrar sesión cancela la subida a medias y libera el destino (§28); soltar archivos (arrastre real de Chromium por CDP) con `ver` en el explorador o en Inicio no muestra overlay, no sube nada, no cambia la URL y el navegador no lo abre (`dragover` cancelado con efecto `none`), y con `editar` sigue subiendo (ADR 0027 §54) |
@@ -63,19 +65,22 @@ share.
 | `disposicion.spec.ts` | Bloque 9 (ADR 0027 §57–61): «Usuarios» en móvil como lista sin scroll horizontal, «Borrar» visible con 44 px y axe en claro y oscuro (en escritorio, tabla); panel de subidas a 1280×720, 1920×1080 y en móvil: al aparecer, ocultarse, cerrarse y volver no mueve filas, cajas ni scroll (ADR 0027 §91), no se cruza con el menú lateral ni con el botón «Subir» ni la barra de selección de móvil, cerrado la última fila se puede pulsar y, oculto, el cocodrilo acaba en un ✓ y se va (§95); mismo contenedor (x y ancho) y título alineado en Inicio, explorador, Transferencias, Papelera, Mi cuenta, Usuarios y 404; Inicio sin carpetas con «Hola» como título, sin franja ni flecha de subir, axe en claro y oscuro, y la ficha de un usuario normal sin el aviso del último administrador |
 | `buscador.spec.ts` | Buscador flotante (ADR 0027 §93): en Inicio solo la lupa (44 px en móvil); Ctrl+F lo abre sin mover el contenido, flechas e Intro hasta abrir el resultado, con el visor abierto no se intercepta, el historial sigue tras recargar y un clic fuera cierra (solo escritorio); cabe en la ventana, Escape borra y luego cierra devolviendo el foco, axe en claro y oscuro vacío, con resultados en todas las carpetas y en una, y con historial |
 | `actualizaciones.spec.ts` | Versiones nuevas (RF-12, ADR 0031 y 0032): Ajustes consulta de verdad un GitHub simulado y guarda el interruptor; aviso emergente, contador y panel de Notificaciones dentro de la ventana, «Cómo actualizar» y Ajustes con axe en claro y oscuro; panel junto al menú contraído; la guía cabe en la ventana, se desplaza hasta el final y no corta ninguna orden; sin ser admin no hay nada ni se entra por la dirección |
+| `carpetas.spec.ts` | Carpetas y discos (RF-13, ADR 0034): Inicio avisa de lo montado sin añadir; desde Ajustes se añade una carpeta de un disco con el teclado (el foco sigue a la carpeta abierta y vuelve al botón) y se quita, e Inicio cambia sin recargar; un disco con algo añadido no se añade entero, ni una carpeta dos veces; el enlace a una carpeta quitada lo dice; Ajustes, «Añadir carpeta», «Quitar» y el paso de la bienvenida con axe en claro y oscuro, sin desbordar; sin ser admin no hay aviso ni se entra, tampoco por API |
 | `accesibilidad.spec.ts` | axe (WCAG 2.x A/AA) sin infracciones `serious`/`critical` en login, Inicio, explorador, búsqueda, visor, panel de subidas, Transferencias, diálogo de borrado, Papelera, Mi cuenta, Usuarios, Usuario y 404, en tema claro y oscuro |
 
 El análisis de axe compartido está en `support/axe.ts`.
 
 Omitidas en Windows: el caso de symlinks (crear symlinks exige privilegios);
-corre en la CI (Linux, job `e2e` de `.github/workflows/ci.yml`). La bienvenida no
-se analiza con axe porque deja de existir tras el setup.
+corre en la CI (Linux, job `e2e` de `.github/workflows/ci.yml`). El formulario
+de la bienvenida no se analiza con axe porque deja de existir tras el setup; el paso de
+las carpetas, sí (`carpetas.spec.ts`).
 
 ## Capturas del README
 
 `npm run capturas` (configuración `playwright.capturas.config.ts`, carpeta
 `capturas/`) no es una prueba: arranca el mismo binario con datos de ejemplo
-(`capturas/preparar.ts`: shares «Películas», «Documentos» y «Fotos», imágenes y PDF
-generados) y guarda en `docs/screenshots/` las capturas del README, en tema claro y
-oscuro, escritorio 1280×800 y un Pixel 7 a escala CSS. Mismos requisitos previos
-que las pruebas; el temporal se borra al terminar.
+(`capturas/preparar.ts`: «Películas», «Documentos» y «Fotos» enteras y una carpeta de
+«Disco E», imágenes y PDF generados) y guarda en `docs/screenshots/` las capturas del
+README, en tema claro y oscuro, escritorio 1280×800 y un Pixel 7 a escala CSS. El
+espacio de los discos es simulado, para no mostrar el del equipo donde se hacen. Mismos
+requisitos previos que las pruebas; el temporal se borra al terminar.

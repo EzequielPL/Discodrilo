@@ -58,17 +58,28 @@ pub async fn level(db: &Db, user_id: &str, share_id: &str) -> Result<Level, sqlx
 }
 
 /// Sustituye toda la matriz del usuario en una transacción. Las entradas con
-/// `ninguno` simplemente no se guardan.
+/// `ninguno` simplemente no se guardan. Los permisos sobre shares quitados que no estén
+/// en `entries` se conservan.
 pub async fn replace(
     db: &Db,
     user_id: &str,
     entries: &[(String, Level)],
 ) -> Result<(), sqlx::Error> {
     let mut tx = db.pool().begin().await?;
-    sqlx::query("DELETE FROM permissions WHERE user_id = ?")
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "DELETE FROM permissions WHERE user_id = ?
+         AND share_id IN (SELECT id FROM shares WHERE added = 1)",
+    )
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    for (share_id, _) in entries {
+        sqlx::query("DELETE FROM permissions WHERE user_id = ? AND share_id = ?")
+            .bind(user_id)
+            .bind(share_id)
+            .execute(&mut *tx)
+            .await?;
+    }
     insert_all(&mut tx, user_id, entries).await?;
     tx.commit().await
 }

@@ -102,7 +102,6 @@ async fn before_any_check_only_the_running_version_is_known() {
             "checked_at": null,
             "latest": null,
             "update_available": false,
-            "installer": { "state": "none", "last_result": null },
         })
     );
     assert_eq!(github.count(), 0, "consultar el estado no sale a la red");

@@ -324,7 +324,7 @@ maqueta «C · Bienvenida + mosaico»:
 ## Precisiones (2026-12-13, bloque 8)
 Ayuda para añadir carpetas, soltar sin permiso y repaso visual (no cambia lo
 anterior; lo completa; solo frontend):
-52. **Cómo se añaden carpetas** (RF-3, §4 de los requisitos): las carpetas son
+52. **Cómo se añaden carpetas** (corregido por §99) (RF-3, §4 de los requisitos): las carpetas son
     subdirectorios montados en `/shares` y se detectan al arrancar, así que la
     interfaz no las crea; lo explica. Inicio sin carpetas, admin: «Para añadir
     carpetas, móntalas en `/shares` y recrea el contenedor. Por ejemplo:» con
@@ -898,3 +898,18 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     un nombre accesible propio. El foco empieza arriba, y no en «Entendido», para que la
     guía no se abra por el final. Si el servidor vuelve con otra versión, un aviso ofrece
     «Recargar»; con la guía abierta espera a que se cierre.
+
+## Precisiones (2026-12-25, 1.2.0)
+
+99. **Carpetas y discos** (corrige §52 y §96, ADR 0034): las carpetas se eligen en la web. El
+    Inicio ya no explica cómo montarlas: lo dicen «Discos» y el selector sin discos.
+    - **Selector**: el mismo en «Añadir carpeta» y en la bienvenida, con las migas de
+      «Mover a…». Se añade la carpeta abierta, y el botón la nombra («Añadir «Familia»»).
+      Lo que no se puede añadir sigue en la lista, con el motivo; lo que contiene una
+      carpeta añadida se puede abrir para elegir otra dentro.
+    - **Quitar** pide confirmación, pero no es un botón rojo: no borra nada, y el diálogo
+      lo dice.
+    - **Ajustes** tiene tres secciones, en este orden: Carpetas, Discos y
+      Actualizaciones.
+    - **Inicio**: la línea del admin bajo el mosaico dice cuántas carpetas montadas hay
+      sin añadir, con enlace a Ajustes. Vacío, ofrece «Añadir carpeta».

@@ -3,6 +3,7 @@ import { AccountPage } from "@/features/account/AccountPage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { RequireAdmin } from "@/features/auth/RequireAdmin";
 import { RequireAuth } from "@/features/auth/RequireAuth";
+import { WelcomeFoldersPage } from "@/features/auth/WelcomeFoldersPage";
 import { WelcomePage } from "@/features/auth/WelcomePage";
 import { NotFoundPage } from "@/features/errors/NotFoundPage";
 import { ExplorerRoute } from "@/features/explorer/ExplorerPage";
@@ -22,6 +23,7 @@ export function AppRoutes() {
       <Route path="/bienvenida" element={<WelcomePage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RequireAuth />}>
+        <Route path="bienvenida/carpetas" element={<WelcomeFoldersPage />} />
         <Route element={<AppShell />}>
           <Route index element={<HomePage />} />
           <Route path="s/:shareId/*" element={<ExplorerRoute />} />

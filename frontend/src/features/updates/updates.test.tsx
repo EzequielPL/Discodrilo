@@ -44,6 +44,8 @@ function setup(
   const api = mockApi({
     "GET /me": { body: me },
     "GET /shares": { body: { shares: [] } },
+    "GET /admin/shares": { body: { shares: [] } },
+    "GET /admin/disks": { body: { disks: [] } },
     "GET /admin/updates": Array.isArray(updates) ? updates.map(reply) : reply(updates),
     ...(routes as Parameters<typeof mockApi>[0]),
   });

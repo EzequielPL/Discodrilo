@@ -64,12 +64,44 @@ export interface NewUser {
   permissions: SharePermission[];
 }
 
+/** Carpeta añadida (RF-13), aunque ahora no esté disponible. */
 export interface AdminShare {
   id: string;
   name: string;
+  /** Disco (montaje de `/shares`) en el que está. */
+  mount: string;
+  /** Ruta dentro del disco ("" = el disco entero). */
+  path: string;
   available: boolean;
   read_only: boolean;
   last_seen_at: string;
+}
+
+/** Montaje de `/shares` («Discos»). Las cifras son null si no se conocen. */
+export interface Disk {
+  mount: string;
+  read_only: boolean;
+  added: "none" | "folders" | "whole";
+  total_bytes: number | null;
+  used_bytes: number | null;
+  free_bytes: number | null;
+}
+
+export type FolderStatus =
+  | "available"
+  | "added"
+  | "contains_added"
+  | "inside_added"
+  | "unreadable";
+
+/** Una carpeta de un disco y sus subcarpetas, para elegir qué se añade. */
+export interface FolderListing {
+  mount: string;
+  path: string;
+  status: FolderStatus;
+  /** Hay más subcarpetas de las que se devuelven. */
+  truncated: boolean;
+  folders: { name: string; path: string; status: FolderStatus }[];
 }
 
 export interface Share {

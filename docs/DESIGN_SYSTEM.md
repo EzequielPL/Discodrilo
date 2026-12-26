@@ -178,7 +178,8 @@ sistema, como exige §6.
 - **Ayuda en el Inicio** (ADR 0027 §52): el ejemplo de montaje va en un bloque
   `bg-sidebar` con borde `line`, `rounded-md` y texto `fg` en Geist Mono (`fg` sobre
   `sidebar`: 13.10–14.73 / ≥ 11); la línea «¿Más carpetas?» del admin es texto
-  `text-sm text-muted` sobre `bg` (5.60 / 6.90), no un aviso.
+  `text-sm text-muted` sobre `bg` (5.60 / 6.90), no un aviso. Desde la 1.2.0 el Inicio
+  vacío ofrece «Añadir carpeta» en lugar del ejemplo (ADR 0027 §99).
 - **Aviso de carpetas sin acceso** (§53): `Alert tone="info"` (ver «Aviso
   informativo»).
 - **Regiones vivas en columnas con `gap`**: si están vacías casi siempre, se sacan

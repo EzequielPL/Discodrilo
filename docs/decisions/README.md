@@ -11,7 +11,7 @@ añadir una, usa la skill `discodrilo-registrar-decision`.
 | [0004](0004-bibliotecas-frontend.md) | Bibliotecas del frontend | aceptada |
 | [0005](0005-subidas-tus.md) | Subidas tus: trozos de 8 MiB, preflight y revalidación | aceptada |
 | [0006](0006-tema-visual.md) | Forest oscuro y adaptación clara automática | aceptada |
-| [0007](0007-rutas-y-shares.md) | Shares por nombre, ocultos bloqueados, sin operaciones entre dispositivos | aceptada |
+| [0007](0007-rutas-y-shares.md) | Shares por nombre, ocultos bloqueados, sin operaciones entre dispositivos | aceptada; modificada en parte por 0034 |
 | [0008](0008-reemplazo-y-restauracion.md) | Reemplazo atómico sin versionado; restauración recrea padres | aceptada |
 | [0009](0009-limites-mcp.md) | Límites de `read_file` y `write_file` | aceptada |
 | [0010](0010-identidad-y-sesiones.md) | Primer arranque, nombres de usuario y tokens al cambiar contraseña | aceptada |
@@ -38,6 +38,7 @@ añadir una, usa la skill `discodrilo-registrar-decision`.
 | [0031](0031-aviso-y-actualizacion.md) | Aviso de versiones nuevas (GitHub) y actualización con un script del host | aceptada; actualización retirada por 0032 |
 | [0032](0032-sin-actualizacion-desde-la-web.md) | Se retira la actualización desde la web: aviso y guía | aceptada |
 | [0033](0033-elementos-del-sistema-de-windows.md) | Elementos del sistema de Windows ocultos en la raíz de un share | aceptada |
+| [0034](0034-carpetas-y-discos.md) | Carpetas y discos: el admin elige qué se comparte de lo montado | aceptada |
 
 Repositorio: `EzequielPL/Discodrilo`; imagen: `ghcr.io/ezequielpl/discodrilo`.
 Resultados de la fase 0: [docs/spikes/fase0.md](../spikes/fase0.md).

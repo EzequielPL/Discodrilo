@@ -7,7 +7,7 @@ import { devices } from "@playwright/test";
 import { join } from "node:path";
 import { API, explorerUrl } from "../support/api";
 import { BASE_URL, REPO_ROOT, authFile } from "../support/entorno";
-import { CAPTURE_SHARES, PHOTOS } from "./preparar";
+import { CAPTURE_SHARES, DISK, PHOTOS } from "./preparar";
 
 const OUT = join(REPO_ROOT, "docs", "screenshots");
 const ADMIN = { username: "ana", password: "capturas-discodrilo" };
@@ -38,6 +38,13 @@ test("datos: admin, usuario, tokens MCP y papelera", async () => {
   await setup.dispose();
 
   const admin = await login(ADMIN.username, ADMIN.password);
+  for (const mount of Object.values(CAPTURE_SHARES)) {
+    const added = await admin.ctx.post(`${API}/admin/shares`, {
+      headers: admin.headers,
+      data: { mount, path: "" },
+    });
+    expect(added.status(), `añadir ${mount}`).toBe(201);
+  }
   const shares = (await (await admin.ctx.get(`${API}/admin/shares`)).json()) as {
     shares: { id: string; name: string }[];
   };
@@ -202,4 +209,69 @@ test("móvil: explorador (claro)", async ({ browser }) => {
   await page.goto(explorerUrl(ids[CAPTURE_SHARES.fotos]!));
   await expect(page.getByText(PHOTOS[0]!.name)).toBeVisible();
   await shot(page, "movil-explorador-claro.png");
+});
+
+/** Espacio verosímil y siempre igual, en lugar del disco donde se hacen las capturas. */
+async function mockSpace(page: Page) {
+  const GB = 1024 ** 3;
+  const space: Record<string, [total: number, free: number]> = {
+    [DISK]: [1863 * GB, 742 * GB],
+    [CAPTURE_SHARES.documentos]: [233 * GB, 58 * GB],
+    [CAPTURE_SHARES.fotos]: [931 * GB, 610 * GB],
+    [CAPTURE_SHARES.peliculas]: [3726 * GB, 890 * GB],
+  };
+  await page.route("**/api/v1/admin/disks", async (route) => {
+    const response = await route.fetch();
+    const { disks } = (await response.json()) as { disks: { mount: string }[] };
+    await route.fulfill({
+      response,
+      json: {
+        disks: disks.map((disk) => {
+          const [total, free] = space[disk.mount]!;
+          return { ...disk, total_bytes: total, used_bytes: total - free, free_bytes: free };
+        }),
+      },
+    });
+  });
+}
+
+test("ajustes: carpetas y discos (claro)", async ({ browser }) => {
+  const admin = await login(ADMIN.username, ADMIN.password);
+  const added = await admin.ctx.post(`${API}/admin/shares`, {
+    headers: admin.headers,
+    data: { mount: DISK, path: "Trabajo" },
+  });
+  expect(added.status()).toBe(201);
+  await admin.ctx.dispose();
+
+  const page = await open(browser, DESKTOP, "light");
+  await mockSpace(page);
+  await page.goto("/admin/ajustes");
+  await expect(page.getByText(`${DISK} › Trabajo`)).toBeVisible();
+  await expect(page.getByRole("list", { name: "Discos montados" })).toBeVisible();
+  await shot(page, "ajustes-claro.png");
+});
+
+test("ajustes: añadir carpeta (oscuro)", async ({ browser }) => {
+  const page = await open(browser, DESKTOP, "dark");
+  await mockSpace(page);
+  await page.goto("/admin/ajustes");
+  await page.getByRole("button", { name: "Añadir carpeta" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: new RegExp(DISK) }).click();
+  await expect(dialog.getByText("Vídeos")).toBeVisible();
+  await shot(page, "anadir-carpeta-oscuro.png");
+});
+
+test("bienvenida: elegir carpetas (claro)", async ({ browser }) => {
+  const page = await open(browser, DESKTOP, "light");
+  // Como en el primer arranque: nada añadido todavía.
+  await page.route("**/api/v1/admin/disks", async (route) => {
+    const response = await route.fetch();
+    const { disks } = (await response.json()) as { disks: object[] };
+    await route.fulfill({ response, json: { disks: disks.map((disk) => ({ ...disk, added: "none" })) } });
+  });
+  await page.goto("/bienvenida/carpetas");
+  await expect(page.getByRole("list", { name: "Discos" }).getByText(DISK)).toBeVisible();
+  await shot(page, "bienvenida-carpetas-claro.png");
 });

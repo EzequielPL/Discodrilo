@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import type { Share } from "@/types/api";
+import type { Disk, Share } from "@/types/api";
 import { adminMe, mockApi, renderApp, userMe } from "../../../tests/utils";
 
 const GB = 1024 ** 3;
@@ -85,39 +85,62 @@ describe("Inicio", () => {
     ).toBeInTheDocument();
   });
 
-  test("vacío para el admin sin montajes: cómo añadir carpetas, con rutas de ejemplo", async () => {
+  test("vacío para el admin sin carpetas añadidas, con enlace a Ajustes", async () => {
     mockApi({ "GET /me": { body: adminMe }, "GET /shares": { body: { shares: [] } } });
     renderApp("/");
-    const heading = await screen.findByRole("heading", { name: "No hay carpetas montadas" });
+    const heading = await screen.findByRole("heading", { name: "Todavía no has añadido carpetas" });
     const empty = heading.parentElement!;
-    expect(empty).toHaveTextContent(
-      "Para añadir carpetas, móntalas en /shares y recrea el contenedor. Por ejemplo:",
+    expect(empty).toHaveTextContent("Elige qué discos o carpetas quieres ver en Discodrilo.");
+    expect(within(empty).getByRole("link", { name: "Añadir carpeta" })).toHaveAttribute(
+      "href",
+      "/admin/ajustes",
     );
-    expect(within(empty).getByText("-v /media/fotos:/shares/fotos")).toBeVisible();
-    expect(empty).toHaveTextContent("dáselo desde «Usuarios»");
-    // Sin enlace a documentación: no hay una URL pública fiable.
-    expect(within(empty).queryByRole("link")).not.toBeInTheDocument();
     expect(screen.queryByText(/¿Más carpetas\?/)).not.toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 1, name: "Carpetas compartidas" }),
     ).toBeInTheDocument();
   });
 
-  test("con carpetas, solo el admin ve cómo añadir más", async () => {
-    const shares = { shares: [share({ id: "s1", name: "fotos" })] };
-    mockApi({ "GET /me": { body: adminMe }, "GET /shares": { body: shares } });
-    const { unmount } = renderApp("/");
-    await screen.findByRole("list", { name: "Carpetas compartidas" });
-    const hint = screen.getByText(/¿Más carpetas\?/);
-    expect(hint).toHaveTextContent("¿Más carpetas? Móntalas en /shares y recrea el contenedor.");
+  const disk = (mount: string, added: Disk["added"]): Disk => ({
+    mount,
+    added,
+    read_only: false,
+    total_bytes: null,
+    used_bytes: null,
+    free_bytes: null,
+  });
+
+  test.each([
+    ["nada pendiente", [disk("fotos", "whole"), disk("Disco E", "folders")], "¿Más carpetas? Añádelas en Ajustes."],
+    ["una sin añadir", [disk("fotos", "whole"), disk("USB", "none")], "Hay 1 carpeta montada sin añadir. Añádela en Ajustes."],
+    ["varias sin añadir", [disk("a", "none"), disk("b", "none")], "Hay 2 carpetas montadas sin añadir. Añádelas en Ajustes."],
+  ])("con carpetas, el admin ve cómo añadir más (%s)", async (_, disks, text) => {
+    mockApi({
+      "GET /me": { body: adminMe },
+      "GET /shares": { body: { shares: [share({ id: "s1", name: "fotos" })] } },
+      "GET /admin/disks": { body: { disks } },
+    });
+    renderApp("/");
+    const list = await screen.findByRole("list", { name: "Carpetas compartidas" });
+    const hint = list.nextElementSibling as HTMLElement;
+    await waitFor(() => expect(hint).toHaveTextContent(text));
+    expect(within(hint).getByRole("link", { name: "Ajustes" })).toHaveAttribute(
+      "href",
+      "/admin/ajustes",
+    );
     // Línea discreta, no un aviso.
     expect(hint).toHaveClass("text-muted");
     expect(hint.closest("[role=status], [role=alert]")).toBeNull();
-    unmount();
+  });
 
-    mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: shares } });
+  test("un usuario ni ve cómo añadir carpetas ni pide los discos", async () => {
+    const { calls } = mockApi({
+      "GET /me": { body: userMe },
+      "GET /shares": { body: { shares: [share({ id: "s1", name: "fotos" })] } },
+    });
     renderApp("/");
     await screen.findByRole("list", { name: "Carpetas compartidas" });
     expect(screen.queryByText(/¿Más carpetas\?/)).not.toBeInTheDocument();
+    expect(calls.some((call) => call.path.startsWith("/admin"))).toBe(false);
   });
 });

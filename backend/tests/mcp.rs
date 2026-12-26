@@ -429,9 +429,39 @@ async fn share_without_access_is_forbidden_and_unknown_is_not_found() {
     }
 }
 
+/// Una carpeta quitada (ADR 0034) deja de existir en la llamada siguiente, también para
+/// un cliente ya conectado y para el admin.
+#[tokio::test]
+async fn removed_share_is_not_found() {
+    let fx = EditFixture::new().await;
+    fx.put("a.txt", b"hola");
+    let (_, editor) = create_token(&fx.app, &fx.editor).await;
+    let (_, admin) = create_token(&fx.app, &fx.admin).await;
+    let url = serve(fx.app.state.clone()).await;
+    let clients = [connect(&url, &editor).await, connect(&url, &admin).await];
+    let list = json!({ "share_id": fx.peliculas, "path": "" });
+    for client in &clients {
+        ok(&call(client, "list_dir", list.clone()).await);
+    }
+    let resp = fx.app.remove_share(&fx.admin, &fx.peliculas).await;
+    assert_eq!(resp.status, StatusCode::NO_CONTENT);
+    for client in &clients {
+        let listed = ok(&call(client, "list_shares", json!({})).await);
+        let shares = listed["shares"].as_array().expect("shares");
+        assert!(shares.iter().all(|s| s["id"] != fx.peliculas.as_str()));
+        for (tool, args) in read_calls(&fx.peliculas)
+            .into_iter()
+            .chain(write_calls(&fx.peliculas))
+        {
+            assert_eq!(err(&call(client, tool, args).await), "NOT_FOUND", "{tool}");
+        }
+    }
+    assert_eq!(fx.read("a.txt"), b"hola");
+}
+
 #[tokio::test]
 async fn read_only_mount_blocks_writes_even_for_admin() {
-    let mut fx = EditFixture::new().await;
+    let fx = EditFixture::new().await;
     fx.put("a.txt", b"hola");
     fx.mkdir("dir");
     let (_, editor) = create_token(&fx.app, &fx.editor).await;

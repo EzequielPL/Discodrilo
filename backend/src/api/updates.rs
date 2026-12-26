@@ -17,14 +17,6 @@ pub struct LatestBody {
     url: String,
 }
 
-/// Solo para las páginas de la 1.1.1 que sigan abiertas al actualizar: sin este campo
-/// se rompen antes de poder recargarse (ADR 0032). Se quita en la 1.2.0.
-#[derive(Serialize)]
-pub struct InstallerBody {
-    state: &'static str,
-    last_result: Option<&'static str>,
-}
-
 #[derive(Serialize)]
 pub struct UpdateBody {
     current_version: &'static str,
@@ -32,7 +24,6 @@ pub struct UpdateBody {
     checked_at: Option<String>,
     latest: Option<LatestBody>,
     update_available: bool,
-    installer: InstallerBody,
 }
 
 impl From<UpdateStatus> for UpdateBody {
@@ -47,10 +38,6 @@ impl From<UpdateStatus> for UpdateBody {
                 url: latest.url,
             }),
             update_available: status.available,
-            installer: InstallerBody {
-                state: "none",
-                last_result: None,
-            },
         }
     }
 }

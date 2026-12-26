@@ -189,13 +189,13 @@ function DesktopNav({
               </li>
             </ul>
             {open && loaded && shares.length === 0 && (
-              // Mismos casos que el Inicio vacío (§7): sin montajes (admin) o sin acceso.
+              // Mismos casos que el Inicio vacío (§7): sin carpetas añadidas (admin) o sin acceso.
               <div className="mt-2 mb-2 flex shrink-0 flex-col gap-1">
                 <span className="px-3 pt-1 text-xs font-medium text-muted">
                   Carpetas
                 </span>
                 <p className="px-3 py-1 text-sm text-muted">
-                  {admin ? "No hay carpetas montadas." : "Todavía no tienes acceso a ninguna carpeta."}
+                  {admin ? "Todavía no has añadido carpetas." : "Todavía no tienes acceso a ninguna carpeta."}
                 </p>
               </div>
             )}

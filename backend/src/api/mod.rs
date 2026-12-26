@@ -55,7 +55,14 @@ pub fn router(state: AppState) -> Router<AppState> {
             "/admin/users/{user_id}/permissions",
             put(admin::replace_permissions),
         )
-        .route("/admin/shares", get(admin::list_shares))
+        // Carpetas que se comparten (RF-13, ADR 0034).
+        .route(
+            "/admin/shares",
+            get(admin::list_shares).post(admin::add_share),
+        )
+        .route("/admin/shares/{share_id}", delete(admin::remove_share))
+        .route("/admin/disks", get(admin::list_disks))
+        .route("/admin/folders", get(admin::list_folders))
         // Versiones nuevas (RF-12, ADR 0031).
         .route(
             "/admin/updates",

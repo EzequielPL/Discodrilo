@@ -284,7 +284,7 @@ pub async fn list(
     cursor: Option<Position>,
 ) -> AppResult<TrashPage> {
     access(state, principal, share_id, Capability::Restore).await?;
-    page(state, &[share_id], limit, cursor).await
+    page(state, &[share_id.to_owned()], limit, cursor).await
 }
 
 /// Entradas de todas las papeleras que el usuario puede usar, en una sola lista y
@@ -303,7 +303,7 @@ pub async fn list_all(
         .into_iter()
         .filter_map(|id| {
             totals
-                .remove_entry(id)
+                .remove_entry(&id)
                 .map(|(share_id, count)| TrashCount { share_id, count })
         })
         .collect();
@@ -313,7 +313,7 @@ pub async fn list_all(
 /// Página de las entradas de unos shares ya autorizados.
 async fn page(
     state: &AppState,
-    share_ids: &[&str],
+    share_ids: &[String],
     limit: u32,
     cursor: Option<Position>,
 ) -> AppResult<TrashPage> {
@@ -475,8 +475,8 @@ pub async fn empty_all(state: &AppState, principal: &Principal) -> AppResult<Emp
         .map_err(|_| AppError::forbidden())?;
     let mut outcome = EmptyOutcome::default();
     for share_id in accessible_ids(state, principal, Capability::Purge).await? {
-        if let Some(root) = state.shares.root(share_id) {
-            empty_share(&state.db, &root, share_id, &mut outcome).await?;
+        if let Some(root) = state.shares.current().root(&share_id) {
+            empty_share(&state.db, &root, &share_id, &mut outcome).await?;
         }
     }
     Ok(outcome)
@@ -504,17 +504,13 @@ async fn empty_share(
 }
 
 /// Purga automática (RF-8): entradas `trashed` con `purge_after <= ahora` de los
-/// shares montados y escribibles. `ro` prevalece también para el mantenimiento.
+/// shares montados y escribibles. `ro` prevalece también para el mantenimiento. La
+/// papelera de una carpeta quitada se conserva: nadie podría restaurar lo que vence.
 pub async fn purge_expired(state: &AppState) -> EmptyOutcome {
     let now = db::timestamp(state.clock.now());
     let mut outcome = EmptyOutcome::default();
-    for share in state.shares.all() {
-        if !share.available || share.read_only {
-            continue;
-        }
-        let Some(root) = state.shares.root(&share.id) else {
-            continue;
-        };
+    let registry = state.shares.current();
+    for (share, root) in registry.maintained().filter(|(share, _)| share.added) {
         let ids = match trash_db::expired_ids(&state.db, &share.id, &now).await {
             Ok(ids) => ids,
             Err(error) => {
@@ -548,13 +544,7 @@ pub async fn purge_expired(state: &AppState) -> EmptyOutcome {
 /// Lo que hay en la papelera sin fila (huérfanos) solo se registra en el log (§7).
 /// Se omiten los shares no montados y los de solo lectura.
 pub async fn reconcile(state: &AppState) {
-    for share in state.shares.all() {
-        if !share.available || share.read_only {
-            continue;
-        }
-        let Some(root) = state.shares.root(&share.id) else {
-            continue;
-        };
+    for (share, root) in state.shares.current().maintained() {
         if let Err(error) = reconcile_share(&state.db, &root, &share.id).await {
             tracing::warn!(?error, share = %share.name, "no se pudo conciliar la papelera");
         }

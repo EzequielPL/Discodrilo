@@ -38,7 +38,7 @@ use crate::db::uploads::{self as uploads_db, UploadRow};
 use crate::db::{self, users as users_db, Db};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::filesystem::staging::{PublishConflict, PublishPolicy, Published, Staging, TargetState};
-use crate::filesystem::{self, validate_new_name, FsError, PathError, SharePath, ShareRoot};
+use crate::filesystem::{validate_new_name, FsError, PathError, SharePath, ShareRoot};
 use crate::permissions::Capability;
 use crate::shares::{access, ShareAccess};
 use crate::AppState;
@@ -471,12 +471,8 @@ fn stored_path(row: &UploadRow) -> AppResult<SharePath> {
     })
 }
 
-async fn free_space(state: &AppState, share_name: &str) -> AppResult<Option<u64>> {
-    let root = state.config.shares_dir.clone();
-    let name = share_name.to_owned();
-    tokio::task::spawn_blocking(move || filesystem::free_space(&root, &name))
-        .await
-        .map_err(AppError::internal)
+async fn free_space(access: &ShareAccess) -> AppResult<Option<u64>> {
+    Ok(access.space().await?.map(|space| space.free))
 }
 
 async fn blocking<T: Send + 'static>(
@@ -493,14 +489,15 @@ async fn blocking<T: Send + 'static>(
 /// Raíz de un share montado y escribible, sin comprobar permisos (terminar una
 /// subida propia no los necesita, ADR 0026 §7).
 fn writable_root(state: &AppState, share_id: &str) -> AppResult<Arc<ShareRoot>> {
-    let share = state.shares.get(share_id).ok_or_else(AppError::not_found)?;
+    let registry = state.shares.current();
+    let share = registry.known(share_id).ok_or_else(AppError::not_found)?;
     if share.read_only {
         return Err(AppError::new(
             ErrorCode::ShareReadOnly,
             "La carpeta compartida es de solo lectura.",
         ));
     }
-    state.shares.root(share_id).ok_or_else(|| {
+    registry.known_root(share_id).ok_or_else(|| {
         AppError::new(
             ErrorCode::ShareUnavailable,
             "La carpeta compartida no está montada.",
@@ -524,7 +521,7 @@ pub async fn create(
     } = request.metadata;
     let access = access(state, principal, &share_id, Capability::Modify).await?;
     let target = target_path(&path)?;
-    if let Some(free) = free_space(state, &access.share.name).await? {
+    if let Some(free) = free_space(&access).await? {
         if request.length > free {
             return Err(AppError::new(
                 ErrorCode::InsufficientStorage,
@@ -1048,7 +1045,7 @@ pub async fn plan(
     Ok(Plan {
         files,
         total_size,
-        free_space: free_space(state, &access.share.name).await?,
+        free_space: free_space(&access).await?,
     })
 }
 
@@ -1098,13 +1095,7 @@ pub async fn cleanup(state: &AppState) -> CleanupOutcome {
         }
     }
     let cutoff = SystemTime::from(now - Duration::hours(RETENTION_HOURS));
-    for share in state.shares.all() {
-        if !share.available || share.read_only {
-            continue;
-        }
-        let Some(root) = state.shares.root(&share.id) else {
-            continue;
-        };
+    for (share, root) in state.shares.current().maintained() {
         match remove_leftovers(&state.db, &root, &share.id, cutoff).await {
             Ok((removed, failed)) => {
                 outcome.leftovers += removed;
@@ -1125,7 +1116,8 @@ pub async fn cleanup(state: &AppState) -> CleanupOutcome {
 async fn expire(state: &AppState, row: &UploadRow, now: &str) -> AppResult<bool> {
     let mounted = state
         .shares
-        .get(&row.share_id)
+        .current()
+        .known(&row.share_id)
         .is_some_and(|share| share.available);
     let root = match writable_root(state, &row.share_id) {
         Ok(root) => Some(root),
@@ -1193,13 +1185,7 @@ async fn remove_leftovers(
 /// Se omiten los shares no montados y los de solo lectura. Si hay subidas pendientes
 /// y no existe la carpeta de staging (probable disco sin montar), no se toca nada.
 pub async fn reconcile(state: &AppState) {
-    for share in state.shares.all() {
-        if !share.available || share.read_only {
-            continue;
-        }
-        let Some(root) = state.shares.root(&share.id) else {
-            continue;
-        };
+    for (share, root) in state.shares.current().maintained() {
         if let Err(error) = reconcile_share(state, &root, &share.id).await {
             tracing::warn!(?error, share = %share.name, "no se pudieron conciliar las subidas");
         }

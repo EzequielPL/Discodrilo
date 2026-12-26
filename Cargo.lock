@@ -532,7 +532,7 @@ dependencies = [
 
 [[package]]
 name = "discodrilo"
-version = "1.1.2"
+version = "1.2.0"
 dependencies = [
  "argon2",
  "axum",

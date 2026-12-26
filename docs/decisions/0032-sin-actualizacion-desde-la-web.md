@@ -13,7 +13,7 @@ pide quitarlo y dejar el aviso y una guía clara.
 1. **Se eliminan** el script, sus pruebas, `POST /admin/updates/install` y las señales de
    `/data/update`. El aviso (ADR 0031 §1–5) no cambia. El campo `installer` se queda fijo en
    `none` hasta la 1.2.0: una página de la 1.1.1 abierta durante la actualización lo lee, y
-   sin él se rompería justo antes de recargarse.
+   sin él se rompería justo antes de recargarse. (Retirado en la 1.2.0.)
 2. **La guía empieza por la copia de `/data`**: sin el script nadie la hace, y una versión
    anterior no arranca con la base de datos ya migrada.
 3. **Órdenes iguales en cualquier terminal** (bash, PowerShell, cmd): una por línea, sin

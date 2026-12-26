@@ -53,7 +53,7 @@ function WelcomeForm() {
     mutationFn: api.setup,
     onSuccess: (me) => {
       startSession(me);
-      navigate("/", { replace: true });
+      navigate("/bienvenida/carpetas", { replace: true });
     },
   });
 

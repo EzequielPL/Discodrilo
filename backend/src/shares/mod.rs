@@ -1,134 +1,23 @@
-//! Descubrimiento de carpetas compartidas bajo `/shares` al arrancar (§4),
-//! disponibilidad, solo lectura y espacio libre. Conserva permisos de shares ausentes.
+//! Carpetas compartidas: acceso autorizado, listado para cada usuario y espacio libre.
+//! `registry` conoce los montajes de `/shares` y qué carpetas se comparten; `admin` las
+//! añade y las quita (ADR 0034).
 
+pub mod admin;
 pub mod browse;
 pub mod manage;
+pub mod registry;
 
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::Arc;
 
 use crate::auth::Principal;
-use crate::db::{self, permissions as perms_db, shares as shares_db};
+use crate::db::permissions as perms_db;
 use crate::error::{AppError, AppResult, ErrorCode};
-use crate::filesystem::{self, FsResult, ShareRoot};
+use crate::filesystem::{FsResult, ShareRoot, Space};
 use crate::permissions::{check, Capability, Denial, Level, Role};
-use crate::search::fold;
 use crate::AppState;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Share {
-    pub id: String,
-    pub name: String,
-    /// Montado en este arranque.
-    pub available: bool,
-    pub read_only: bool,
-    pub last_seen_at: String,
-}
-
-/// Shares conocidos y su estado en este arranque, con la raíz confinada de los
-/// montados (ADR 0020).
-#[derive(Debug, Clone, Default)]
-pub struct Registry {
-    shares: Vec<Share>,
-    by_id: HashMap<String, usize>,
-    roots: HashMap<String, Arc<ShareRoot>>,
-}
-
-impl Registry {
-    /// Detecta los shares de `root` y los registra en la base de datos.
-    pub async fn discover(db: &db::Db, root: &Path, now: &str) -> Result<Self, sqlx::Error> {
-        let root = root.to_owned();
-        let shares_root = root.to_owned();
-        let discovered = tokio::task::spawn_blocking(move || {
-            let found = filesystem::discover_shares(&shares_root).unwrap_or_else(|error| {
-                tracing::warn!(%error, "no se pudo leer el directorio de shares");
-                Vec::new()
-            });
-            found
-                .into_iter()
-                .filter_map(|share| match filesystem::open_share(&shares_root, &share.name) {
-                    Ok(dir) => Some((share, Arc::new(dir))),
-                    Err(error) => {
-                        tracing::warn!(%error, share = %share.name, "no se pudo abrir el share");
-                        None
-                    }
-                })
-                .collect::<Vec<_>>()
-        })
-        .await
-        .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
-        let names: Vec<String> = discovered.iter().map(|(s, _)| s.name.clone()).collect();
-        let rows = shares_db::sync(db, &names, now).await?;
-        let mut roots = HashMap::new();
-        let mut shares = rows
-            .into_iter()
-            .map(|row| {
-                let found = discovered.iter().find(|(s, _)| s.name == row.name);
-                if let Some((_, dir)) = found {
-                    roots.insert(row.id.clone(), dir.clone());
-                }
-                Share {
-                    id: row.id,
-                    name: row.name,
-                    available: found.is_some(),
-                    read_only: found.is_some_and(|(s, _)| s.read_only),
-                    last_seen_at: row.last_seen_at,
-                }
-            })
-            .collect::<Vec<_>>();
-        // Mismo orden que el explorador por nombre: sin distinguir mayúsculas ni
-        // acentos y, a igualdad, por el nombre exacto (ADR 0027 §68).
-        shares.sort_by(|a, b| {
-            fold(&a.name)
-                .cmp(&fold(&b.name))
-                .then_with(|| a.name.cmp(&b.name))
-        });
-        tracing::info!(
-            available = shares.iter().filter(|s| s.available).count(),
-            known = shares.len(),
-            "shares detectados"
-        );
-        let mut registry = Self::from_shares(shares);
-        registry.roots = roots;
-        Ok(registry)
-    }
-
-    pub fn from_shares(shares: Vec<Share>) -> Self {
-        let by_id = shares
-            .iter()
-            .enumerate()
-            .map(|(i, s)| (s.id.clone(), i))
-            .collect();
-        Self {
-            shares,
-            by_id,
-            roots: HashMap::new(),
-        }
-    }
-
-    pub fn get(&self, id: &str) -> Option<&Share> {
-        self.by_id.get(id).map(|&i| &self.shares[i])
-    }
-
-    pub fn all(&self) -> &[Share] {
-        &self.shares
-    }
-
-    /// Marca un share como de solo lectura (o no). Solo para pruebas de integración:
-    /// en producción el estado sale del montaje real al arrancar.
-    #[doc(hidden)]
-    pub fn set_read_only(&mut self, id: &str, read_only: bool) {
-        if let Some(&i) = self.by_id.get(id) {
-            self.shares[i].read_only = read_only;
-        }
-    }
-
-    /// Raíz confinada de un share montado.
-    pub fn root(&self, id: &str) -> Option<Arc<ShareRoot>> {
-        self.roots.get(id).cloned()
-    }
-}
+pub use registry::{Mount, Registry, Share, SharedRegistry};
 
 /// Acceso autorizado a un share montado para una capacidad concreta.
 #[derive(Debug, Clone)]
@@ -151,10 +40,15 @@ impl ShareAccess {
             .map_err(AppError::internal)?
             .map_err(AppError::from)
     }
+
+    /// Espacio del disco de la carpeta, si el sistema lo informa.
+    pub async fn space(&self) -> AppResult<Option<Space>> {
+        self.run(|root| Ok(root.space())).await
+    }
 }
 
 /// Autoriza `capability` sobre un share. Los permisos se leen en cada llamada.
-/// Id inexistente → 404; sin permiso → 403 (ADR 0014); `ro` → `SHARE_READ_ONLY`;
+/// Id inexistente o carpeta quitada → 404; sin permiso → 403 (ADR 0014); `ro` → `SHARE_READ_ONLY`;
 /// conocido pero no montado → 503 `SHARE_UNAVAILABLE`.
 pub async fn access(
     state: &AppState,
@@ -162,8 +56,8 @@ pub async fn access(
     share_id: &str,
     capability: Capability,
 ) -> AppResult<ShareAccess> {
-    let share = state
-        .shares
+    let registry = state.shares.current();
+    let share = registry
         .get(share_id)
         .cloned()
         .ok_or_else(AppError::not_found)?;
@@ -178,7 +72,7 @@ pub async fn access(
             ))
         }
     }
-    let root = state.shares.root(share_id).ok_or_else(|| {
+    let root = registry.root(share_id).ok_or_else(|| {
         AppError::new(
             ErrorCode::ShareUnavailable,
             "La carpeta compartida no está montada.",
@@ -193,22 +87,21 @@ pub async fn access(
 
 /// Ids de los shares montados en los que el usuario tiene `capability`, en el orden
 /// del registro: los mismos que aceptaría [`access`].
-pub async fn accessible_ids<'a>(
-    state: &'a AppState,
+pub async fn accessible_ids(
+    state: &AppState,
     principal: &Principal,
     capability: Capability,
-) -> AppResult<Vec<&'a str>> {
+) -> AppResult<Vec<String>> {
     let levels = levels(state, principal).await?;
-    Ok(state
-        .shares
+    let registry = state.shares.current();
+    Ok(registry
         .all()
-        .iter()
         .filter(|share| {
             let level = levels.get(&share.id).copied().unwrap_or(Level::None);
-            state.shares.root(&share.id).is_some()
+            registry.root(&share.id).is_some()
                 && check(principal.role, level, share.read_only, capability).is_ok()
         })
-        .map(|share| share.id.as_str())
+        .map(|share| share.id.clone())
         .collect())
 }
 
@@ -236,7 +129,8 @@ pub struct VisibleShare {
 pub async fn list_for(state: &AppState, principal: &Principal) -> AppResult<Vec<VisibleShare>> {
     let levels = levels(state, principal).await?;
     let mut visible = Vec::new();
-    for share in state.shares.all().iter().filter(|s| s.available) {
+    let registry = state.shares.current();
+    for share in registry.all().filter(|s| s.available) {
         let level = levels.get(&share.id).copied().unwrap_or(Level::None);
         if check(principal.role, level, share.read_only, Capability::See).is_err() {
             continue;
@@ -245,9 +139,10 @@ pub async fn list_for(state: &AppState, principal: &Principal) -> AppResult<Vec<
             Role::Admin => Level::Edit,
             Role::User => level,
         };
-        let root = state.config.shares_dir.clone();
-        let name = share.name.clone();
-        let free_bytes = tokio::task::spawn_blocking(move || filesystem::free_space(&root, &name))
+        let Some(root) = registry.root(&share.id) else {
+            continue;
+        };
+        let space = tokio::task::spawn_blocking(move || root.space())
             .await
             .map_err(AppError::internal)?;
         visible.push(VisibleShare {
@@ -255,16 +150,8 @@ pub async fn list_for(state: &AppState, principal: &Principal) -> AppResult<Vec<
             name: share.name.clone(),
             access,
             read_only: share.read_only,
-            free_bytes,
+            free_bytes: space.map(|space| space.free),
         });
     }
     Ok(visible)
-}
-
-/// Todos los shares, incluidos los ausentes, para la matriz de permisos.
-pub fn list_all(state: &AppState, principal: &Principal) -> AppResult<Vec<Share>> {
-    if !crate::permissions::can_manage_users(principal.role) {
-        return Err(AppError::forbidden());
-    }
-    Ok(state.shares.all().to_vec())
 }

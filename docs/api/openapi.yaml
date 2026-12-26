@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Discodrilo API
-  version: 1.1.2
+  version: 1.2.0
   license:
     name: MIT
     identifier: MIT
@@ -10,13 +10,15 @@ info:
     GET /shares), 2 (listado, info, búsqueda, descarga y ZIP), 3 (crear
     carpeta, renombrar, mover, papelera y borrado definitivo), 4 (subida
     reanudable tus y plan de subida) y 5 (previsualización) están completos, y
-    también el aviso de versiones nuevas (1.1.1).
+    también el aviso de versiones nuevas (1.1.1) y la elección de las carpetas
+    que se comparten (1.2.0).
 
     Convenciones: JSON salvo transferencias; rutas relativas al share
     separadas por "/", raíz ""; tamaños en bytes; fechas RFC 3339 UTC con
     milisegundos (YYYY-MM-DDTHH:MM:SS.sssZ); ids opacos.
     Toda mutación autenticada por cookie exige la cabecera X-CSRF-Token.
-    Un share sin acceso responde 403 y un id de share inexistente, 404.
+    Un share sin acceso responde 403 y un id de share inexistente, 404. Un share
+    que el admin quitó no existe para nadie, tampoco para él: 404 (ADR 0034).
     En la raíz de un share, los elementos del sistema de Windows
     (`$RECYCLE.BIN`, `pagefile.sys`…) se tratan como ocultos y crear uno con
     ese nombre responde INVALID_INPUT (ADR 0033).
@@ -48,7 +50,9 @@ tags:
   - name: me
     description: Mi cuenta y tokens MCP (RF-2, RF-11).
   - name: admin
-    description: Usuarios y permisos (RF-3), versiones y actualización (RF-12).
+    description: |
+      Usuarios y permisos (RF-3), aviso de versiones nuevas (RF-12) y carpetas y
+      discos (RF-13).
   - name: shares
     description: Navegación, gestión, búsqueda, descarga y previsualización (RF-4, RF-6, RF-7, RF-9, RF-10).
   - name: trash
@@ -57,7 +61,8 @@ tags:
       mueve el elemento con un `rename` atómico; se puede restaurar durante 30
       días. Un proceso de mantenimiento purga automáticamente las entradas cuyo
       `purge_after` ya pasó (30 días desde `deleted_at`); si el share no está
-      montado o es de solo lectura, la purga se pospone. Ver, enviar y restaurar
+      montado, es de solo lectura o se quitó, la purga se pospone; al volver a
+      añadirlo quedan al menos 7 días para restaurar. Ver, enviar y restaurar
       requieren `edit`; vaciar, purgar una entrada y el borrado definitivo
       directo (`/purge`), solo admin. Todo exige un montaje escribible.
   - name: uploads
@@ -652,7 +657,9 @@ paths:
       summary: Sustituye de forma atómica la matriz de permisos del usuario.
       description: |
         Solo admin. Los shares no incluidos quedan en `none`; las entradas `none` no
-        se guardan. Se admiten shares conocidos aunque no estén montados.
+        se guardan. Se admiten shares conocidos aunque no estén montados. Los permisos
+        de los shares quitados no aparecen en ninguna lista: si no se incluyen, se
+        conservan para cuando vuelvan a añadirse (ADR 0034).
       parameters:
         - $ref: "#/components/parameters/UserId"
         - $ref: "#/components/parameters/CsrfHeader"
@@ -682,15 +689,123 @@ paths:
           description: "SETUP_REQUIRED: falta crear el primer admin."
         default:
           $ref: "#/components/responses/Error"
+  /admin/disks:
+    get:
+      tags: [admin]
+      operationId: listDisks
+      summary: Montajes de `/shares` con su espacio y qué se comparte de cada uno.
+      description: |
+        Solo admin. Los montajes se detectan al arrancar; el espacio se lee en cada
+        petición. Ordenados por nombre. Dos montajes del mismo disco dan las mismas
+        cifras: no se pueden sumar.
+      responses:
+        "200":
+          description: Montajes de este arranque.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiskList"
+              example:
+                disks:
+                  - mount: Disco E
+                    read_only: false
+                    added: folders
+                    total_bytes: 2000398934016
+                    used_bytes: 1203552428032
+                    free_bytes: 796846505984
+                  - mount: fotos
+                    read_only: true
+                    added: none
+                    total_bytes: null
+                    used_bytes: null
+                    free_bytes: null
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: el usuario no es admin."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/folders:
+    get:
+      tags: [admin]
+      operationId: listMountFolders
+      summary: Subcarpetas de un montaje, para elegir cuál compartir.
+      description: |
+        Solo admin. Un nivel cada vez, ordenado por nombre y con 1000 subcarpetas como
+        mucho. Solo carpetas reales: no salen los symlinks, las ocultas ni, en la raíz,
+        las del sistema de Windows.
+      parameters:
+        - name: mount
+          in: query
+          required: true
+          description: Nombre del montaje (`mount` de `/admin/disks`).
+          schema:
+            type: string
+        - name: path
+          in: query
+          required: false
+          description: Carpeta dentro del montaje; vacía u omitida, su raíz.
+          schema:
+            type: string
+            default: ""
+      responses:
+        "200":
+          description: La carpeta y sus subcarpetas.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FolderList"
+              example:
+                mount: Disco E
+                path: ""
+                status: contains_added
+                truncated: false
+                folders:
+                  - name: Familia
+                    path: Familia
+                    status: available
+                  - name: Vídeos
+                    path: Vídeos
+                    status: added
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: falta `mount` o la ruta no es válida (absoluta, con `..`)."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: el usuario no es admin, o el servidor no tiene permiso para leer la carpeta."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el montaje o la carpeta no existen, o es una carpeta oculta, del sistema de Windows o un symlink."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
   /admin/shares:
     get:
       tags: [admin]
       operationId: listAllShares
-      summary: Todos los shares, incluidos los ausentes, para gestionar permisos.
-      description: Solo admin. Ordenados por nombre.
+      summary: Todos los shares añadidos, incluidos los no disponibles.
+      description: |
+        Solo admin, para gestionar carpetas y permisos. Ordenados por nombre. Los
+        quitados no aparecen.
       responses:
         "200":
-          description: Shares conocidos.
+          description: Shares añadidos.
           headers:
             Cache-Control:
               $ref: "#/components/headers/CacheControl"
@@ -698,12 +813,110 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminShareList"
+              example:
+                shares:
+                  - id: Pzb8HA6beo1SoeCPS20sfg
+                    name: Vídeos
+                    mount: Disco E
+                    path: Vídeos
+                    available: true
+                    read_only: false
+                    last_seen_at: "2026-12-25T09:30:00.000Z"
         "401":
           $ref: "#/components/responses/Error"
           description: "UNAUTHENTICATED: sin sesión válida."
         "403":
           $ref: "#/components/responses/Error"
           description: "FORBIDDEN: el usuario no es admin."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "SETUP_REQUIRED: falta crear el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [admin]
+      operationId: addShare
+      summary: Comparte una carpeta de un montaje, o el montaje entero.
+      description: |
+        Solo admin. Tiene efecto al momento, sin reiniciar. Los demás no la ven hasta
+        que se les da permiso. Si ya se compartió antes, vuelve con el mismo id, sus
+        permisos y su papelera. Una carpeta no puede estar dentro de otra añadida ni
+        contenerla. Si estaba añadida pero no disponible, se vuelve a abrir.
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewShare"
+            examples:
+              folder:
+                summary: Una carpeta
+                value: { mount: Disco E, path: Trabajo/Documentos }
+              whole:
+                summary: El montaje entero
+                value: { mount: Disco E, path: "" }
+      responses:
+        "201":
+          description: Share añadido.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminShare"
+              example:
+                id: qUt9HwwOSCa119IJHI9qOw
+                name: Documentos
+                mount: Disco E
+                path: Trabajo/Documentos
+                available: true
+                read_only: false
+                last_seen_at: "2026-12-25T09:30:00.000Z"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "INVALID_INPUT: cuerpo no válido o ruta no válida (absoluta, con `..`)."
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido, el usuario no es admin, o el servidor no tiene permiso para leer la carpeta."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el montaje o la carpeta no existen, o es una carpeta oculta, del sistema de Windows o un symlink."
+        "409":
+          $ref: "#/components/responses/Error"
+          description: "CONFLICT: ya está añadida, está dentro de otra añadida o contiene una. SETUP_REQUIRED: falta el primer admin."
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/shares/{share_id}:
+    delete:
+      tags: [admin]
+      operationId: removeShare
+      summary: Deja de compartir una carpeta, sin borrar nada.
+      description: |
+        Solo admin. Tiene efecto al momento para todos, por web y por MCP; lo que ya
+        estaba en curso termina, pero una subida a medias no se publica. Se conservan los
+        archivos, los permisos y la papelera, que no se purga mientras esté quitada.
+        También vale para una carpeta no disponible.
+      parameters:
+        - $ref: "#/components/parameters/ShareId"
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "401":
+          $ref: "#/components/responses/Error"
+          description: "UNAUTHENTICATED: sin sesión válida."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "FORBIDDEN: X-CSRF-Token no válido o el usuario no es admin."
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "NOT_FOUND: el share no existe o ya se había quitado."
         "409":
           $ref: "#/components/responses/Error"
           description: "SETUP_REQUIRED: falta crear el primer admin."
@@ -817,7 +1030,7 @@ paths:
       operationId: listShares
       summary: "Shares con acceso: permiso, solo lectura, disponibilidad y espacio libre."
       description: |
-        Solo shares montados en este arranque y con al menos `view` (el admin ve
+        Solo shares añadidos (RF-13), disponibles y con al menos `view` (el admin ve
         todos con `edit`). Ordenados por nombre (RF-3).
       responses:
         "200":
@@ -3218,19 +3431,27 @@ components:
 
     AdminShare:
       type: object
-      required: [id, name, available, read_only, last_seen_at]
+      required: [id, name, mount, path, available, read_only, last_seen_at]
       properties:
         id:
           $ref: "#/components/schemas/Id"
         name:
           type: string
-          description: Nombre de la carpeta bajo /shares.
+          description: |
+            Nombre visible: el de la carpeta o, si se comparte entero, el del montaje. Si
+            se repite, con el montaje y, si aún coincide, un número: `Fotos (Disco E) 2`.
+        mount:
+          type: string
+          description: Montaje del que sale (carpeta directa de `/shares`).
+        path:
+          type: string
+          description: Carpeta dentro del montaje; vacía si se comparte entero.
         available:
           type: boolean
-          description: Montado en este arranque.
+          description: Se pudo abrir al arrancar o al añadirlo.
         read_only:
           type: boolean
-          description: Montaje de solo lectura; false si no está montado.
+          description: Montaje de solo lectura; false si no está disponible.
         last_seen_at:
           $ref: "#/components/schemas/Timestamp"
     AdminShareList:
@@ -3241,6 +3462,87 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AdminShare"
+    NewShare:
+      type: object
+      additionalProperties: false
+      required: [mount, path]
+      properties:
+        mount:
+          type: string
+          description: Nombre del montaje.
+        path:
+          type: string
+          description: Carpeta dentro del montaje, con su nombre exacto; vacía para compartirlo entero.
+    DiskBytes:
+      description: Bytes; null si el sistema no lo informa.
+      oneOf:
+        - type: integer
+          format: int64
+          minimum: 0
+        - type: "null"
+    Disk:
+      type: object
+      required: [mount, read_only, added, total_bytes, used_bytes, free_bytes]
+      properties:
+        mount:
+          type: string
+          description: Nombre del montaje.
+        read_only:
+          type: boolean
+        added:
+          type: string
+          description: "Qué se comparte de él: nada, carpetas sueltas o entero."
+          enum: [none, folders, whole]
+        total_bytes:
+          $ref: "#/components/schemas/DiskBytes"
+        used_bytes:
+          $ref: "#/components/schemas/DiskBytes"
+        free_bytes:
+          $ref: "#/components/schemas/DiskBytes"
+    DiskList:
+      type: object
+      required: [disks]
+      properties:
+        disks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Disk"
+    FolderStatus:
+      type: string
+      description: |
+        Si se puede añadir: `available`, sí; `added`, ya lo está; `inside_added`, está
+        dentro de una añadida; `contains_added`, contiene alguna; `unreadable`, el
+        servidor no tiene permiso para leerla.
+      enum: [available, added, inside_added, contains_added, unreadable]
+    Folder:
+      type: object
+      required: [name, path, status]
+      properties:
+        name:
+          type: string
+        path:
+          type: string
+          description: Ruta dentro del montaje.
+        status:
+          $ref: "#/components/schemas/FolderStatus"
+    FolderList:
+      type: object
+      required: [mount, path, status, truncated, folders]
+      properties:
+        mount:
+          type: string
+        path:
+          type: string
+        status:
+          $ref: "#/components/schemas/FolderStatus"
+        truncated:
+          type: boolean
+          description: Hay más de 1000 subcarpetas.
+        folders:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/Folder"
     UpdateSettings:
       type: object
       additionalProperties: false
@@ -3250,11 +3552,11 @@ components:
           type: boolean
     UpdateStatus:
       type: object
-      required: [current_version, enabled, checked_at, latest, update_available, installer]
+      required: [current_version, enabled, checked_at, latest, update_available]
       properties:
         current_version:
           type: string
-          examples: ["1.1.2"]
+          examples: ["1.2.0"]
         enabled:
           type: boolean
           description: Consulta diaria y aviso activados.
@@ -3270,18 +3572,6 @@ components:
         update_available:
           type: boolean
           description: La última versión es posterior a la instalada.
-        installer:
-          type: object
-          deprecated: true
-          description: |
-            Siempre igual. Solo lo leen las páginas de la 1.1.1 que sigan
-            abiertas al actualizar (ADR 0032); se quita en la 1.2.0.
-          required: [state, last_result]
-          properties:
-            state:
-              const: none
-            last_result:
-              type: "null"
     LatestVersion:
       type: object
       required: [version, published_at, url]
@@ -3596,7 +3886,9 @@ components:
           $ref: "#/components/schemas/Timestamp"
         purge_after:
           $ref: "#/components/schemas/Timestamp"
-          description: "`deleted_at` + 30 días; a partir de entonces se purga automáticamente."
+          description: |
+            `deleted_at` + 30 días; a partir de entonces se purga automáticamente. Al
+            volver a añadir un share quitado, al menos 7 días desde ese momento.
         days_left:
           type: integer
           minimum: 0

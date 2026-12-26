@@ -75,8 +75,10 @@ fn username_taken() -> AppError {
     AppError::conflict("Ese nombre de usuario ya existe.")
 }
 
-/// Comprueba que la matriz no repite shares y solo nombra shares conocidos.
+/// Comprueba que la matriz no repite shares y solo nombra shares conocidos. Uno quitado
+/// vale: pudo quitarse con la pantalla de permisos ya abierta.
 fn validate_matrix(state: &AppState, entries: &[(String, Level)]) -> AppResult<()> {
+    let registry = state.shares.current();
     let mut seen = HashSet::new();
     for (share_id, _) in entries {
         if !seen.insert(share_id.as_str()) {
@@ -84,7 +86,7 @@ fn validate_matrix(state: &AppState, entries: &[(String, Level)]) -> AppResult<(
                 "Una carpeta aparece repetida en los permisos.",
             ));
         }
-        if state.shares.get(share_id).is_none() {
+        if registry.known(share_id).is_none() {
             return Err(AppError::invalid("Carpeta compartida desconocida."));
         }
     }
@@ -94,7 +96,11 @@ fn validate_matrix(state: &AppState, entries: &[(String, Level)]) -> AppResult<(
 pub async fn list(state: &AppState, principal: &Principal) -> AppResult<Vec<UserSummary>> {
     require_admin(principal)?;
     let mut counts: HashMap<String, (usize, usize)> = HashMap::new();
+    let registry = state.shares.current();
     for row in perms_db::list_all(&state.db).await? {
+        if registry.get(&row.share_id).is_none() {
+            continue;
+        }
         let entry = counts.entry(row.user_id).or_default();
         match row.level {
             Level::View => entry.0 += 1,
@@ -124,9 +130,11 @@ pub async fn get(state: &AppState, principal: &Principal, user_id: &str) -> AppR
     let user = users::find_by_id(&state.db, user_id)
         .await?
         .ok_or_else(AppError::not_found)?;
+    let registry = state.shares.current();
     let permissions = perms_db::for_user(&state.db, user_id)
         .await?
         .into_iter()
+        .filter(|row| registry.get(&row.share_id).is_some())
         .map(|row| (row.share_id, row.level))
         .collect();
     Ok(UserDetail {
@@ -221,7 +229,8 @@ pub async fn reset_password(
     }
 }
 
-/// Sustituye la matriz completa del usuario de forma atómica.
+/// Sustituye la matriz completa del usuario de forma atómica. Los permisos sobre
+/// carpetas quitadas se conservan, por si vuelven.
 pub async fn replace_permissions(
     state: &AppState,
     principal: &Principal,

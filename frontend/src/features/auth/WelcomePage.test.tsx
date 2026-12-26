@@ -38,18 +38,18 @@ describe("Bienvenida", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("El administrador ya existe.");
   });
 
-  test("al crear el admin entra en Inicio", async () => {
+  test("al crear el admin pasa a elegir carpetas", async () => {
     const { calls } = mockApi({
       "GET /setup/status": { body: { setup_required: true } },
       "POST /setup": { status: 201, body: adminMe },
       "GET /me": { body: adminMe },
-      "GET /shares": { body: { shares: [] } },
+      "GET /admin/disks": { body: { disks: [] } },
     });
     renderApp("/bienvenida");
     await screen.findByRole("button", { name: "Crear administrador" });
     fill("ana", "contraseña-larga", "contraseña-larga");
-    expect(await screen.findByRole("heading", { level: 1, name: "Carpetas compartidas" })).toBeInTheDocument();
-    expect(await screen.findByText("No hay carpetas montadas")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Elige tus carpetas" })).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent("/bienvenida/carpetas");
     const setup = calls.find((c) => c.path === "/setup");
     expect(setup?.body).toEqual({ username: "ana", password: "contraseña-larga" });
   });

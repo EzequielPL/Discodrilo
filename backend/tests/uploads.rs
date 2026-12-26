@@ -940,7 +940,7 @@ async fn permission_revoked_during_the_last_patch_prevents_publishing() {
 
 #[tokio::test]
 async fn read_only_shares_reject_uploads_even_for_admin() {
-    let mut fx = EditFixture::new().await;
+    let fx = EditFixture::new().await;
     let id = create_ok(&fx, &fx.editor, "a.txt", "fail", 4).await;
     send_all(&fx, &fx.editor, &id, b"ab", 2).await;
     let peliculas = fx.peliculas.clone();
@@ -1624,7 +1624,7 @@ async fn reconciliation_waits_when_the_staging_dir_is_missing() {
 
 #[tokio::test]
 async fn reconciliation_skips_read_only_shares() {
-    let mut fx = EditFixture::new().await;
+    let fx = EditFixture::new().await;
     fx.put(".discodrilo/uploads/st-r1", b"0123456789extra");
     uploads_db::insert(
         &fx.app.state.db,

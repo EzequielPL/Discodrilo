@@ -325,7 +325,7 @@ async fn permissions_follow_adr_0014() {
 
 #[tokio::test]
 async fn read_only_share_can_still_be_viewed() {
-    let mut fx = ReadFixture::new().await;
+    let fx = ReadFixture::new().await;
     fx.put("peliculas", "a.md", b"# ro");
     fx.app.mark_read_only(&fx.peliculas.clone());
     for session in [&fx.viewer, &fx.admin] {

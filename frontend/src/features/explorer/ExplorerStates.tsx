@@ -110,6 +110,8 @@ interface ExplorerErrorProps {
   onRetry: () => void;
   shareId: string;
   shareName: string;
+  /** El share ya no está entre los del usuario: no hay raíz a la que volver. */
+  shareGone: boolean;
   /** Carpeta que se intentaba listar ("" = raíz del share). */
   path: string;
 }
@@ -125,20 +127,20 @@ const homeLink = (variant: "primary" | "secondary") => (
  * con la misma maquetación que los estados vacíos y siempre una salida: la
  * raíz del share si la carpeta no existe, Inicio y, si tiene sentido, reintentar.
  */
-export function ExplorerError({ error, onRetry, shareId, shareName, path }: ExplorerErrorProps) {
+export function ExplorerError({ error, onRetry, shareId, shareName, shareGone, path }: ExplorerErrorProps) {
   if (error instanceof NetworkError) {
     return <ServerUnreachable onRetry={onRetry} secondary={homeLink("secondary")} />;
   }
 
   if (error instanceof ApiError && error.status === 404) {
     // Si falta la propia raíz no hay share al que volver.
-    if (path === "") {
+    if (shareGone || path === "") {
       return (
         <ErrorState
           tone="neutral"
           icon={FolderX}
           title="Esta carpeta compartida no existe"
-          description="Puede que se haya desmontado o que el enlace no sea correcto."
+          description="Puede que un administrador la haya quitado, que su disco no esté montado o que el enlace no sea correcto."
           actions={homeLink("primary")}
         />
       );

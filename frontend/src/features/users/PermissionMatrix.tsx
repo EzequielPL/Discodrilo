@@ -34,7 +34,7 @@ interface PermissionMatrixProps {
 export function PermissionMatrix({ shares, value, onChange, disabled }: PermissionMatrixProps) {
   const groupName = useId();
   if (shares.length === 0) {
-    return <p className="text-sm text-muted">No hay carpetas compartidas detectadas.</p>;
+    return <p className="text-sm text-muted">Todavía no has añadido carpetas.</p>;
   }
   return (
     <ul className="max-w-3xl divide-y divide-line rounded-md border border-line" aria-label="Permisos por carpeta">
@@ -48,7 +48,7 @@ export function PermissionMatrix({ shares, value, onChange, disabled }: Permissi
                 <span id={labelId} className="break-words font-medium">
                   {share.name}
                 </span>
-                {!share.available && <Badge>No montada</Badge>}
+                {!share.available && <Badge>No disponible</Badge>}
                 {share.read_only && <Badge tone="warning">Solo lectura</Badge>}
               </span>
               <div className="flex gap-1" role="radiogroup" aria-labelledby={labelId}>

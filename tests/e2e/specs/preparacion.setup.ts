@@ -1,11 +1,12 @@
 // Proyecto «preparación»: bienvenida con el binario recién arrancado (crea el
-// admin), usuarios con `editar` y `ver`, y sesiones guardadas para el resto.
+// admin y elige la primera carpeta), usuarios con `editar` y `ver`, y sesiones
+// guardadas para el resto.
 
 import { expect, request, test as setup } from "@playwright/test";
 import { API } from "../support/api";
 import { BASE_URL, SHARES, USERS, authFile, type Role } from "../support/entorno";
 
-setup("bienvenida: validación y creación del primer administrador", async ({ page }) => {
+setup("bienvenida: validación, primer administrador y primera carpeta", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/bienvenida$/);
   await expect(page.getByRole("heading", { name: "Te damos la bienvenida", level: 1 })).toBeVisible();
@@ -43,7 +44,28 @@ setup("bienvenida: validación y creación del primer administrador", async ({ p
 
   await page.getByLabel("Repite la contraseña").fill(USERS.admin.password);
   await page.getByRole("button", { name: "Crear administrador" }).click();
+
+  // Segundo paso (RF-13): nada se comparte hasta elegirlo.
+  await expect(page).toHaveURL(/\/bienvenida\/carpetas$/);
+  await expect(page.getByRole("heading", { name: "Elige tus carpetas", level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ahora no" })).toBeVisible();
+  const disks = page.getByRole("list", { name: "Discos" });
+  await disks.getByRole("button", { name: SHARES.documentos }).click();
+  // Dentro se ven sus carpetas y se puede añadir entero.
+  await expect(
+    page.getByRole("list", { name: "Carpetas" }).getByRole("button", { name: "Proyectos" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: `Añadir «${SHARES.documentos}»` }).click();
+  await expect(
+    page.getByText(`Se añadió «${SHARES.documentos}». Da acceso desde «Usuarios».`),
+  ).toBeVisible();
+  await expect(disks.getByRole("button", { name: /Ya añadido/ })).toBeDisabled();
+  await page.getByRole("button", { name: "Continuar" }).click();
+
   await expect(page.getByRole("heading", { name: "Carpetas compartidas", level: 1 })).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Carpetas compartidas" }).getByRole("listitem"),
+  ).toHaveText([new RegExp(SHARES.documentos)]);
   await page.context().storageState({ path: authFile("admin") });
 
   // Tras el setup, la bienvenida ya no está disponible.
@@ -55,6 +77,11 @@ setup("usuarios de prueba con `editar` y `ver` y sus sesiones", async () => {
   const admin = await request.newContext({ baseURL: BASE_URL, storageState: authFile("admin") });
   const me = (await (await admin.get(`${API}/me`)).json()) as { csrf_token: string };
   const headers = { "X-CSRF-Token": me.csrf_token };
+  const added = await admin.post(`${API}/admin/shares`, {
+    headers,
+    data: { mount: SHARES.fotos, path: "" },
+  });
+  expect(added.status(), "añadir Fotos").toBe(201);
   const shares = (await (await admin.get(`${API}/admin/shares`)).json()) as {
     shares: { id: string; name: string }[];
   };

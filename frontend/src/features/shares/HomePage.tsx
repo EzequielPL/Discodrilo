@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { Folder, FolderLock, HardDrive } from "lucide-react";
+import { Folder, FolderLock, HardDrive, Plus } from "lucide-react";
 import { Link } from "react-router";
+import { buttonClass } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Loading, QueryError } from "@/components/ui/QueryState";
 import { useCurrentUser } from "@/features/auth/session";
@@ -8,11 +9,12 @@ import { explorerHref } from "@/features/explorer/paths";
 import { useFolderMenu } from "@/features/explorer/useFolderMenu";
 import { SearchButton } from "@/features/search/SearchButton";
 import { api } from "@/lib/api";
-import { formatBytes } from "@/lib/format";
+import { formatBytes, plural } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import type { Share } from "@/types/api";
 import { canEditShare } from "./access";
 import { PermissionBadge } from "./PermissionBadge";
+import { useDisks } from "./queries";
 
 /**
  * Inicio (ADR 0027 §51, revisado en §75): el título dice qué hay en la página,
@@ -58,12 +60,7 @@ export function HomePage() {
               ))}
             </ul>
             {folderMenu.menu}
-            {/* Solo el admin puede añadir carpetas, y no desde aquí (ADR 0027 §52). */}
-            {admin && (
-              <p className="mt-6 text-sm text-muted">
-                ¿Más carpetas? Móntalas en <code>/shares</code> y recrea el contenedor.
-              </p>
-            )}
+            {admin && <MoreFolders />}
           </>
         ))}
     </>
@@ -100,27 +97,44 @@ function ShareCard({ share }: { share: Share }) {
   );
 }
 
-// Vacíos de §7: sin carpetas asignadas (usuario) y sin montajes (admin). Al
-// admin se le explica cómo añadirlas (ADR 0027 §52), con rutas de ejemplo
-// genéricas: la interfaz no muestra rutas reales del host.
+/**
+ * Solo para el admin, que añade las carpetas en Ajustes. Lo que se monta después no se
+ * comparte solo (RF-13): aquí se dice que está sin añadir.
+ */
+function MoreFolders() {
+  const disks = useDisks();
+  const waiting = disks.data?.disks.filter((disk) => disk.added === "none").length ?? 0;
+  const settings = (
+    <Link to="/admin/ajustes" className="text-accent underline underline-offset-4">
+      Ajustes
+    </Link>
+  );
+  return (
+    <p className="mt-6 text-sm text-muted">
+      {waiting > 0 ? (
+        <>
+          Hay {waiting} {plural(waiting, "carpeta")} {plural(waiting, "montada")} sin añadir.{" "}
+          {waiting === 1 ? "Añádela" : "Añádelas"} en {settings}.
+        </>
+      ) : (
+        <>¿Más carpetas? Añádelas en {settings}.</>
+      )}
+    </p>
+  );
+}
+
+// Vacíos de §7: sin carpetas asignadas (usuario) y sin carpetas añadidas (admin).
 function EmptyShares({ admin }: { admin: boolean }) {
   return admin ? (
     <EmptyState
       icon={HardDrive}
-      title="No hay carpetas montadas"
-      description={
-        <>
-          <p>
-            Para añadir carpetas, móntalas en <code>/shares</code> y recrea el contenedor. Por
-            ejemplo:
-          </p>
-          <p className="mx-auto mt-3 w-fit max-w-full rounded-md border border-line bg-sidebar px-3 py-2 text-left text-fg">
-            <code className="break-all">-v /media/fotos:/shares/fotos</code>
-          </p>
-          <p className="mt-3">
-            Cada carpeta nueva empieza sin acceso para los demás usuarios: dáselo desde «Usuarios».
-          </p>
-        </>
+      title="Todavía no has añadido carpetas"
+      description="Elige qué discos o carpetas quieres ver en Discodrilo."
+      actions={
+        <Link to="/admin/ajustes" className={buttonClass()}>
+          <Plus aria-hidden="true" className="size-4" />
+          Añadir carpeta
+        </Link>
       }
     />
   ) : (

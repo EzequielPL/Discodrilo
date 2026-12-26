@@ -53,8 +53,8 @@ COPY --from=backend /discodrilo /usr/local/bin/discodrilo
 # Valores de REQUIREMENTS §4. DISCODRILO_SHARES_DIR y DISCODRILO_DATA_DIR no se
 # fijan: son solo de desarrollo (ADR 0017).
 ENV PUID=1000 PGID=1000 UMASK=002 PORT=8080 TZ=UTC TRUSTED_PROXIES=""
-# Solo /data: /shares no es un volumen; cada carpeta compartida la monta el usuario
-# en /shares/<nombre> (un volumen anónimo ahí solo dejaría volúmenes huérfanos).
+# Solo /data: /shares no es un volumen; cada disco o carpeta lo monta el usuario en
+# /shares/<nombre> (un volumen anónimo ahí solo dejaría volúmenes huérfanos).
 VOLUME ["/data"]
 EXPOSE 8080
 # docker stop: parada ordenada antes del SIGKILL (ADR 0030 §3).

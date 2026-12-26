@@ -1,15 +1,17 @@
-//! Administración de usuarios, permisos y shares (RF-3). La autorización la decide
-//! el servicio `users`, no el handler.
+//! Administración de usuarios y permisos (RF-3) y de las carpetas que se comparten
+//! (RF-13). La autorización la deciden los servicios `users` y `shares::admin`, no el
+//! handler.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 use serde::{Deserialize, Serialize};
 
-use super::extract::{ApiJson, Authenticated};
+use super::extract::{ApiJson, ApiQuery, Authenticated};
 use crate::error::AppResult;
 use crate::permissions::{Level, Role};
-use crate::shares;
+use crate::shares::admin::{self as shares_admin, DiskUse, FolderStatus};
+use crate::shares::Share;
 use crate::users::{self, NewUserInput, UserDetail};
 use crate::AppState;
 
@@ -206,9 +208,25 @@ pub async fn replace_permissions(
 pub struct AdminShare {
     id: String,
     name: String,
+    mount: String,
+    path: String,
     available: bool,
     read_only: bool,
     last_seen_at: String,
+}
+
+impl From<Share> for AdminShare {
+    fn from(share: Share) -> Self {
+        Self {
+            id: share.id,
+            name: share.name,
+            mount: share.mount,
+            path: share.path.to_string(),
+            available: share.available,
+            read_only: share.read_only,
+            last_seen_at: share.last_seen_at,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -220,16 +238,130 @@ pub async fn list_shares(
     State(state): State<AppState>,
     auth: Authenticated,
 ) -> AppResult<Json<AdminShareList>> {
-    let shares = shares::list_all(&state, auth.principal())?;
+    let shares = shares_admin::list(&state, auth.principal())?;
     Ok(Json(AdminShareList {
-        shares: shares
+        shares: shares.into_iter().map(AdminShare::from).collect(),
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewShareBody {
+    mount: String,
+    /// Vacía: el montaje entero.
+    path: String,
+}
+
+pub async fn add_share(
+    State(state): State<AppState>,
+    auth: Authenticated,
+    ApiJson(body): ApiJson<NewShareBody>,
+) -> AppResult<(StatusCode, Json<AdminShare>)> {
+    let share = shares_admin::add(&state, auth.principal(), &body.mount, &body.path).await?;
+    Ok((StatusCode::CREATED, Json(share.into())))
+}
+
+pub async fn remove_share(
+    State(state): State<AppState>,
+    auth: Authenticated,
+    Path(share_id): Path<String>,
+) -> AppResult<StatusCode> {
+    shares_admin::remove(&state, auth.principal(), &share_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize)]
+pub struct DiskBody {
+    mount: String,
+    read_only: bool,
+    /// Qué se comparte de él.
+    added: &'static str,
+    total_bytes: Option<u64>,
+    used_bytes: Option<u64>,
+    free_bytes: Option<u64>,
+}
+
+#[derive(Serialize)]
+pub struct DiskList {
+    disks: Vec<DiskBody>,
+}
+
+pub async fn list_disks(
+    State(state): State<AppState>,
+    auth: Authenticated,
+) -> AppResult<Json<DiskList>> {
+    let disks = shares_admin::disks(&state, auth.principal()).await?;
+    Ok(Json(DiskList {
+        disks: disks
             .into_iter()
-            .map(|s| AdminShare {
-                id: s.id,
-                name: s.name,
-                available: s.available,
-                read_only: s.read_only,
-                last_seen_at: s.last_seen_at,
+            .map(|disk| DiskBody {
+                mount: disk.name,
+                read_only: disk.read_only,
+                added: match disk.shared {
+                    DiskUse::Nothing => "none",
+                    DiskUse::Folders => "folders",
+                    DiskUse::Whole => "whole",
+                },
+                total_bytes: disk.space.map(|space| space.total),
+                used_bytes: disk.space.map(|space| space.used),
+                free_bytes: disk.space.map(|space| space.free),
+            })
+            .collect(),
+    }))
+}
+
+#[derive(Deserialize)]
+pub struct FolderQuery {
+    mount: String,
+    #[serde(default)]
+    path: String,
+}
+
+#[derive(Serialize)]
+pub struct FolderBody {
+    name: String,
+    path: String,
+    status: &'static str,
+}
+
+#[derive(Serialize)]
+pub struct FolderList {
+    mount: String,
+    path: String,
+    status: &'static str,
+    truncated: bool,
+    folders: Vec<FolderBody>,
+}
+
+fn status_name(status: FolderStatus) -> &'static str {
+    match status {
+        FolderStatus::Available => "available",
+        FolderStatus::Added => "added",
+        FolderStatus::InsideAdded => "inside_added",
+        FolderStatus::ContainsAdded => "contains_added",
+        FolderStatus::Unreadable => "unreadable",
+    }
+}
+
+pub async fn list_folders(
+    State(state): State<AppState>,
+    auth: Authenticated,
+    ApiQuery(query): ApiQuery<FolderQuery>,
+) -> AppResult<Json<FolderList>> {
+    let listing =
+        shares_admin::folders(&state, auth.principal(), &query.mount, &query.path).await?;
+    Ok(Json(FolderList {
+        mount: listing.mount,
+        path: listing.path.to_string(),
+        status: status_name(listing.status),
+        truncated: listing.truncated,
+        folders: listing
+            .folders
+            .into_iter()
+            .map(|folder| FolderBody {
+                name: folder.name,
+                path: folder.path.to_string(),
+                status: status_name(folder.status),
             })
             .collect(),
     }))

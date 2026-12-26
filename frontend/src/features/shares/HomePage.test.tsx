@@ -5,7 +5,16 @@ import { adminMe, mockApi, renderApp, userMe } from "../../../tests/utils";
 const GB = 1024 ** 3;
 
 function share(overrides: Partial<Share> & Pick<Share, "id" | "name">): Share {
-  return { access: "edit", read_only: false, free_bytes: null, ...overrides };
+  return {
+    kind: "folder",
+    access: "edit",
+    read_only: false,
+    free_bytes: null,
+    total_bytes: null,
+    disk: null,
+    inside: null,
+    ...overrides,
+  };
 }
 
 describe("Inicio", () => {
@@ -23,15 +32,16 @@ describe("Inicio", () => {
       },
     });
     renderApp("/");
-    // El h1 dice qué hay en la página, sin saludo (ADR 0027 §75); la pestaña, «Inicio».
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Carpetas compartidas" }),
-    ).toBeInTheDocument();
+    // Sin saludo (ADR 0027 §75); la pestaña dice lo mismo que el h1.
+    expect(await screen.findByRole("heading", { level: 1, name: "Inicio" })).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe("Inicio — Discodrilo"));
     // Sin franja de cifras.
     expect(screen.queryByRole("term")).not.toBeInTheDocument();
 
     const list = await screen.findByRole("list", { name: "Carpetas compartidas" });
+    // Sin discos no hay sección de discos.
+    expect(screen.getByRole("heading", { level: 2, name: "Carpetas" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Discos" })).not.toBeInTheDocument();
     const [first, second, third] = within(list).getAllByRole("listitem");
     // Texto visible corto; el completo, en `title` y para lectores de pantalla (§77).
     expect(first).toHaveTextContent("Edición");
@@ -46,8 +56,8 @@ describe("Inicio", () => {
     expect(within(first!).getByTitle("Permiso: Editar")).toHaveClass("text-accent");
     expect(within(second!).getByTitle(/Permiso: Ver/)).toHaveClass("text-muted");
     expect(second).not.toHaveTextContent("libres");
-    // Cada tarjeta es un enlace (h2) al share.
-    expect(within(first!).getByRole("heading", { level: 2, name: "peliculas" })).toBeInTheDocument();
+    // Cada tarjeta es un enlace (h3) al share.
+    expect(within(first!).getByRole("heading", { level: 3, name: "peliculas" })).toBeInTheDocument();
     expect(within(first!).getByRole("link", { name: "peliculas" })).toHaveAttribute("href", "/s/s1/");
     expect(within(second!).getByRole("link", { name: "archivos" })).toHaveAttribute("href", "/s/s2/");
     // Icono de carpeta siempre neutro: el permiso lo dice la insignia (§73).
@@ -80,9 +90,7 @@ describe("Inicio", () => {
     expect(screen.getByText("Pide al administrador que te dé acceso.")).toBeVisible();
     // Nada de montajes: eso solo lo puede hacer el admin.
     expect(screen.queryByText(/\/shares/)).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Carpetas compartidas" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Inicio" })).toBeInTheDocument();
   });
 
   test("vacío para el admin sin carpetas añadidas, con enlace a Ajustes", async () => {
@@ -96,24 +104,120 @@ describe("Inicio", () => {
       "/admin/ajustes",
     );
     expect(screen.queryByText(/¿Más carpetas\?/)).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Carpetas compartidas" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Inicio" })).toBeInTheDocument();
   });
 
-  const disk = (mount: string, added: Disk["added"]): Disk => ({
+  describe("discos y carpetas (ADR 0034 §11)", () => {
+    async function home(shares: Share[]) {
+      mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: { shares } } });
+      renderApp("/");
+      await screen.findAllByRole("list", { name: /compartid[oa]s$/ });
+    }
+    const cards = (name: string) =>
+      within(screen.getByRole("list", { name })).getAllByRole("listitem");
+    const discoD = share({
+      id: "d1",
+      name: "Disco D",
+      kind: "disk",
+      free_bytes: 500 * GB,
+      total_bytes: 2000 * GB,
+    });
+
+    test("los discos van aparte, con su barra y su espacio", async () => {
+      await home([
+        share({ id: "s1", name: "fotos" }),
+        discoD,
+        share({
+          id: "d2",
+          name: "Disco E",
+          kind: "disk",
+          access: "view",
+          free_bytes: 9 * GB,
+          total_bytes: 100 * GB,
+        }),
+        share({ id: "d3", name: "NAS", kind: "disk" }),
+      ]);
+      const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+      expect(titles).toEqual(["Discos", "Carpetas"]);
+      const [d, e, nas] = cards("Discos compartidos");
+      expect(within(d!).getByRole("heading", { level: 3, name: "Disco D" })).toBeInTheDocument();
+      expect(within(d!).getByRole("link", { name: "Disco D" })).toHaveAttribute("href", "/s/d1/");
+      expect(within(d!).getByTitle("Permiso: Editar")).toBeInTheDocument();
+      expect(d!.querySelector("[data-icon='disk']")).toHaveClass("text-muted");
+      expect(d).toHaveTextContent("500 GB libres de 2 TB");
+      expect(d).not.toHaveTextContent("Casi lleno");
+      expect(within(d!).getByTestId("barra-disco").firstElementChild).toHaveStyle({ width: "75%" });
+      // Casi lleno: con texto, no solo con el color.
+      expect(e).toHaveTextContent("9 GB libres de 100 GB");
+      expect(within(e!).getByText("Casi lleno")).toHaveClass("text-danger");
+      expect(within(e!).getByTestId("barra-disco").firstElementChild).toHaveClass("bg-danger");
+      // Sin cifras no se inventa nada.
+      expect(within(nas!).queryByTestId("barra-disco")).not.toBeInTheDocument();
+      expect(nas).not.toHaveTextContent(/libres|Casi lleno/);
+      expect(cards("Carpetas compartidas")).toHaveLength(1);
+    });
+
+    test("solo con discos no hay sección de carpetas", async () => {
+      await home([discoD]);
+      expect(screen.queryByRole("heading", { level: 2, name: "Carpetas" })).toBeNull();
+      expect(screen.queryByRole("list", { name: "Carpetas compartidas" })).toBeNull();
+    });
+
+    test("con el 10 % libre todavía no está casi lleno", async () => {
+      await home([{ ...discoD, free_bytes: 200 * GB }]);
+      expect(cards("Discos compartidos")[0]).not.toHaveTextContent("Casi lleno");
+    });
+
+    test("una carpeta dice su disco, y el espacio solo si no se ve ya en él", async () => {
+      await home([
+        discoD,
+        share({
+          id: "s1",
+          name: "peliculas",
+          disk: "Disco D",
+          free_bytes: 500 * GB,
+          inside: { share_id: "d1", path: "peliculas" },
+        }),
+        share({ id: "s2", name: "fotos", disk: "Disco E", free_bytes: 5 * GB }),
+      ]);
+      const [peliculas, fotos] = cards("Carpetas compartidas");
+      expect(peliculas).toHaveTextContent("En Disco D");
+      expect(peliculas).not.toHaveTextContent("libres");
+      expect(fotos).toHaveTextContent("En Disco E · 5 GB libres");
+    });
+  });
+
+  const disk = (mount: string, extra: Partial<Disk> = {}): Disk => ({
     mount,
-    added,
+    kind: "disk",
+    disk: null,
+    shared: false,
+    folders: 0,
     read_only: false,
     total_bytes: null,
     used_bytes: null,
     free_bytes: null,
+    ...extra,
   });
+  const folder = (mount: string, extra: Partial<Disk> = {}) => disk(mount, { kind: "folder", ...extra });
+  const whole = { shared: true };
 
   test.each([
-    ["nada pendiente", [disk("fotos", "whole"), disk("Disco E", "folders")], "¿Más carpetas? Añádelas en Ajustes."],
-    ["una sin añadir", [disk("fotos", "whole"), disk("USB", "none")], "Hay 1 carpeta montada sin añadir. Añádela en Ajustes."],
-    ["varias sin añadir", [disk("a", "none"), disk("b", "none")], "Hay 2 carpetas montadas sin añadir. Añádelas en Ajustes."],
+    ["nada pendiente", [folder("fotos", whole), disk("Disco E", { folders: 1 })], "¿Más carpetas? Añádelas en Ajustes."],
+    ["una sin añadir", [folder("fotos", whole), folder("USB")], "Hay 1 carpeta montada sin añadir. Añádela en Ajustes."],
+    ["varias sin añadir", [folder("a"), folder("b")], "Hay 2 carpetas montadas sin añadir. Añádelas en Ajustes."],
+    ["un disco sin añadir", [disk("a"), folder("b", whole)], "Hay 1 disco sin añadir. Añádelo en Ajustes."],
+    ["discos y carpetas", [disk("a"), folder("b"), disk("c")], "Hay 3 discos y carpetas sin añadir. Añádelos en Ajustes."],
+    [
+      "una carpeta cuyo disco ya se comparte entero",
+      [disk("Disco D", whole), folder("peliculas", { disk: "Disco D" })],
+      "¿Más carpetas? Añádelas en Ajustes.",
+    ],
+    [
+      "una carpeta cuyo disco no se comparte entero",
+      [disk("Disco D", { folders: 1 }), folder("peliculas", { disk: "Disco D" })],
+      "Hay 1 carpeta montada sin añadir. Añádela en Ajustes.",
+    ],
   ])("con carpetas, el admin ve cómo añadir más (%s)", async (_, disks, text) => {
     mockApi({
       "GET /me": { body: adminMe },
@@ -121,8 +225,8 @@ describe("Inicio", () => {
       "GET /admin/disks": { body: { disks } },
     });
     renderApp("/");
-    const list = await screen.findByRole("list", { name: "Carpetas compartidas" });
-    const hint = list.nextElementSibling as HTMLElement;
+    await screen.findByRole("list", { name: "Carpetas compartidas" });
+    const hint = screen.getByText(/en\s*\.$/);
     await waitFor(() => expect(hint).toHaveTextContent(text));
     expect(within(hint).getByRole("link", { name: "Ajustes" })).toHaveAttribute(
       "href",

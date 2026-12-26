@@ -5,7 +5,7 @@
 // Detalles (precisiones de 2026-12-11, §37–43): áreas de 44 px, insignias de
 // permiso, borrado múltiple con nombres, «Renombrar» y Papelera según acceso.
 // Bloque 10 (§64): franja móvil de iconos y «Cerrar sesión» como icono.
-// Menú lateral (§67): con muchas carpetas solo se desplaza su lista; filtro.
+// Menú lateral (§67, §101): con muchos discos y carpetas solo se desplaza su lista; filtro.
 // Usuario al pie del menú (§89).
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -219,12 +219,13 @@ test.describe("Inicio", () => {
       await page.setViewportSize({ width, height });
       await page.goto(explorerUrl(await shareId()));
       await expect(row(page, "notas.txt")).toBeVisible();
-      const grid = (await page.getByRole("grid").locator("..").boundingBox())!;
+      const files = page.getByRole("grid", { name: `Archivos de ${SHARES.documentos}` });
+      const grid = (await files.locator("..").boundingBox())!;
 
       await page.goto("/");
       // Sin franja de bienvenida (§75): el h1 y el mosaico marcan la columna.
       const title = page.getByRole("heading", { level: 1 });
-      await expect(title).toHaveText("Carpetas compartidas");
+      await expect(title).toHaveText("Inicio");
       const cards = page.getByRole("list", { name: "Carpetas compartidas" });
       await expect(cards.getByRole("listitem").first()).toBeVisible();
       const [heading, list, card] = await Promise.all([
@@ -263,30 +264,36 @@ test.describe("menú lateral", () => {
     const shares = Array.from({ length: 20 }, (_, index) => ({
       id: `simulada-${index}`,
       name: `Carpeta ${String(index + 1).padStart(2, "0")}`,
+      kind: "folder",
       access: "edit",
       read_only: false,
       free_bytes: null,
+      total_bytes: null,
+      disk: null,
+      inside: null,
     }));
     await page.route("**/api/v1/shares", (route) => route.fulfill({ json: { shares } }));
-    await page.setViewportSize({ width: 1280, height: 560 });
+    await page.setViewportSize({ width: 1280, height: 600 });
     await page.goto("/cuenta");
     const nav = page.getByRole("navigation", { name: "Principal" });
     const folders = nav.getByRole("list", { name: "Carpetas" });
     await expect(folders.getByRole("link")).toHaveCount(20);
+    // Lo que se desplaza es la caja común de los discos y las carpetas (§101).
+    const scroller = folders.locator("../..");
     const account = nav.getByRole("link", { name: "Mi cuenta" });
 
-    expect(await folders.evaluate((list) => list.scrollHeight > list.clientHeight)).toBe(true);
+    expect(await scroller.evaluate((box) => box.scrollHeight > box.clientHeight)).toBe(true);
     const fade = nav.getByTestId("carpetas-degradado");
     await expect(fade).toBeVisible();
     const bottom = (await account.boundingBox())!;
     const user = (await nav.getByRole("button", { name: /^Usuario: / }).boundingBox())!;
     expect(bottom.y + bottom.height).toBeLessThanOrEqual(user.y);
-    expect(user.y + user.height).toBeLessThanOrEqual(560);
+    expect(user.y + user.height).toBeLessThanOrEqual(600);
     // Se ven al menos dos carpetas.
-    expect((await folders.boundingBox())!.height).toBeGreaterThanOrEqual(80);
+    expect((await scroller.boundingBox())!.height).toBeGreaterThanOrEqual(80);
 
     // Al final de la lista ya no hay degradado.
-    await folders.evaluate((list) => list.scrollTo({ top: list.scrollHeight }));
+    await scroller.evaluate((box) => box.scrollTo({ top: box.scrollHeight }));
     await expect(fade).toBeHidden();
 
     // Con la página desplazada, el menú sigue entero a la vista.
@@ -301,8 +308,8 @@ test.describe("menú lateral", () => {
     // Filtro (a partir de 9 carpetas): los resultados, desde el principio.
     await nav.getByRole("searchbox", { name: "Filtrar carpetas" }).fill("carpeta 1");
     await expect(folders.getByRole("link")).toHaveCount(10);
-    expect(await folders.evaluate((list) => list.scrollTop)).toBe(0);
-    await expectNoSeriousViolations(page);
+    expect(await scroller.evaluate((box) => box.scrollTop)).toBe(0);
+    await expectNoSeriousViolations(page, "menú lateral con filtro");
   });
 
   // §87: menú de todo el alto de la ventana, que se contrae a solo iconos.

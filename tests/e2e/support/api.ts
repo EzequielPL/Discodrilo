@@ -60,7 +60,7 @@ export function testFolder(info: TestInfo, base: string, files: Record<string, s
   return { name, path, dir };
 }
 
-/** Fila del listado (rejilla) por nombre exacto del archivo o carpeta. */
+/** Fila o tarjeta del listado, en cualquiera de sus rejillas, por nombre exacto del archivo o carpeta. */
 export function row(page: Page, name: string) {
   return page
     .getByRole("grid")
@@ -91,6 +91,21 @@ export async function logout(page: Page) {
 
 export function isMobile(info: TestInfo): boolean {
   return info.project.name === "móvil";
+}
+
+/** Deja elegida la vista de las carpetas antes de abrir la página (ADR 0027 §100). */
+export async function useView(page: Page, view: "lista" | "cuadricula") {
+  await page.addInitScript((value) => localStorage.setItem("discodrilo:vista-carpetas", value), view);
+}
+
+/** Pulsación larga con el dedo en el centro de una fila o tarjeta. */
+export async function longPress(page: Page, target: Locator) {
+  const box = (await target.boundingBox())!;
+  const point = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+  const touch = { ...point, button: 0, pointerType: "touch", isPrimary: true };
+  await target.dispatchEvent("pointerdown", touch);
+  await page.waitForTimeout(700);
+  await target.dispatchEvent("pointerup", touch);
 }
 
 /** Abre el buscador flotante con la lupa y devuelve su campo (ADR 0027 §93). */

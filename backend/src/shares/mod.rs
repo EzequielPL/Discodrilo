@@ -17,7 +17,7 @@ use crate::filesystem::{FsResult, ShareRoot, Space};
 use crate::permissions::{check, Capability, Denial, Level, Role};
 use crate::AppState;
 
-pub use registry::{Mount, Registry, Share, SharedRegistry};
+pub use registry::{Mount, Registry, Share, ShareKind, SharedRegistry};
 
 /// Acceso autorizado a un share montado para una capacidad concreta.
 #[derive(Debug, Clone)]
@@ -119,25 +119,46 @@ async fn levels(state: &AppState, principal: &Principal) -> AppResult<HashMap<St
 pub struct VisibleShare {
     pub id: String,
     pub name: String,
+    pub kind: ShareKind,
     /// Nivel efectivo (`view` o `edit`; el admin siempre `edit`).
     pub access: Level,
     pub read_only: bool,
     pub free_bytes: Option<u64>,
+    /// Solo de un disco: el de una carpeta no dice cuánto ocupa ella.
+    pub total_bytes: Option<u64>,
+    /// Montaje del disco en el que está. `None` si es un disco o no se sabe.
+    pub disk: Option<String>,
+    pub inside: Option<Inside>,
+}
+
+/// El share más amplio de los que ve el usuario y contienen a otro, y la ruta de este
+/// dentro. Por los dos se llega a los mismos archivos.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Inside {
+    pub share_id: String,
+    pub path: String,
 }
 
 /// Shares montados a los que el usuario tiene acceso (RF-3: solo ve esos).
 pub async fn list_for(state: &AppState, principal: &Principal) -> AppResult<Vec<VisibleShare>> {
     let levels = levels(state, principal).await?;
-    let mut visible = Vec::new();
     let registry = state.shares.current();
-    for share in registry.all().filter(|s| s.available) {
-        let level = levels.get(&share.id).copied().unwrap_or(Level::None);
-        if check(principal.role, level, share.read_only, Capability::See).is_err() {
-            continue;
-        }
+    let level_of = |share: &Share| levels.get(&share.id).copied().unwrap_or(Level::None);
+    let sees = |share: &Share| {
+        share.available
+            && check(
+                principal.role,
+                level_of(share),
+                share.read_only,
+                Capability::See,
+            )
+            .is_ok()
+    };
+    let mut visible = Vec::new();
+    for share in registry.all().filter(|share| sees(share)) {
         let access = match principal.role {
             Role::Admin => Level::Edit,
-            Role::User => level,
+            Role::User => level_of(share),
         };
         let Some(root) = registry.root(&share.id) else {
             continue;
@@ -145,12 +166,29 @@ pub async fn list_for(state: &AppState, principal: &Principal) -> AppResult<Vec<
         let space = tokio::task::spawn_blocking(move || root.space())
             .await
             .map_err(AppError::internal)?;
+        // Solo se nombra lo que el usuario ya ve.
+        let inside = registry
+            .containing(share)
+            .into_iter()
+            .find(|(outer, _)| sees(outer))
+            .map(|(outer, path)| Inside {
+                share_id: outer.id.clone(),
+                path: path.join("/"),
+            });
         visible.push(VisibleShare {
             id: share.id.clone(),
             name: share.name.clone(),
+            kind: share.kind(),
             access,
             read_only: share.read_only,
             free_bytes: space.map(|space| space.free),
+            total_bytes: space
+                .filter(|_| share.kind() == ShareKind::Disk)
+                .map(|space| space.total),
+            disk: registry
+                .disk_of(&share.location, &share.mount)
+                .map(|disk| disk.name.clone()),
+            inside,
         });
     }
     Ok(visible)

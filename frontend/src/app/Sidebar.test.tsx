@@ -25,6 +25,75 @@ test("el menú lateral lista las carpetas autorizadas con su enlace y el solo le
   expect(within(nav).queryByRole("link", { name: "Usuarios" })).not.toBeInTheDocument();
 });
 
+describe("discos y carpetas en el menú (ADR 0034 §11)", () => {
+  afterEach(() => localStorage.clear());
+
+  const share = (id: string, name: string, kind: "disk" | "folder") => ({
+    id,
+    name,
+    kind,
+    access: "edit",
+    read_only: false,
+    free_bytes: null,
+    total_bytes: null,
+    disk: null,
+    inside: null,
+  });
+  async function menu(list: ReturnType<typeof share>[]) {
+    mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: { shares: list } } });
+    renderApp("/cuenta");
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+    await within(nav).findByRole("link", { name: list[0]!.name });
+    const names = (group: string) =>
+      within(within(nav).getByRole("list", { name: group }))
+        .getAllByRole("link")
+        .map((link) => link.textContent);
+    return { nav, names };
+  }
+
+  test("dos grupos con su título y su icono, también contraído", async () => {
+    const { nav, names } = await menu([
+      share("s1", "fotos", "folder"),
+      share("d1", "Disco D", "disk"),
+    ]);
+    const check = () => {
+      expect(names("Discos")).toEqual(["Disco D"]);
+      expect(names("Carpetas")).toEqual(["fotos"]);
+      const icon = (name: string) => within(nav).getByRole("link", { name }).querySelector("svg");
+      expect(icon("Disco D")).toHaveClass("lucide-hard-drive");
+      expect(icon("fotos")).toHaveClass("lucide-folder");
+    };
+    check();
+    expect(within(nav).getByText("Discos")).not.toHaveClass("sr-only");
+    fireEvent.click(within(nav).getByRole("button", { name: "Menú lateral" }));
+    check();
+    expect(within(nav).getByText("Discos")).toHaveClass("sr-only");
+    expect(within(nav).getByRole("link", { name: "Disco D" })).toHaveAttribute("title", "Disco D");
+  });
+
+  test("solo con discos no hay grupo de carpetas", async () => {
+    const { nav } = await menu([share("d1", "Disco D", "disk")]);
+    expect(within(nav).getByRole("list", { name: "Discos" })).toBeInTheDocument();
+    expect(within(nav).queryByText("Carpetas")).not.toBeInTheDocument();
+  });
+
+  test("el filtro cuenta y busca en los dos, y oculta el que no tiene resultados", async () => {
+    const { nav, names } = await menu([
+      share("d1", "Disco D", "disk"),
+      ...Array.from({ length: 8 }, (_, index) => share(`s${index}`, `Carpeta ${index}`, "folder")),
+    ]);
+    const filter = within(nav).getByRole("searchbox", { name: "Filtrar discos y carpetas" });
+    fireEvent.change(filter, { target: { value: "disco" } });
+    expect(names("Discos")).toEqual(["Disco D"]);
+    expect(within(nav).queryByRole("list", { name: "Carpetas" })).not.toBeInTheDocument();
+    fireEvent.change(filter, { target: { value: "carpeta 3" } });
+    expect(names("Carpetas")).toEqual(["Carpeta 3"]);
+    expect(within(nav).queryByRole("list", { name: "Discos" })).not.toBeInTheDocument();
+    fireEvent.change(filter, { target: { value: "zzz" } });
+    expect(within(nav).getByRole("status")).toHaveTextContent("Ningún disco ni carpeta coincide.");
+  });
+});
+
 test("«Transferencias» lleva a su página", async () => {
   mockApi({
     "GET /me": { body: adminMe },

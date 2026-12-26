@@ -8,15 +8,17 @@ import { TextField } from "@/components/ui/Field";
 import { FileIcon } from "@/components/ui/FileIcon";
 import { errorMessage } from "@/components/ui/QueryState";
 import { useToast } from "@/components/ui/Toast";
+import { ShareIcon } from "@/features/shares/ShareIcon";
 import { api, ApiError } from "@/lib/api";
 import { validateEntryName } from "@/lib/validation";
-import type { Entry, MoveItemResult } from "@/types/api";
+import type { Entry, MoveItemResult, ShareKind } from "@/types/api";
 import { BatchSummary, countText } from "./BatchSummary";
 import { crumbs } from "./paths";
 
 interface MoveDialogProps {
   shareId: string;
   shareName: string;
+  shareKind: ShareKind | undefined;
   /** Carpeta en la que están los elementos (destino inválido). */
   currentPath: string;
   entries: Entry[];
@@ -41,6 +43,7 @@ function insideAny(path: string, folders: string[]): boolean {
 export function MoveDialog({
   shareId,
   shareName,
+  shareKind,
   currentPath,
   entries,
   onClose,
@@ -138,10 +141,11 @@ export function MoveDialog({
                   type="button"
                   onClick={() => setBrowse(item.path)}
                   aria-current={last ? "location" : undefined}
-                  className={`inline-flex min-h-8 max-w-40 items-center rounded-sm px-1 hover:text-accent ${
+                  className={`inline-flex min-h-8 max-w-40 items-center gap-1.5 rounded-sm px-1 hover:text-accent ${
                     last ? "font-semibold text-fg" : "text-muted"
                   }`}
                 >
+                  {index === 0 && shareKind && <ShareIcon kind={shareKind} className="size-4" />}
                   <span className="truncate">{item.name}</span>
                 </button>
               </li>

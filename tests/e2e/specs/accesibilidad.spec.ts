@@ -43,7 +43,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
       test("inicio, explorador, visor, panel de subidas y transferencias", async ({ page }, info) => {
         await page.goto("/");
-        await expect(page.getByRole("heading", { name: "Carpetas compartidas", level: 1 })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Inicio", level: 1 })).toBeVisible();
         await expectNoSeriousViolations(page, "inicio");
 
         await page.goto(explorerUrl(await shareId(), notesFolder(info, `explorador-${colorScheme}`)));

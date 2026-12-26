@@ -1,5 +1,5 @@
-//! 1.2.0: carpetas y discos (RF-13, ADR 0034): qué se comparte lo elige el admin sin
-//! reiniciar; anidamiento, nombres repetidos, rutas manipuladas, autorización, y qué se
+//! Carpetas y discos (RF-13, ADR 0034): qué se comparte lo elige el admin sin reiniciar;
+//! discos con carpetas dentro, montajes del mismo disco, nombres repetidos, rutas manipuladas, autorización, y qué se
 //! conserva al quitar una carpeta y volver a añadirla. El caso de MCP está en `mcp.rs`.
 
 mod common;
@@ -99,12 +99,16 @@ async fn statuses(app: &TestApp, admin: &Session, path: &str) -> (String, Vec<St
     (body["status"].as_str().expect("status").to_owned(), folders)
 }
 
-/// `added` de [`DISK`] en `GET /admin/disks`.
-async fn disk_use(app: &TestApp, admin: &Session) -> String {
+/// Si [`DISK`] se comparte entero y cuántas carpetas suyas, en `GET /admin/disks`.
+async fn disk_use(app: &TestApp, admin: &Session) -> (bool, u64) {
     let body = get_ok(app, admin, DISKS).await;
     let mounts = column(&body, "disks", "mount");
     let i = mounts.iter().position(|m| m == DISK).expect("disco");
-    column(&body, "disks", "added").swap_remove(i)
+    let disk = &body["disks"][i];
+    (
+        disk["shared"].as_bool().expect("shared"),
+        disk["folders"].as_u64().expect("folders"),
+    )
 }
 
 fn message(resp: &Resp) -> String {
@@ -176,12 +180,14 @@ async fn upgrading_keeps_every_share_added() {
         get_ok(&app, &admin, SHARES).await["shares"],
         json!([
             {
-                "id": "s-peliculas", "name": "peliculas", "mount": "peliculas", "path": "",
+                "id": "s-peliculas", "name": "peliculas", "kind": "folder",
+                "mount": "peliculas", "path": "", "disk": null, "contained_in": [],
                 "available": true, "read_only": false,
                 "last_seen_at": "2026-12-06T12:00:00.000Z",
             },
             {
-                "id": "s-usb", "name": "usb", "mount": "usb", "path": "",
+                "id": "s-usb", "name": "usb", "kind": "folder",
+                "mount": "usb", "path": "", "disk": null, "contained_in": [],
                 "available": false, "read_only": false,
                 "last_seen_at": "2026-12-02T00:00:00.000Z",
             },
@@ -229,7 +235,10 @@ async fn a_new_installation_shares_nothing() {
     assert_eq!(shares["shares"], json!([]));
     let disks = get_ok(&app, &admin, DISKS).await;
     assert_eq!(column(&disks, "disks", "mount"), ["archivos", "peliculas"]);
-    assert_eq!(column(&disks, "disks", "added"), ["none", "none"]);
+    for disk in disks["disks"].as_array().expect("disks") {
+        assert_eq!(disk["shared"], false);
+        assert_eq!(disk["folders"], 0);
+    }
 }
 
 // --- Añadir -----------------------------------------------------------------------
@@ -238,14 +247,15 @@ async fn a_new_installation_shares_nothing() {
 async fn a_new_mount_is_shared_only_once_added() {
     let (app, admin) = setup().await;
     assert_eq!(names(&app, &admin).await, ["archivos", "peliculas"]);
-    assert_eq!(disk_use(&app, &admin).await, "none");
+    assert_eq!(disk_use(&app, &admin).await, (false, 0));
 
     let resp = app.add_share(&admin, DISK, "").await;
     let id = id_of(&resp);
     assert_eq!(
         resp.json(),
         json!({
-            "id": id, "name": DISK, "mount": DISK, "path": "",
+            "id": id, "name": DISK, "kind": "folder",
+            "mount": DISK, "path": "", "disk": null, "contained_in": [],
             "available": true, "read_only": false,
             "last_seen_at": "2026-12-06T12:00:00.000Z",
         })
@@ -278,7 +288,7 @@ async fn a_folder_is_its_own_root() {
     app.assert_error(&resp, StatusCode::BAD_REQUEST, "INVALID_INPUT");
     let resp = get(&app, &admin, &share_url(&id, "entries", "Fotos")).await;
     app.assert_error(&resp, StatusCode::NOT_FOUND, "NOT_FOUND");
-    // Quien no es admin ve el nombre, no de qué disco ni de qué ruta sale.
+    // Quien no es admin ve el nombre, no de qué ruta sale.
     let permissions = json!([{ "share_id": id, "level": "view" }]);
     app.create_user(&admin, "ana", USER_PASSWORD, "user", permissions)
         .await;
@@ -334,62 +344,247 @@ async fn assert_refused(app: &TestApp, admin: &Session, path: &str, expected: &s
     assert_eq!(message(&resp), expected, "«{path}»");
 }
 
+/// Un disco y carpetas suyas a la vez, a cualquier profundidad: solo se rechaza la misma.
 #[tokio::test]
-async fn a_folder_cannot_be_inside_another_added_one() {
+async fn a_folder_can_be_inside_another_added_one() {
     const ALREADY: &str = "Esta carpeta ya está añadida.";
-    const INSIDE: &str = "Esta carpeta está dentro de otra ya añadida.";
-    const CONTAINS: &str = "Esta carpeta contiene otra ya añadida. Quita esa primero.";
     let (app, admin) = setup().await;
 
     let fotos = add(&app, &admin, DISK, "Fotos").await;
-    for (path, expected) in [
-        ("Fotos", ALREADY),
-        ("Fotos/2024", INSIDE),
-        ("Fotos/2024/Verano", INSIDE),
-        ("", CONTAINS),
-    ] {
-        assert_refused(&app, &admin, path, expected).await;
-    }
-    // Se comparan nombres enteros: «Foto» no contiene «Fotos».
+    let verano = add(&app, &admin, DISK, "Fotos/2024/Verano").await;
+    let disk = add(&app, &admin, DISK, "").await;
+    // Se comparan nombres enteros: «Foto» no está en «Fotos».
     let foto = add(&app, &admin, DISK, "Foto").await;
-    remove(&app, &admin, &fotos).await;
-    remove(&app, &admin, &foto).await;
-
-    let deep = add(&app, &admin, DISK, "Fotos/2024/Verano").await;
-    for path in ["Fotos/2024", "Fotos", ""] {
-        assert_refused(&app, &admin, path, CONTAINS).await;
+    for path in ["Fotos", "Fotos/2024/Verano", "", "Foto"] {
+        assert_refused(&app, &admin, path, ALREADY).await;
     }
-    remove(&app, &admin, &deep).await;
-
-    // Las quitadas no estorban.
-    add(&app, &admin, DISK, "").await;
-    assert_refused(&app, &admin, "", ALREADY).await;
-    assert_refused(&app, &admin, "Fotos", INSIDE).await;
+    let body = get_ok(&app, &admin, SHARES).await;
+    let contained_in = |id: &str| {
+        let shares = body["shares"].as_array().expect("shares");
+        let share = shares.iter().find(|share| share["id"] == id);
+        share.expect("share")["contained_in"].clone()
+    };
+    assert_eq!(contained_in(&disk), json!([]));
+    assert_eq!(contained_in(&fotos), json!([disk]));
+    assert_eq!(contained_in(&foto), json!([disk]));
+    // De fuera adentro.
+    assert_eq!(contained_in(&verano), json!([disk, fotos]));
 }
 
-/// Dos peticiones a la vez: una añade y la otra recibe un conflicto.
+/// Quien tiene la carpeta no llega al disco, y cada una tiene su papelera.
 #[tokio::test]
-async fn simultaneous_additions_do_not_overlap() {
+async fn a_disk_and_its_folder_have_their_own_permissions_and_trash() {
     let (app, admin) = setup().await;
-    for (first, second) in [
-        ("Fotos", "Fotos"),
-        ("Fotos", "Fotos/2024"),
-        ("Fotos/2024", "Fotos"),
-        ("", "Música"),
-    ] {
-        let (a, b) = tokio::join!(
-            app.add_share(&admin, DISK, first),
-            app.add_share(&admin, DISK, second)
-        );
-        let (added, refused) = if a.status == StatusCode::CREATED {
-            (a, b)
-        } else {
-            (b, a)
-        };
-        app.assert_error(&refused, StatusCode::CONFLICT, "CONFLICT");
-        remove(&app, &admin, &id_of(&added)).await;
+    let disk = add(&app, &admin, DISK, "").await;
+    let fotos = add(&app, &admin, DISK, "Fotos").await;
+    let file = app.shares_dir().join(DISK).join("Fotos/a.txt");
+    for (name, share) in [("ana", &fotos), ("luis", &disk)] {
+        let permissions = json!([{ "share_id": share, "level": "edit" }]);
+        app.create_user(&admin, name, USER_PASSWORD, "user", permissions)
+            .await;
     }
-    assert_eq!(names(&app, &admin).await, ["archivos", "peliculas"]);
+    let ana = app.login_ok("ana", USER_PASSWORD).await;
+    let luis = app.login_ok("luis", USER_PASSWORD).await;
+
+    let listing = get_ok(&app, &ana, &share_url(&fotos, "entries", "")).await;
+    assert_eq!(column(&listing, "entries", "name"), ["2024"]);
+    let resp = get(&app, &ana, &share_url(&disk, "entries", "Fotos")).await;
+    app.assert_error(&resp, StatusCode::FORBIDDEN, "FORBIDDEN");
+    let listing = get_ok(&app, &luis, &share_url(&disk, "entries", "Fotos")).await;
+    assert_eq!(column(&listing, "entries", "name"), ["2024"]);
+    let resp = get(&app, &luis, &share_url(&fotos, "entries", "")).await;
+    app.assert_error(&resp, StatusCode::FORBIDDEN, "FORBIDDEN");
+
+    for (session, share, path, other) in [
+        (&ana, &fotos, "a.txt", &luis),
+        (&luis, &disk, "Fotos/a.txt", &ana),
+    ] {
+        std::fs::write(&file, b"x").expect("archivo");
+        let req = Req::post(&format!("/api/v1/shares/{share}/trash"))
+            .session(session)
+            .json(json!({ "paths": [path] }));
+        let resp = app.send(req).await;
+        assert_eq!(resp.status, StatusCode::OK, "{}", resp.text());
+        assert_eq!(resp.json()["results"][0]["ok"], true, "{}", resp.text());
+        assert!(!file.exists());
+        let trash = get_ok(&app, session, "/api/v1/trash").await;
+        assert_eq!(column(&trash, "entries", "share_id"), [share.as_str()]);
+        // La otra papelera no la enseña; se vacía para la vuelta siguiente.
+        let entry = &column(&trash, "entries", "id")[0];
+        let others = get_ok(&app, other, "/api/v1/trash").await;
+        assert!(!column(&others, "entries", "id").contains(entry));
+        let restore = Req::post(&format!("/api/v1/shares/{share}/trash/{entry}/restore"));
+        let resp = app.send(restore.session(session)).await;
+        assert_eq!(resp.status, StatusCode::OK, "{}", resp.text());
+        assert!(file.exists());
+    }
+}
+
+/// `D:\` y `D:\Fotos` montados aparte: se reconocen el disco, su carpeta y la misma
+/// carpeta por los dos caminos.
+#[tokio::test]
+async fn mounts_of_the_same_disk_are_recognized() {
+    let (app, admin) = setup().await;
+    let field = |body: &Value, list: &str, key: &str, value: &str, field: &str| {
+        let items = body[list].as_array().expect("lista").clone();
+        let item = items.into_iter().find(|item| item[key] == value);
+        item.expect("elemento")[field].clone()
+    };
+    app.state.shares.set_location(DISK, "8:1", "");
+    app.state.shares.set_location("peliculas", "8:1", "Fotos");
+    app.state.shares.set_location("archivos", "8:2", "datos");
+    let peliculas = app.share_ids(&admin).await["peliculas"].clone();
+
+    let disks = get_ok(&app, &admin, DISKS).await;
+    let disk = |name: &str, key: &str| field(&disks, "disks", "mount", name, key);
+    assert_eq!(disk(DISK, "kind"), "disk");
+    assert_eq!(disk(DISK, "disk"), Value::Null);
+    // Se comparte su carpeta «Fotos», aunque por el otro montaje.
+    assert_eq!(disk(DISK, "shared"), false);
+    assert_eq!(disk(DISK, "folders"), 1);
+    assert_eq!(disk("peliculas", "kind"), "folder");
+    assert_eq!(disk("peliculas", "disk"), DISK);
+    assert_eq!(disk("peliculas", "shared"), true);
+    assert_eq!(disk("peliculas", "folders"), 0);
+    // De otro disco que no está montado entero.
+    assert_eq!(disk("archivos", "kind"), "folder");
+    assert_eq!(disk("archivos", "disk"), Value::Null);
+
+    let (_, folders) = statuses(&app, &admin, "").await;
+    assert_eq!(
+        folders,
+        ["Foto: available", "Fotos: added", "Música: available"]
+    );
+    let expected = "Esta carpeta ya está añadida como «peliculas».";
+    assert_refused(&app, &admin, "Fotos", expected).await;
+    add(&app, &admin, DISK, "Fotos/2024").await;
+    let id = add(&app, &admin, DISK, "").await;
+
+    let permissions = json!([{ "share_id": peliculas, "level": "view" }]);
+    app.create_user(&admin, "ana", USER_PASSWORD, "user", permissions)
+        .await;
+    let ana = app.login_ok("ana", USER_PASSWORD).await;
+    let mine = get_ok(&app, &admin, "/api/v1/shares").await;
+    let hers = get_ok(&app, &ana, "/api/v1/shares").await;
+    let share = |body: &Value, name: &str, key: &str| field(body, "shares", "name", name, key);
+    assert_eq!(share(&mine, DISK, "kind"), "disk");
+    assert_eq!(share(&mine, DISK, "disk"), Value::Null);
+    assert_eq!(share(&mine, DISK, "inside"), Value::Null);
+    if cfg!(unix) {
+        assert!(share(&mine, DISK, "total_bytes").as_u64() > Some(0));
+    }
+    assert_eq!(share(&mine, "peliculas", "kind"), "folder");
+    assert_eq!(share(&mine, "peliculas", "total_bytes"), Value::Null);
+    assert_eq!(
+        share(&mine, "peliculas", "inside"),
+        json!({ "share_id": id, "path": "Fotos" })
+    );
+    // La más amplia de las que la contienen.
+    assert_eq!(
+        share(&mine, "2024", "inside"),
+        json!({ "share_id": id, "path": "Fotos/2024" })
+    );
+    // Quien no tiene el disco sabe en cuál está la carpeta, pero no que se comparte.
+    assert_eq!(column(&hers, "shares", "name"), ["peliculas"]);
+    assert_eq!(share(&hers, "peliculas", "disk"), DISK);
+    assert_eq!(share(&hers, "peliculas", "inside"), Value::Null);
+
+    // Un disco no está dentro de otro montaje suyo.
+    app.state.shares.set_location("archivos", "8:1", "");
+    let mine = get_ok(&app, &admin, "/api/v1/shares").await;
+    assert_eq!(share(&mine, "archivos", "inside"), Value::Null);
+    assert_eq!(share(&mine, DISK, "inside"), Value::Null);
+}
+
+/// Dos peticiones a la vez para la misma: una añade y la otra recibe un conflicto.
+#[tokio::test]
+async fn simultaneous_additions_do_not_repeat_a_folder() {
+    let (app, admin) = setup().await;
+    let (a, b) = tokio::join!(
+        app.add_share(&admin, DISK, "Fotos"),
+        app.add_share(&admin, DISK, "Fotos")
+    );
+    let (added, refused) = if a.status == StatusCode::CREATED {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    app.assert_error(&refused, StatusCode::CONFLICT, "CONFLICT");
+    id_of(&added);
+    assert_eq!(
+        names(&app, &admin).await,
+        ["archivos", "Fotos", "peliculas"]
+    );
+}
+
+/// Desde el disco no se puede renombrar, mover ni borrar una carpeta que se comparte
+/// aparte, ni otra que la contenga: quien la tiene la perdería.
+#[tokio::test]
+async fn a_shared_folder_is_protected_from_its_disk() {
+    const SAME: &str = "Esta carpeta también se comparte por separado. Antes, un administrador tiene que quitarla en Ajustes › Carpetas.";
+    const CONTAINS: &str = "Contiene «2024», que también se comparte por separado. Antes, un administrador tiene que quitar esa carpeta en Ajustes › Carpetas.";
+    let (app, admin) = setup().await;
+    let disk = add(&app, &admin, DISK, "").await;
+    let shared = add(&app, &admin, DISK, "Fotos/2024").await;
+    let post = |action: &str, body: Value| {
+        let url = format!("/api/v1/shares/{disk}/{action}");
+        app.send(Req::post(&url).session(&admin).json(body))
+    };
+    let root = app.shares_dir().join(DISK);
+    let paths = |path: &str| json!({ "paths": [path] });
+
+    for (path, expected) in [("Fotos/2024", SAME), ("Fotos", CONTAINS)] {
+        let resp = post("rename", json!({ "path": path, "new_name": "otra" })).await;
+        app.assert_error(&resp, StatusCode::CONFLICT, "CONFLICT");
+        assert_eq!(message(&resp), expected);
+        for (action, body) in [
+            (
+                "move",
+                json!({ "paths": [path, "suelto.txt"], "destination": "Música" }),
+            ),
+            ("trash", paths(path)),
+            ("purge", paths(path)),
+        ] {
+            let resp = post(action, body).await;
+            assert_eq!(resp.status, StatusCode::OK, "{action}: {}", resp.text());
+            let first = &resp.json()["results"][0];
+            assert_eq!(first["error"]["code"], "CONFLICT", "{action}: {first}");
+            assert_eq!(first["error"]["message"], expected, "{action}");
+        }
+        assert!(root.join("Fotos/2024/Verano").is_dir());
+        // Lo demás del lote sí se mueve.
+        std::fs::rename(root.join("Música/suelto.txt"), root.join("suelto.txt")).expect("movido");
+    }
+    // En un disco que no distingue mayúsculas llega a la misma carpeta.
+    if root.join("FOTOS").exists() {
+        let resp = post(
+            "rename",
+            json!({ "path": "FOTOS/2024", "new_name": "otra" }),
+        )
+        .await;
+        app.assert_error(&resp, StatusCode::CONFLICT, "CONFLICT");
+        assert_eq!(message(&resp), SAME);
+    }
+    // Lo de dentro y lo de al lado se cambia como siempre.
+    let resp = post(
+        "rename",
+        json!({ "path": "Fotos/2024/Verano", "new_name": "Invierno" }),
+    )
+    .await;
+    assert_eq!(resp.status, StatusCode::OK, "{}", resp.text());
+    let resp = post("rename", json!({ "path": "Foto", "new_name": "Fotillos" })).await;
+    assert_eq!(resp.status, StatusCode::OK, "{}", resp.text());
+
+    // Quitada, deja de estorbar.
+    remove(&app, &admin, &shared).await;
+    let resp = post("rename", json!({ "path": "Fotos", "new_name": "Álbum" })).await;
+    if cfg!(unix) {
+        assert_eq!(resp.status, StatusCode::OK, "{}", resp.text());
+        assert!(root.join("Álbum/2024/Invierno").is_dir());
+    } else {
+        // Windows no la mueve mientras el servidor la tiene abierta.
+        assert_ne!(resp.status, StatusCode::CONFLICT, "{}", resp.text());
+    }
 }
 
 #[tokio::test]
@@ -561,28 +756,28 @@ async fn the_picker_says_what_can_be_added() {
     );
 
     let deep = add(&app, &admin, DISK, "Fotos/2024").await;
-    assert_eq!(disk_use(&app, &admin).await, "folders");
+    assert_eq!(disk_use(&app, &admin).await, (false, 1));
     assert_eq!(
         statuses(&app, &admin, "").await,
-        expected("contains_added", "available", "contains_added", "available")
+        expected("available", "available", "available", "available")
     );
     assert_eq!(
         statuses(&app, &admin, "Fotos").await,
-        ("contains_added".to_owned(), vec!["2024: added".to_owned()])
+        ("available".to_owned(), vec!["2024: added".to_owned()])
     );
     assert_eq!(
         statuses(&app, &admin, "Fotos/2024").await,
-        ("added".to_owned(), vec!["Verano: inside_added".to_owned()])
+        ("added".to_owned(), vec!["Verano: available".to_owned()])
     );
-    remove(&app, &admin, &deep).await;
-    assert_eq!(disk_use(&app, &admin).await, "none");
 
     add(&app, &admin, DISK, "").await;
-    assert_eq!(disk_use(&app, &admin).await, "whole");
+    assert_eq!(disk_use(&app, &admin).await, (true, 1));
     assert_eq!(
         statuses(&app, &admin, "").await,
-        expected("added", "inside_added", "inside_added", "inside_added")
+        expected("added", "available", "available", "available")
     );
+    remove(&app, &admin, &deep).await;
+    assert_eq!(disk_use(&app, &admin).await, (true, 0));
 }
 
 #[tokio::test]
@@ -911,15 +1106,12 @@ async fn a_missing_folder_is_reopened_when_it_returns() {
         .expect("sigue en la lista");
     assert_eq!(share["available"], false);
     assert_eq!(share["path"], "Fotos");
-    assert_eq!(disk_use(&app, &admin).await, "folders");
+    assert_eq!(disk_use(&app, &admin).await, (false, 1));
     let resp = get(&app, &admin, &share_url(&id, "entries", "")).await;
     app.assert_error(&resp, StatusCode::SERVICE_UNAVAILABLE, "SHARE_UNAVAILABLE");
     let resp = app.add_share(&admin, DISK, "Fotos").await;
     app.assert_error(&resp, StatusCode::NOT_FOUND, "NOT_FOUND");
     assert_eq!(message(&resp), "Esta carpeta ya no existe.");
-    // Sigue reservando su sitio.
-    let resp = app.add_share(&admin, DISK, "").await;
-    app.assert_error(&resp, StatusCode::CONFLICT, "CONFLICT");
 
     rename(app.shares_dir(), "Fotos viejas", "Fotos");
     let (_, folders) = statuses(&app, &admin, "").await;

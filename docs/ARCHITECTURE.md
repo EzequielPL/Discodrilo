@@ -56,7 +56,7 @@ toca `/shares` y solo `db` ejecuta SQL.
 | | `permissions` | Autorización pura, sin E/S: rol + nivel del share (ninguno/ver/editar) + `ro` → permitido o denegado. Reutilizable por futuros accesos (SMB/WebDAV). |
 | | `filesystem` | Único acceso a `/shares`: rutas confinadas con `cap-std`, symlinks, ocultos, `.discodrilo`, `ro`, rename atómico y staging (ADR 0020). |
 | | `db` | Pool `sqlx`, WAL, claves foráneas, migraciones (`backend/migrations`) y repositorios (ADR 0001). |
-| Dominios | `shares` | Montajes de `/shares/*`, detectados al arrancar, y carpetas que el admin comparte de ellos, sin reiniciar (ADR 0034); espacio y solo lectura. Conserva los permisos de shares ausentes o quitados. Listado y gestión (crear, renombrar, mover). |
+| Dominios | `shares` | Montajes de `/shares/*`, detectados al arrancar, y carpetas que el admin comparte de ellos, sin reiniciar, también superpuestas (ADR 0034 §12); disco en el que está cada una, espacio y solo lectura. Conserva los permisos de shares ausentes o quitados. Listado y gestión (crear, renombrar, mover). |
 | | `uploads` | tus 1.0 (núcleo + `creation` + `termination`), plan de conflictos, publicación atómica e historial por usuario (ADR 0005, 0026). |
 | | `downloads` | Streaming con `Range` y ZIP sin compresión al vuelo con ZIP64 (ADR 0019, 0021). |
 | | `trash` | Papelera, restauración y purga; cada operación se anota antes de tocar el disco y se concilia al arrancar (ADR 0008, 0025). |

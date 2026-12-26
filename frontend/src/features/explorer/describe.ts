@@ -1,4 +1,4 @@
-import { formatBytes, formatDate } from "@/lib/format";
+import { formatBytes, formatDate, formatDay } from "@/lib/format";
 import type { Entry } from "@/types/api";
 
 /** Tamaño legible; "—" para carpetas y elementos sin tamaño. */
@@ -8,6 +8,11 @@ export function sizeText(entry: Entry): string {
 
 export function dateText(entry: Entry): string {
   return entry.modified ? formatDate(entry.modified) : "—";
+}
+
+/** Solo el día: la fecha de las tarjetas de carpeta. */
+export function dayText(entry: Entry): string {
+  return entry.modified ? formatDay(entry.modified) : "—";
 }
 
 const EXACT: Record<string, string> = {

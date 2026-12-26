@@ -1,8 +1,21 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import type { Disk } from "@/types/api";
 import { adminMe, apiError, mockApi, renderApp, type MockReply } from "../../../tests/utils";
 
 const GB = 1024 ** 3;
+
+const disk = (mount: string, extra: Partial<Disk> = {}): Disk => ({
+  mount,
+  kind: "disk",
+  disk: null,
+  shared: false,
+  folders: 0,
+  read_only: false,
+  total_bytes: null,
+  used_bytes: null,
+  free_bytes: null,
+  ...extra,
+});
 
 async function setup(disks: MockReply) {
   mockApi({
@@ -18,23 +31,14 @@ async function setup(disks: MockReply) {
 
 describe("Ajustes › Discos", () => {
   test("espacio, solo lectura y cuáles están sin añadir", async () => {
-    const disks: Disk[] = [
-      {
-        mount: "Disco E",
-        added: "folders",
-        read_only: false,
+    const disks = [
+      disk("Disco E", {
+        folders: 1,
         total_bytes: 200 * GB,
         used_bytes: 150 * GB,
         free_bytes: 50 * GB,
-      },
-      {
-        mount: "NAS",
-        added: "none",
-        read_only: true,
-        total_bytes: null,
-        used_bytes: null,
-        free_bytes: null,
-      },
+      }),
+      disk("NAS", { read_only: true }),
     ];
     const section = await setup({ body: { disks } });
     const list = await within(section).findByRole("list", { name: "Discos montados" });
@@ -48,7 +52,77 @@ describe("Ajustes › Discos", () => {
     // Sin cifras no se inventa una barra.
     expect(nas).toHaveTextContent("Espacio desconocido");
     expect(nas!.querySelector(".bg-accent")).toBeNull();
-    expect(section).toHaveTextContent("¿Falta un disco? Móntalo en /shares y recrea el contenedor.");
+  });
+
+  test("una carpeta montada aparte solo sale si su disco no está", async () => {
+    const section = await setup({
+      body: {
+        disks: [
+          disk("Disco D", { shared: true }),
+          disk("peliculas", { kind: "folder", disk: "Disco D" }),
+          disk("documentos", { kind: "folder" }),
+        ],
+      },
+    });
+    const list = await within(section).findByRole("list", { name: "Discos montados" });
+    const [d, documentos, ...rest] = within(list).getAllByRole("listitem");
+    expect(rest).toHaveLength(0);
+    expect(d).toHaveTextContent("Disco D");
+    expect(d).not.toHaveTextContent("Sin añadir");
+    expect(d!.querySelector("[data-icon='disk']")).toBeInTheDocument();
+    expect(documentos).toHaveTextContent("documentos");
+    expect(documentos).toHaveTextContent("Sin añadir");
+    expect(documentos!.querySelector("[data-icon='folder']")).toBeInTheDocument();
+  });
+
+  test("«Añadir un disco» prepara la línea sin pedir nada al servidor", async () => {
+    const section = await setup({ body: { disks: [disk("Disco E")] } });
+    await within(section).findByText("Disco E");
+    const opener = within(section).getByRole("button", { name: "Añadir un disco" });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = screen.getByRole("dialog", { name: "Añadir un disco" });
+    const path = within(dialog).getByLabelText("Ruta en el servidor");
+    const name = within(dialog).getByLabelText("Nombre");
+    const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+    const commands = () => within(dialog).queryAllByLabelText(/^Líneas? para/);
+    expect(path).toHaveFocus();
+    // Al abrirla no hay errores ni órdenes a medias.
+    expect(path).toBeValid();
+    expect(name).toBeValid();
+    expect(commands()).toHaveLength(0);
+
+    type(path, "D");
+    expect(path).toBeValid();
+    type(path, "datos/fotos");
+    expect(path).toBeInvalid();
+    expect(path).toHaveAccessibleDescription(/Escribe la ruta completa/);
+    expect(commands()).toHaveLength(0);
+
+    type(path, "D:\\");
+    expect(path).toBeValid();
+    expect(name).toHaveValue("Disco D");
+    const run = () => within(dialog).getByLabelText("Línea para docker run");
+    expect(run()).toHaveValue('-v "D:/:/shares/Disco D"');
+    expect(within(dialog).getByLabelText("Líneas para Compose")).toHaveValue(
+      "      - type: bind\n        source: 'D:/'\n        target: '/shares/Disco D'",
+    );
+    fireEvent.click(within(dialog).getByRole("switch", { name: "Solo lectura" }));
+    expect(run()).toHaveValue('-v "D:/:/shares/Disco D:ro"');
+
+    // El nombre escrito a mano no lo cambia la ruta, y no se puede repetir.
+    type(name, "Disco E");
+    expect(name).toHaveAccessibleDescription(/Ya hay un disco montado como «Disco E»/);
+    expect(commands()).toHaveLength(0);
+    type(name, "Cine");
+    type(path, "/mnt/datos");
+    expect(run()).toHaveValue('-v "/mnt/datos:/shares/Cine:ro"');
+    type(path, "");
+    expect(path).toHaveAccessibleDescription(/Escribe la ruta del disco/);
+    expect(commands()).toHaveLength(0);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cerrar" }));
+    expect(opener).toHaveFocus();
   });
 
   test("sin discos montados", async () => {

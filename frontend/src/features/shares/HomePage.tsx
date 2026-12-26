@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Folder, FolderLock, HardDrive, Plus } from "lucide-react";
+import { useId, type ReactNode } from "react";
 import { Link } from "react-router";
 import { buttonClass } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -11,14 +12,15 @@ import { SearchButton } from "@/features/search/SearchButton";
 import { api } from "@/lib/api";
 import { formatBytes, plural } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
-import type { Share } from "@/types/api";
+import type { Disk, Share } from "@/types/api";
 import { canEditShare } from "./access";
 import { PermissionBadge } from "./PermissionBadge";
 import { useDisks } from "./queries";
 
 /**
- * Inicio (ADR 0027 §51, revisado en §75): el título dice qué hay en la página,
- * sin saludo ni franja de cifras (repetían lo que ya muestra el mosaico).
+ * Inicio (ADR 0027 §51, revisado en §75): los discos y las carpetas a los que se tiene
+ * acceso (ADR 0034 §11), sin saludo ni franja de cifras (repetían lo que ya muestra el
+ * mosaico).
  */
 export function HomePage() {
   const me = useCurrentUser();
@@ -27,11 +29,27 @@ export function HomePage() {
   useDocumentTitle("Inicio");
   const list = shares.isSuccess ? shares.data.shares : null;
   const admin = me.role === "admin";
+  const disks = list?.filter((share) => share.kind === "disk") ?? [];
+  const folders = list?.filter((share) => share.kind !== "disk") ?? [];
+  const item = (share: Share, card: ReactNode) => (
+    <li
+      key={share.id}
+      className="min-w-0"
+      onContextMenu={folderMenu.openFor({
+        shareId: share.id,
+        path: "",
+        name: share.name,
+        canEdit: canEditShare(share),
+      })}
+    >
+      {card}
+    </li>
+  );
 
   return (
     <>
       <div className="mb-6 flex min-h-10 items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Carpetas compartidas</h1>
+        <h1 className="text-2xl font-semibold">Inicio</h1>
         <SearchButton className="max-md:hidden" />
       </div>
       {shares.isPending && <Loading />}
@@ -41,24 +59,28 @@ export function HomePage() {
           <EmptyShares admin={admin} />
         ) : (
           <>
-            <ul
-              className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]"
-              aria-label="Carpetas compartidas"
-            >
-              {list.map((share) => (
-                <li
-                  key={share.id}
-                  onContextMenu={folderMenu.openFor({
-                    shareId: share.id,
-                    path: "",
-                    name: share.name,
-                    canEdit: canEditShare(share),
-                  })}
-                >
-                  <ShareCard share={share} />
-                </li>
-              ))}
-            </ul>
+            <div className="flex flex-col gap-8">
+              {disks.length > 0 && (
+                <Group title="Discos">
+                  <ul
+                    className="grid grid-cols-[repeat(auto-fill,minmax(min(21rem,100%),1fr))] gap-4"
+                    aria-label="Discos compartidos"
+                  >
+                    {disks.map((share) => item(share, <DiskCard share={share} />))}
+                  </ul>
+                </Group>
+              )}
+              {folders.length > 0 && (
+                <Group title="Carpetas">
+                  <ul
+                    className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]"
+                    aria-label="Carpetas compartidas"
+                  >
+                    {folders.map((share) => item(share, <FolderCard share={share} />))}
+                  </ul>
+                </Group>
+              )}
+            </div>
             {folderMenu.menu}
             {admin && <MoreFolders />}
           </>
@@ -67,11 +89,95 @@ export function HomePage() {
   );
 }
 
-// Cada tarjeta abre el explorador en la raíz del share; el enlace cubre toda la tarjeta.
-function ShareCard({ share }: { share: Share }) {
-  const Icon = share.read_only ? FolderLock : Folder;
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
   return (
-    <article className="relative flex h-full flex-col gap-3 rounded-lg border border-line bg-surface p-4 transition-colors duration-150 hover:border-accent focus-within:border-accent sm:p-5">
+    <section aria-labelledby={id}>
+      <h2 id={id} className="mb-3 text-base font-semibold">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+const CARD =
+  "relative flex h-full rounded-lg border border-line bg-surface transition-colors duration-150 hover:border-accent focus-within:border-accent";
+
+// Cada tarjeta abre el explorador en la raíz del share; el enlace cubre toda la tarjeta.
+function CardLink({ share }: { share: Share }) {
+  return (
+    <Link
+      to={explorerHref(share.id)}
+      className="after:absolute after:inset-0 after:rounded-lg after:content-[''] hover:text-accent"
+    >
+      {share.name}
+    </Link>
+  );
+}
+
+/** Por debajo de esta parte libre, el disco está casi lleno. */
+const ALMOST_FULL = 0.1;
+
+function DiskCard({ share }: { share: Share }) {
+  const { free_bytes: free, total_bytes: total } = share;
+  const space =
+    free !== null && total !== null && total > 0
+      ? { free, total, full: free / total < ALMOST_FULL }
+      : null;
+  return (
+    <article className={`${CARD} items-center gap-4 py-4 pr-5 pl-4`}>
+      <HardDrive
+        aria-hidden="true"
+        strokeWidth={1.25}
+        data-icon="disk"
+        className="size-14 shrink-0 text-muted"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-3">
+          {/* El margen deja sitio al contorno del foco, que `truncate` recortaría. */}
+          <h3 className="-m-1 min-w-0 truncate p-1 text-base font-semibold" title={share.name}>
+            <CardLink share={share} />
+          </h3>
+          <span className="shrink-0">
+            <PermissionBadge share={share} />
+          </span>
+        </div>
+        {space && (
+          <>
+            {/* Lo mismo que dicen las cifras. */}
+            <div
+              aria-hidden="true"
+              data-testid="barra-disco"
+              className="mt-2 mb-1.5 h-4 overflow-hidden rounded-sm bg-line"
+            >
+              <div
+                className={`h-full ${space.full ? "bg-danger" : "bg-accent"}`}
+                style={{ width: `${Math.max(0, Math.min(1, 1 - space.free / space.total)) * 100}%` }}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm text-muted tabular-nums">
+              <span>
+                {formatBytes(space.free)} libres de {formatBytes(space.total)}
+              </span>
+              {space.full && <span className="font-semibold text-danger">Casi lleno</span>}
+            </div>
+          </>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function FolderCard({ share }: { share: Share }) {
+  const Icon = share.read_only ? FolderLock : Folder;
+  // Quien ve lo que la contiene ya tiene allí el espacio.
+  const details = [
+    share.disk && `En ${share.disk}`,
+    !share.inside && share.free_bytes !== null && `${formatBytes(share.free_bytes)} libres`,
+  ].filter(Boolean);
+  return (
+    <article className={`${CARD} flex-col gap-3 p-4 sm:p-5`}>
       {/* Neutro siempre: el permiso lo dice la insignia (ADR 0027 §73). */}
       <span
         aria-hidden="true"
@@ -79,31 +185,54 @@ function ShareCard({ share }: { share: Share }) {
       >
         <Icon className="size-6" />
       </span>
-      <h2 className="break-words text-base font-semibold">
-        <Link
-          to={explorerHref(share.id)}
-          className="after:absolute after:inset-0 after:rounded-lg after:content-[''] hover:text-accent"
-        >
-          {share.name}
-        </Link>
-      </h2>
+      <h3 className="break-words text-base font-semibold">
+        <CardLink share={share} />
+      </h3>
       <div className="flex flex-wrap gap-2">
         <PermissionBadge share={share} />
       </div>
-      {share.free_bytes !== null && (
-        <p className="mt-auto text-sm text-muted">{formatBytes(share.free_bytes)} libres</p>
+      {details.length > 0 && (
+        <p className="mt-auto break-words text-sm text-muted">{details.join(" · ")}</p>
       )}
     </article>
   );
 }
 
+/** Montajes de los que no se comparte nada, ni entero su disco: se entra por él. */
+function notAdded(disks: Disk[]): Disk[] {
+  const whole = new Set(disks.filter(({ shared }) => shared).map(({ mount }) => mount));
+  return disks.filter(
+    ({ shared, folders, disk }) => !shared && folders === 0 && !(disk && whole.has(disk)),
+  );
+}
+
+/** «1 disco», «2 carpetas montadas» o «3 discos y carpetas», con su verbo. */
+function waitingText(waiting: Disk[]): { what: string; add: string } {
+  const count = waiting.length;
+  const disks = waiting.filter(({ kind }) => kind === "disk").length;
+  if (disks === count) {
+    return {
+      what: `${count} ${plural(count, "disco")}`,
+      add: count === 1 ? "Añádelo" : "Añádelos",
+    };
+  }
+  if (disks === 0) {
+    return {
+      what: `${count} ${plural(count, "carpeta")} ${plural(count, "montada")}`,
+      add: count === 1 ? "Añádela" : "Añádelas",
+    };
+  }
+  return { what: `${count} discos y carpetas`, add: "Añádelos" };
+}
+
 /**
- * Solo para el admin, que añade las carpetas en Ajustes. Lo que se monta después no se
- * comparte solo (RF-13): aquí se dice que está sin añadir.
+ * Solo para el admin, que añade los discos y las carpetas en Ajustes. Lo que se monta
+ * después no se comparte solo (RF-13): aquí se dice que está sin añadir.
  */
 function MoreFolders() {
   const disks = useDisks();
-  const waiting = disks.data?.disks.filter((disk) => disk.added === "none").length ?? 0;
+  const waiting = notAdded(disks.data?.disks ?? []);
+  const { what, add } = waitingText(waiting);
   const settings = (
     <Link to="/admin/ajustes" className="text-accent underline underline-offset-4">
       Ajustes
@@ -111,10 +240,9 @@ function MoreFolders() {
   );
   return (
     <p className="mt-6 text-sm text-muted">
-      {waiting > 0 ? (
+      {waiting.length > 0 ? (
         <>
-          Hay {waiting} {plural(waiting, "carpeta")} {plural(waiting, "montada")} sin añadir.{" "}
-          {waiting === 1 ? "Añádela" : "Añádelas"} en {settings}.
+          Hay {what} sin añadir. {add} en {settings}.
         </>
       ) : (
         <>¿Más carpetas? Añádelas en {settings}.</>

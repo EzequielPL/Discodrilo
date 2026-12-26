@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { explorerUrl, isMobile, row, shareId, testFolder } from "../support/api";
+import { explorerUrl, isMobile, longPress, row, shareId, testFolder } from "../support/api";
 import { SHARES, authFile } from "../support/entorno";
 
 test.use({ storageState: authFile("editora") });
@@ -25,6 +25,7 @@ test("móvil: lista compacta, menú por elemento, pulsación larga y botón flot
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Abrir",
     "Descargar",
+    "Seleccionar",
     "Renombrar",
     "Mover a…",
     "Eliminar",
@@ -50,11 +51,7 @@ test("móvil: lista compacta, menú por elemento, pulsación larga y botón flot
 
   // Pulsación larga: selecciona sin abrir y muestra la barra de selección.
   const target = row(page, "dos.txt");
-  const box = (await target.boundingBox())!;
-  const point = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
-  await target.dispatchEvent("pointerdown", { ...point, button: 0, pointerType: "touch", isPrimary: true });
-  await page.waitForTimeout(700);
-  await target.dispatchEvent("pointerup", { ...point, button: 0, pointerType: "touch", isPrimary: true });
+  await longPress(page, target);
   await expect(target).toHaveAttribute("aria-selected", "true");
   const selection = page.getByRole("region", { name: "Selección" });
   await expect(selection.getByText(/1 seleccionado/)).toBeVisible();

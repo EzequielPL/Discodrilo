@@ -1,12 +1,23 @@
-import { Download, Eye, FolderInput, FolderOpen, Pencil, Trash2, type LucideIcon } from "lucide-react";
+import {
+  CircleCheck,
+  CircleMinus,
+  Download,
+  Eye,
+  FolderInput,
+  FolderOpen,
+  Pencil,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import type { Entry } from "@/types/api";
 
-export type EntryAction = "open" | "download" | "rename" | "move" | "delete";
+export type EntryAction = "open" | "select" | "download" | "rename" | "move" | "delete";
 
 interface EntryMenuProps {
   entry: Entry;
+  selected: boolean;
   canEdit: boolean;
   onAction: (action: EntryAction) => void;
   onClose: () => void;
@@ -21,10 +32,11 @@ interface Item {
 
 /**
  * Menú por elemento del navegador móvil (§7): hoja inferior con las mismas
- * acciones que la barra de herramientas. Flechas para moverse, Escape para cerrar.
+ * acciones que la barra de herramientas y «Seleccionar», la alternativa a la
+ * pulsación larga (las carpetas no tienen casilla). Flechas para moverse, Escape para cerrar.
  * Quien lo abre devuelve el foco al botón «⋯» al cerrarlo.
  */
-export function EntryMenu({ entry, canEdit, onAction, onClose }: EntryMenuProps) {
+export function EntryMenu({ entry, selected, canEdit, onAction, onClose }: EntryMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
@@ -35,6 +47,9 @@ export function EntryMenu({ entry, canEdit, onAction, onClose }: EntryMenuProps)
     ...(entry.kind === "file"
       ? [{ action: "download", label: "Descargar", icon: Download } as Item]
       : []),
+    selected
+      ? { action: "select", label: "Quitar de la selección", icon: CircleMinus }
+      : { action: "select", label: "Seleccionar", icon: CircleCheck },
     ...(canEdit
       ? [
           { action: "rename", label: "Renombrar", icon: Pencil } as Item,

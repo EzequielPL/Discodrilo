@@ -96,7 +96,8 @@ cambiar su contraseña (cierra sus otras sesiones).
 
 ### RF-4 Navegación
 Listado con nombre, tipo, tamaño y fecha; ordenación; selección múltiple;
-migas de pan. Los archivos ocultos (`.*`) no se muestran, ni los elementos del
+migas de pan. Las carpetas se ven en cuadrícula o en lista, a elegir (a petición el
+2026-12-26, ADR 0027 §103). Los archivos ocultos (`.*`) no se muestran, ni los elementos del
 sistema de Windows en la raíz de una carpeta compartida (a petición el 2026-12-25,
 ADR 0033). Debe funcionar con carpetas de miles de elementos.
 
@@ -137,7 +138,7 @@ de descarga.
 Por nombre, sin distinguir mayúsculas ni acentos, recursiva en la carpeta
 compartida actual. Sin índice. Máximo 200 resultados y 10 s; se avisa si hay
 más. Fuera de una carpeta compartida se puede buscar en todas las accesibles;
-los límites se aplican a cada una.
+los límites se aplican a cada una, y lo que está en dos a la vez sale una sola vez.
 
 ### RF-11 MCP
 - Endpoint `/mcp` en el mismo binario y puerto.
@@ -162,8 +163,14 @@ Añadido a petición el 2026-12-24 (ADR 0031) y reducido al aviso el 2026-12-25 
 
 ### RF-13 Carpetas y discos
 Añadido a petición el 2026-12-25 (ADR 0034). Solo para el admin; nada nuevo en el MCP.
-- Añade y quita carpetas compartidas desde la web, sin reiniciar: un montaje entero o
-  carpetas sueltas de él, nunca una dentro de otra.
+- Añade y quita carpetas compartidas desde la web, sin reiniciar: un disco entero,
+  carpetas suyas o ambas cosas a la vez, cada una con sus permisos y su papelera (a
+  petición el 2026-12-26). El permiso sobre un disco incluye todo lo que hay en él; el
+  de una carpeta, solo ella.
+- Una carpeta compartida no se renombra, mueve ni borra desde el disco que la contiene:
+  antes hay que quitarla.
+- Discos y carpetas se distinguen en la interfaz. De una carpeta se dice en qué disco
+  está; el tamaño y el espacio libre de un disco los ve quien tiene permiso sobre él.
 - Una carpeta montada después no se añade sola: se avisa al admin.
 - Quitar una carpeta solo la oculta, para todos. Se conservan sus archivos, permisos y
   papelera, que no se purga mientras está quitada; al volver a añadirla se recupera todo
@@ -172,7 +179,8 @@ Añadido a petición el 2026-12-25 (ADR 0034). Solo para el admin; nada nuevo en
   coinciden, un número.
 - Una instalación nueva no comparte nada hasta que el admin elige. Al actualizar desde una
   versión anterior, lo que ya se compartía sigue igual.
-- «Discos» muestra el espacio usado y libre de cada montaje.
+- «Discos» muestra el espacio usado y libre de cada disco montado, y una guía para montar
+  otro. Discodrilo no monta discos.
 
 ## 6. Requisitos no funcionales
 
@@ -197,8 +205,8 @@ Añadido a petición el 2026-12-25 (ADR 0034). Solo para el admin; nada nuevo en
 | Bienvenida | Crear admin; errores de validación |
 | Elige tus carpetas | Segundo paso de la bienvenida, solo admin: disco o carpeta que se comparte; «Ahora no» (añadida a petición el 2026-12-25) |
 | Login | Error de credenciales; bloqueo con cuenta atrás; sesión caducada |
-| Inicio | Tarjetas por carpeta (permiso, solo lectura, espacio libre); vacío sin carpetas asignadas; vacío sin carpetas añadidas (admin); carpetas montadas sin añadir (admin) |
-| Navegador | Listado, acciones según permiso, menú Subir (archivos/carpeta), aviso de solo lectura, vacío, cargando, error |
+| Inicio | Discos (permiso, uso, espacio libre y total, casi lleno) y carpetas (permiso, solo lectura, disco, espacio libre); vacío sin carpetas asignadas; vacío sin carpetas añadidas (admin); discos y carpetas montadas sin añadir (admin) |
+| Navegador | Listado con las carpetas en cuadrícula o en lista, acciones según permiso, menú Subir (archivos/carpeta), aviso de solo lectura, vacío, cargando, error |
 | Navegador (móvil) | Lista compacta, menú por elemento, selección por pulsación larga, botón flotante de subida |
 | Overlay de arrastre | Solo con permiso `editar` |
 | Panel de subidas | Progreso, pausa, error con motivo, conflicto pendiente, completado, minimizado, oculto; aviso al cerrar la pestaña |
@@ -211,11 +219,12 @@ Añadido a petición el 2026-12-25 (ADR 0034). Solo para el admin; nada nuevo en
 | Búsqueda | Buscando, resultados con ruta, sin resultados, límite alcanzado |
 | Papelera | Ruta original, autor, días restantes; restaurar; vaciar (admin); vacía |
 | Admin › Usuarios | Lista con rol y resumen de permisos |
-| Admin › Usuario | Datos, rol, matriz de permisos (oculta para admin), errores |
+| Admin › Usuario | Datos, rol, matriz de permisos (oculta para admin) con el aviso de lo que incluye un disco, errores |
 | Mi cuenta | Cambio de contraseña; tokens MCP (crear, copiar una vez, revocar) |
 | Notificaciones | Panel del admin: versión nueva con «Cómo actualizar»; vacío; avisos desactivados (añadida a petición el 2026-12-24) |
 | Ajustes | Admin: carpetas compartidas (añadir, quitar, no disponible), discos con su espacio (a petición el 2026-12-25), versión instalada y última, buscar ahora, avisos (añadida a petición el 2026-12-24) |
-| Añadir carpeta | Admin: selector de discos y carpetas; ya añadida, dentro de otra, sin permiso de lectura (añadida a petición el 2026-12-25) |
+| Añadir carpeta | Admin: selector de discos y carpetas; ya añadida, sin permiso de lectura (añadida a petición el 2026-12-25) |
+| Añadir un disco | Admin: guía con la ruta y el nombre, y la línea de `docker run` o Compose para copiar (añadida a petición el 2026-12-26) |
 | Cómo actualizar | Pasos con órdenes para copiar: copia de `/data`, Compose y `docker run` (añadida a petición el 2026-12-24) |
 | Error | 404; servidor inalcanzable |
 | Avisos (toasts) | Éxito, error e información |

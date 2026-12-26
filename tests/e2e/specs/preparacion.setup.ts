@@ -59,10 +59,11 @@ setup("bienvenida: validación, primer administrador y primera carpeta", async (
   await expect(
     page.getByText(`Se añadió «${SHARES.documentos}». Da acceso desde «Usuarios».`),
   ).toBeVisible();
-  await expect(disks.getByRole("button", { name: /Ya añadido/ })).toBeDisabled();
+  // Lo añadido se puede abrir: dentro se puede añadir aparte una de sus carpetas.
+  await expect(disks.getByRole("button", { name: /^Documentos.*Ya añadida/ })).toBeEnabled();
   await page.getByRole("button", { name: "Continuar" }).click();
 
-  await expect(page.getByRole("heading", { name: "Carpetas compartidas", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inicio", level: 1 })).toBeVisible();
   await expect(
     page.getByRole("list", { name: "Carpetas compartidas" }).getByRole("listitem"),
   ).toHaveText([new RegExp(SHARES.documentos)]);

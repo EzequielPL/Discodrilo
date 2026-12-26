@@ -1,8 +1,9 @@
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Loading, QueryError, errorMessage } from "@/components/ui/QueryState";
 import { PageHeader, Section } from "@/components/ui/Section";
+import { Switch } from "@/components/ui/Switch";
 import { DisksSection } from "@/features/shares/DisksSection";
 import { FoldersSection } from "@/features/shares/FoldersSection";
 import { api } from "@/lib/api";
@@ -78,7 +79,9 @@ function UpdatesSection({ status }: { status: UpdateStatus }) {
           </p>
         )}
         <div className="flex flex-col gap-4 border-t border-line pt-5">
-          <NoticesSwitch
+          <Switch
+            label="Avisar de versiones nuevas"
+            hint="Consulta a GitHub una vez al día. No envía datos de tus archivos ni usuarios."
             checked={status.enabled}
             pending={notices.isPending}
             onChange={(enabled) => notices.mutate(enabled)}
@@ -96,48 +99,5 @@ function Item({ label, children }: { label: string; children: ReactNode }) {
       <dt className="text-muted">{label}</dt>
       <dd className="mt-0.5 font-medium tabular-nums">{children}</dd>
     </div>
-  );
-}
-
-/** Mismo interruptor que «Ajustar líneas» del visor (ADR 0027 §36). */
-function NoticesSwitch({
-  checked,
-  pending,
-  onChange,
-}: {
-  checked: boolean;
-  pending: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  const labelId = useId();
-  const hintId = useId();
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-labelledby={labelId}
-      aria-describedby={hintId}
-      aria-busy={pending || undefined}
-      onClick={() => {
-        if (!pending) onChange(!checked);
-      }}
-      className="group flex min-h-11 w-full items-center justify-between gap-4 rounded-sm text-left text-sm"
-    >
-      <span className="flex flex-col gap-1">
-        <span id={labelId} className="font-medium">
-          Avisar de versiones nuevas
-        </span>
-        <span id={hintId} className="max-w-prose text-muted">
-          Consulta a GitHub una vez al día. No envía datos de tus archivos ni usuarios.
-        </span>
-      </span>
-      <span
-        aria-hidden="true"
-        className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-control bg-surface transition-colors group-aria-checked:border-accent group-aria-checked:bg-accent"
-      >
-        <span className="absolute left-0.5 size-3.5 rounded-full bg-control transition-transform group-aria-checked:translate-x-4 group-aria-checked:bg-on-accent" />
-      </span>
-    </button>
   );
 }

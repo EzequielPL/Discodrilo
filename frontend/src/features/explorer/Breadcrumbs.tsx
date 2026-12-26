@@ -2,12 +2,16 @@ import { ChevronRight, Ellipsis, House } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
 import { FileIcon } from "@/components/ui/FileIcon";
+import { ShareIcon } from "@/features/shares/ShareIcon";
+import type { ShareKind } from "@/types/api";
 import { crumbs, explorerHref, type Crumb } from "./paths";
 import { useFolderMenu } from "./useFolderMenu";
 
 interface BreadcrumbsProps {
   shareId: string;
   shareName: string;
+  /** Falta si ya no está entre las del usuario: sin icono. */
+  kind: ShareKind | undefined;
   path: string;
   /** Si el menú contextual de cada miga ofrece «Nueva carpeta» (§94). */
   canEdit: boolean;
@@ -20,7 +24,14 @@ interface BreadcrumbsProps {
  * con enlaces de 44 px: `share › … › padre › actual`, donde «…» despliega los
  * niveles intermedios (el nombre completo de la carpeta actual está en el h1).
  */
-export function Breadcrumbs({ shareId, shareName, path, canEdit, compact }: BreadcrumbsProps) {
+export function Breadcrumbs({
+  shareId,
+  shareName,
+  kind,
+  path,
+  canEdit,
+  compact,
+}: BreadcrumbsProps) {
   const folderMenu = useFolderMenu();
   const items: Crumb[] = [{ name: shareName, path: "" }, ...crumbs(path)];
   const hidden = compact && items.length > 3 ? items.slice(1, -2) : [];
@@ -72,10 +83,11 @@ export function Breadcrumbs({ shareId, shareName, path, canEdit, compact }: Brea
                   name: item.name,
                   canEdit,
                 })}
-                className={`inline-flex ${height} min-w-0 items-center rounded-sm px-1 hover:text-accent ${
+                className={`inline-flex ${height} min-w-0 items-center gap-1.5 rounded-sm px-1 hover:text-accent ${
                   compact ? "max-w-full" : "max-w-48"
                 } ${last ? "font-semibold text-fg" : "text-muted"}`}
               >
+                {first && kind && <ShareIcon kind={kind} className="size-4" />}
                 <span className="truncate">{item.name}</span>
               </Link>
             </li>,

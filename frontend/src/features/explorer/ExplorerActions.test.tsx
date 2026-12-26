@@ -163,6 +163,19 @@ describe("Explorador › Renombrar", () => {
     );
     expect(dialog()).toBeInTheDocument();
   });
+
+  test("una carpeta que también se comparte por separado: se ve el motivo, no «Ya existe»", async () => {
+    const reason =
+      "Esta carpeta también se comparte por separado. Antes, un administrador tiene que quitarla en Ajustes › Carpetas.";
+    setup({ "POST /shares/s1/rename": apiError(409, "CONFLICT", reason) });
+    fireEvent.click(await row("Documentos"));
+    fireEvent.click(screen.getByRole("button", { name: "Renombrar" }));
+    const input = within(dialog()).getByLabelText("Nuevo nombre");
+    fireEvent.change(input, { target: { value: "Papeles" } });
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Renombrar" }));
+    expect(await within(dialog()).findByRole("alert")).toHaveTextContent(reason);
+    expect(input).not.toHaveAccessibleDescription();
+  });
 });
 
 describe("Explorador › Mover a…", () => {
@@ -437,7 +450,7 @@ describe("Explorador › permisos y límites", () => {
     );
     const { calls } = setup({ "GET /shares/s1/entries": page(many) });
     await dataRows();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todo lo cargado" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todos los archivos" }));
     expect(screen.getByText("1001 seleccionados")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
@@ -481,6 +494,7 @@ describe("Explorador › móvil", () => {
     expect(items.map((item) => item.textContent)).toEqual([
       "Abrir",
       "Descargar",
+      "Seleccionar",
       "Renombrar",
       "Mover a…",
       "Eliminar",
@@ -501,12 +515,12 @@ describe("Explorador › móvil", () => {
     expect(more).toHaveFocus();
   });
 
-  test("con permiso ver el menú solo ofrece abrir o descargar", async () => {
+  test("con permiso ver el menú solo ofrece abrir, descargar y seleccionar", async () => {
     setup({ "GET /shares/s2/entries": page([dir("Carpeta")]) }, { route: "/s/s2/" });
     const carpeta = await row("Carpeta");
     fireEvent.click(within(carpeta).getByRole("button", { name: "Acciones de Carpeta" }));
     const items = within(screen.getByRole("menu")).getAllByRole("menuitem");
-    expect(items.map((item) => item.textContent)).toEqual(["Abrir"]);
+    expect(items.map((item) => item.textContent)).toEqual(["Abrir", "Seleccionar"]);
   });
 
   test("la barra de selección mueve y elimina", async () => {

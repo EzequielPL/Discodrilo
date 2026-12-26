@@ -1,15 +1,17 @@
-import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, type UseQueryResult } from "@tanstack/react-query";
 import { SearchX } from "lucide-react";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { errorMessage, QueryError } from "@/components/ui/QueryState";
+import { ShareIcon } from "@/features/shares/ShareIcon";
 import type { Entry, SearchResult, Share } from "@/types/api";
 import { dateText, kindLabel, sizeText } from "./describe";
 import { EntryIcon } from "./EntryIcon";
 import { matchRanges } from "./highlight";
 import { folderText } from "./paths";
+import { withoutRepeated } from "./searchDedupe";
 import { searchQuery } from "./searchQuery";
 
 /** Al buscar en varias carpetas, los que se ven de cada una: así la siguiente queda cerca. */
@@ -36,7 +38,8 @@ function countText(count: number): string {
 /**
  * Resultados de búsqueda por nombre dentro del buscador flotante (RF-10, ADR 0027
  * §93). Cada carpeta compartida es una búsqueda aparte, con sus límites: salen
- * según terminan y el fallo de una no oculta las demás.
+ * según terminan y el fallo de una no oculta las demás. Lo que está en dos de ellas
+ * (un disco y una carpeta de dentro) sale una sola vez.
  */
 export function SearchResults({ shares, query, ...actions }: SearchResultsProps) {
   const searches = useQueries({ queries: shares.map((share) => searchQuery(share.id, query)) });
@@ -44,7 +47,10 @@ export function SearchResults({ shares, query, ...actions }: SearchResultsProps)
   const searching = searches.some((search) => search.isFetching);
   const failed = searches.filter((search) => search.isError);
   const allFailed = failed.length === searches.length;
-  const count = searches.reduce((sum, search) => sum + (search.data?.results.length ?? 0), 0);
+  const results = withoutRepeated(
+    shares.map((share, index) => ({ share, results: searches[index]?.data?.results })),
+  );
+  const count = results.reduce((sum, list) => sum + list.length, 0);
   const empty = !searching && !allFailed && count === 0;
   let where = "en ninguna carpeta";
   if (only) where = `en ${only.name}`;
@@ -75,8 +81,16 @@ export function SearchResults({ shares, query, ...actions }: SearchResultsProps)
           onRetry={() => failed.forEach((search) => void search.refetch())}
         />
       ) : (
-        shares.map((share) => (
-          <ShareResults key={share.id} share={share} query={query} grouped={!only} {...actions} />
+        shares.map((share, index) => (
+          <ShareResults
+            key={share.id}
+            share={share}
+            query={query}
+            search={searches[index]!}
+            own={results[index]!}
+            grouped={!only}
+            {...actions}
+          />
         ))
       )}
       {empty && (
@@ -94,6 +108,9 @@ export function SearchResults({ shares, query, ...actions }: SearchResultsProps)
 interface ShareResultsProps extends SearchActions {
   share: Share;
   query: string;
+  search: UseQueryResult<SearchResult>;
+  /** Los suyos, sin los que ya salen en otra compartida de dentro. */
+  own: Entry[];
   /** Es una de varias: con su nombre encima y solo los primeros resultados. */
   grouped: boolean;
 }
@@ -105,19 +122,26 @@ interface ShareResultsProps extends SearchActions {
 function ShareResults({
   share,
   query,
+  search,
+  own,
   grouped,
   onOpenFolder,
   onOpenFile,
   onNarrow,
 }: ShareResultsProps) {
   const titleId = useId();
-  const search = useQuery({ ...searchQuery(share.id, query), placeholderData: keepPreviousData });
-  const stale = search.isPlaceholderData;
-  const results = search.data?.results ?? [];
+  const last = useRef<{ data: SearchResult; own: Entry[] } | null>(null);
+  const current = search.data ? { data: search.data, own } : null;
+  useEffect(() => {
+    if (current) last.current = current;
+  });
+  const seen = current ?? (search.isPending ? last.current : null);
+  const stale = seen !== current;
+  const results = seen?.own ?? [];
   const shown = grouped ? results.slice(0, SHOWN_PER_SHARE) : results;
   const cut = shown.length < results.length;
   // Con solo una parte a la vista, el límite se avisa al verlos todos.
-  const limit = cut ? null : (search.data?.limit_reason ?? null);
+  const limit = cut ? null : (seen?.data.limit_reason ?? null);
 
   function open(entry: Entry) {
     if (entry.disabled) return;
@@ -129,8 +153,9 @@ function ShareResults({
   return (
     <div className="flex flex-col gap-1">
       {grouped && (
-        <h2 id={titleId} title={share.name} className="truncate px-3 pt-2 text-sm font-semibold">
-          {share.name}
+        <h2 id={titleId} title={share.name} className="flex items-center gap-2 px-3 pt-2 text-sm font-semibold">
+          <ShareIcon kind={share.kind} className="size-4" />
+          <span className="truncate">{share.name}</span>
         </h2>
       )}
       {search.isError && (
@@ -195,7 +220,8 @@ function ShareResults({
           className="inline-flex min-h-11 max-w-full items-center self-start rounded-full px-3 text-left text-sm font-medium text-accent -outline-offset-2! hover:bg-selection sm:min-h-9"
         >
           <span className="truncate">
-            {`Ver los ${search.data?.limit_reason === "count" ? "primeros " : ""}${results.length} de ${share.name}`}
+            {/* Los que se verán allí: también los que aquí salen en otra. */}
+            {`Ver los ${seen?.data.limit_reason === "count" ? "primeros " : ""}${seen?.data.results.length} de ${share.name}`}
           </span>
         </button>
       )}

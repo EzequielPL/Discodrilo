@@ -26,7 +26,8 @@ con la `v1.1.1` publicada y el 2026-12-25 con la `v1.1.2`. Las demás no se han 
 sobre ellas.
 
 Desde la `v1.2.0`, lo montado no se comparte solo (ADR 0034): en una instalación nueva,
-tras crear el admin hay que añadir las carpetas en la bienvenida o en «Ajustes».
+tras crear el admin hay que añadir las carpetas en la bienvenida o en «Ajustes». Un montaje
+que es la raíz de un volumen sale como disco (ADR 0034 §11).
 
 Imagen publicada: `ghcr.io/ezequielpl/discodrilo`. En los comandos, `IMG` es
 `discodrilo:aceptacion` (o la imagen publicada, para la fila 8).

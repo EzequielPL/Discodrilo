@@ -20,6 +20,10 @@ import { Button } from "@/components/ui/Button";
  */
 const FOLDER_LABEL = "@max-[61.5rem]:sr-only";
 const FOLDER_BUTTON = "@max-[61.5rem]:px-3! @max-[34rem]:px-2!";
+/** Sin selección cede el sitio a la vista: en móvil, al borde; en ventanas estrechas, la etiqueta. */
+const IDLE_FOLDER_LABEL = "truncate sm:@max-[39rem]:sr-only";
+const IDLE_FOLDER_BUTTON =
+  "min-w-0 max-sm:px-3! @max-[20rem]:gap-1.5 @max-[20rem]:px-2.5! sm:@max-[39rem]:px-3!";
 const ACTION_LABEL = "@max-[52.5rem]:sr-only";
 const ACTION_BUTTON = "@max-[52.5rem]:px-3! @max-[34rem]:px-2!";
 
@@ -49,14 +53,16 @@ interface ToolbarProps {
   edit: EditHandlers;
   /** Menú «Subir» (solo con editar; en móvil es el botón flotante). */
   upload?: ReactNode;
+  /** Vista de las carpetas (falta si no hay nada que ver). */
+  viewSwitch?: ReactNode;
 }
 
 /**
  * Barra del explorador: «Subir» (único botón primario), «Nueva carpeta» (solo
  * con editar; en móvil sigue dentro del botón flotante «Subir», ADR 0027 §62) y
- * «Descargar carpeta».
+ * «Descargar carpeta»; a la derecha, la vista.
  * Las acciones sobre la selección solo aparecen cuando hay algo seleccionado:
- * en escritorio, a continuación, como barra contextual; en móvil, en la barra
+ * en escritorio, como barra contextual en el sitio de la vista; en móvil, en la barra
  * inferior (SelectionBar). El recuento se anuncia desde una región viva que
  * existe siempre, para que los lectores de pantalla lo lean al cambiar.
  */
@@ -71,6 +77,7 @@ export function Toolbar({
   onClear,
   edit,
   upload,
+  viewSwitch,
 }: ToolbarProps) {
   const inline = !compact && selected > 0;
   return (
@@ -80,7 +87,7 @@ export function Toolbar({
       <div
         role="toolbar"
         aria-label="Acciones"
-        className={`flex min-h-10 items-center gap-2 sm:min-h-12 ${inline ? "" : "flex-wrap"}`}
+        className={`flex min-h-10 items-center gap-2 sm:min-h-12 ${inline || compact ? "" : "flex-wrap"}`}
       >
         {canEdit && !compact && (
           <>
@@ -99,10 +106,10 @@ export function Toolbar({
           onClick={onDownloadFolder}
           disabled={folderEmpty || archivePending}
           title="Descargar carpeta"
-          className={inline ? FOLDER_BUTTON : ""}
+          className={inline ? FOLDER_BUTTON : IDLE_FOLDER_BUTTON}
         >
-          <FolderDown aria-hidden="true" className="size-4" />
-          <span className={inline ? FOLDER_LABEL : undefined}>Descargar carpeta</span>
+          <FolderDown aria-hidden="true" className="size-4 shrink-0" />
+          <span className={inline ? FOLDER_LABEL : IDLE_FOLDER_LABEL}>Descargar carpeta</span>
         </Button>
         {/* Siempre montado (vacío sin selección): contiene la región viva del recuento. */}
         <div
@@ -135,6 +142,7 @@ export function Toolbar({
             />
           )}
         </div>
+        {!inline && viewSwitch}
       </div>
     </div>
   );

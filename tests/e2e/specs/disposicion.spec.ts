@@ -225,7 +225,7 @@ test.describe("contenedor común (§59)", () => {
       await page.setViewportSize(viewport);
       const container = page.locator("#contenido > div");
       const pages: [string, Locator][] = [
-        ["/", page.getByRole("heading", { name: "Carpetas compartidas", level: 1 })],
+        ["/", page.getByRole("heading", { name: "Inicio", level: 1 })],
         [explorerUrl(await shareId()), row(page, "notas.txt")],
         ["/transferencias", page.getByRole("heading", { name: "Transferencias", level: 1 })],
         ["/papelera", page.getByRole("heading", { name: "Papelera", level: 1 })],
@@ -288,7 +288,7 @@ test.describe("sin carpetas asignadas", () => {
     });
     const page = await context.newPage();
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Carpetas compartidas", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Inicio", level: 1 })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Todavía no tienes acceso a ninguna carpeta" })).toBeVisible();
     await expect(page.locator("svg .stroke-accent")).toHaveCount(0);
     for (const scheme of ["light", "dark"] as const) {

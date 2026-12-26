@@ -109,6 +109,8 @@ pub struct Listing {
     pub next_cursor: Option<String>,
     /// Entradas visibles de la carpeta completa.
     pub total: usize,
+    /// Cuántas son carpetas. Van siempre primero.
+    pub folders: usize,
 }
 
 /// Lista una carpeta del share.
@@ -319,6 +321,7 @@ fn paginate(
         entries.into_iter().map(|e| (SortItem::of(&e), e)).collect();
     keyed.sort_by(|a, b| a.0.compare(&b.0, sort, order));
     let total = keyed.len();
+    let folders = keyed.partition_point(|(item, _)| item.dir);
     let start = cursor.map_or(0, |cursor| {
         let last = cursor.item();
         keyed.partition_point(|(item, _)| item.compare(&last, sort, order) != Ordering::Greater)
@@ -337,6 +340,7 @@ fn paginate(
         entries,
         next_cursor,
         total,
+        folders,
     }
 }
 

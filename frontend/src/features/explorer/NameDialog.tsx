@@ -28,7 +28,8 @@ type NameDialogProps = {
 /** Errores del servidor que corresponden al campo de nombre. */
 function fieldError(error: unknown, name: string): string | null {
   if (!(error instanceof ApiError)) return null;
-  if (error.status === 409 && error.code === "CONFLICT") {
+  // Un 409 también avisa de que la carpeta se comparte por separado: eso no es del nombre.
+  if (error.code === "CONFLICT" && error.message.startsWith("Ya existe")) {
     return `Ya existe un elemento llamado «${name}» en esta carpeta.`;
   }
   if (error.status === 400 && error.code === "INVALID_INPUT") return error.message;

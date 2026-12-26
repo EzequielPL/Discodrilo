@@ -1,28 +1,44 @@
-import { HardDrive, Lock } from "lucide-react";
+import { Lock, Plus } from "lucide-react";
+import { useState } from "react";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Loading, QueryError } from "@/components/ui/QueryState";
 import { Section } from "@/components/ui/Section";
 import { formatBytes } from "@/lib/format";
 import type { Disk } from "@/types/api";
+import { AddDiskDialog } from "./AddDiskDialog";
 import { useDisks } from "./queries";
+import { ShareIcon } from "./ShareIcon";
 
-/** «Discos» en Ajustes: lo montado en `/shares` y su espacio. Solo para ver y elegir. */
+/**
+ * «Discos» en Ajustes: los montados en `/shares` y su espacio. Una carpeta montada aparte
+ * solo sale si no está su disco, que ya cuenta el mismo espacio.
+ */
 export function DisksSection() {
   const disks = useDisks();
+  const [guide, setGuide] = useState(false);
+  const mounted = disks.data?.disks ?? [];
+  const list = mounted.filter((disk) => disk.kind === "disk" || disk.disk === null);
   return (
     <Section
       title="Discos"
       description="Para usar los archivos de un disco, añádelo entero o añade una de sus carpetas."
+      actions={
+        <Button variant="secondary" onClick={() => setGuide(true)}>
+          <Plus aria-hidden="true" className="size-4" />
+          Añadir un disco
+        </Button>
+      }
     >
       {disks.data ? (
-        disks.data.disks.length === 0 ? (
+        list.length === 0 ? (
           <p className="text-sm text-muted">No hay discos montados.</p>
         ) : (
           <ul
             aria-label="Discos montados"
             className="divide-y divide-line rounded-md border border-line"
           >
-            {disks.data.disks.map((disk) => (
+            {list.map((disk) => (
               <DiskRow key={disk.mount} disk={disk} />
             ))}
           </ul>
@@ -32,9 +48,9 @@ export function DisksSection() {
       ) : (
         <Loading label="Cargando discos…" />
       )}
-      <p className="mt-3 text-sm text-muted">
-        ¿Falta un disco? Móntalo en <code>/shares</code> y recrea el contenedor.
-      </p>
+      {guide && (
+        <AddDiskDialog mounted={mounted.map((disk) => disk.mount)} onClose={() => setGuide(false)} />
+      )}
     </Section>
   );
 }
@@ -44,11 +60,11 @@ function DiskRow({ disk }: { disk: Disk }) {
   return (
     <li className="grid gap-2 p-3 text-sm">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <HardDrive aria-hidden="true" className="size-5 shrink-0 text-muted" />
+        <ShareIcon kind={disk.kind} />
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           <span className="min-w-0 break-words font-medium">{disk.mount}</span>
           {disk.read_only && <Badge icon={Lock}>Solo lectura</Badge>}
-          {disk.added === "none" && <Badge>Sin añadir</Badge>}
+          {!disk.shared && disk.folders === 0 && <Badge>Sin añadir</Badge>}
         </span>
         <span className="text-muted tabular-nums">
           {free === null || total === null ? (

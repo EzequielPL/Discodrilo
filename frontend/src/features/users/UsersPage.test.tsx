@@ -44,9 +44,14 @@ describe("Admin › Usuarios", () => {
   });
 
   describe("aviso de carpetas sin acceso", () => {
-    const share = (id: string, name: string, available = true) => ({
+    const share = (id: string, name: string, available = true, containedIn: string[] = []) => ({
       id,
       name,
+      kind: "folder",
+      mount: name,
+      path: "",
+      disk: null,
+      contained_in: containedIn,
       available,
       read_only: false,
       last_seen_at: "2026-12-06T10:00:00Z",
@@ -111,6 +116,26 @@ describe("Admin › Usuarios", () => {
       expect(screen.queryByText(/Nadie más/)).not.toBeInTheDocument();
     });
 
+    test("quien ve el disco también llega a las carpetas de dentro", async () => {
+      mockApi({
+        "GET /me": { body: adminMe },
+        "GET /admin/users": { body: { users: [users.users[0], summary("u2", "luis", 1, 0)] } },
+        "GET /admin/shares": {
+          body: {
+            shares: [
+              share("d1", "Disco D"),
+              share("s1", "peliculas", true, ["d1"]),
+              share("s2", "fotos"),
+            ],
+          },
+        },
+        "GET /admin/users/u2": detail("u2", [{ share_id: "d1", level: "view" }]),
+      });
+      renderApp("/admin/usuarios");
+      const alert = await screen.findByText(/Nadie más tiene acceso a/);
+      expect(alert.closest("[role=status]")).toHaveTextContent("Nadie más tiene acceso a: fotos.");
+    });
+
     test("sin aviso si el admin es el único usuario", async () => {
       mockApi({
         "GET /me": { body: adminMe },
@@ -158,7 +183,20 @@ describe("Admin › Usuarios", () => {
       "GET /admin/users": { body: users },
       "GET /admin/shares": {
         body: {
-          shares: [{ id: "s1", name: "fotos", available: true, read_only: false, last_seen_at: "2026-12-06T10:00:00Z" }],
+          shares: [
+            {
+              id: "s1",
+              name: "fotos",
+              kind: "folder",
+              mount: "fotos",
+              path: "",
+              disk: null,
+              contained_in: [],
+              available: true,
+              read_only: false,
+              last_seen_at: "2026-12-06T10:00:00Z",
+            },
+          ],
         },
       },
       "POST /admin/users": {

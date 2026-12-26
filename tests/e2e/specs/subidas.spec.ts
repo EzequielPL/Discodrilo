@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { API, apiAs, explorerUrl, isMobile, logout, row, shareId, testFolder } from "../support/api";
 import { expectNoSeriousViolations } from "../support/axe";
-import { authFile, BASE_URL, USERS } from "../support/entorno";
+import { authFile, BASE_URL, SHARES, USERS } from "../support/entorno";
 
 test.use({ storageState: authFile("editora") });
 
@@ -131,7 +131,7 @@ test("historial: también las canceladas, cada usuario ve el suyo y se puede bor
   await page.getByLabel("Usuario").fill(username);
   await page.getByLabel("Contraseña").fill(password);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Carpetas compartidas" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Inicio" })).toBeVisible();
 
   await page.goto("/transferencias");
   // Nada de lo que han subido otras cuentas.
@@ -244,7 +244,7 @@ test("cerrar sesión cancela la subida a medias y libera el destino", async ({ p
   await own.getByLabel("Usuario").fill(USERS.editora.username);
   await own.getByLabel("Contraseña").fill(USERS.editora.password);
   await own.getByRole("button", { name: "Entrar" }).click();
-  await expect(own.getByRole("heading", { level: 1, name: "Carpetas compartidas" })).toBeVisible();
+  await expect(own.getByRole("heading", { level: 1, name: "Inicio" })).toBeVisible();
   let held = false;
   await own.route("**/api/v1/uploads/**", async (route) => {
     // El PATCH no llega nunca: la subida queda a medias.
@@ -341,9 +341,7 @@ test.describe("soltar archivos sin permiso de editar (ADR 0027 §54)", () => {
     const uploads = uploadRequests(page);
     const url = explorerUrl(await shareId());
     await page.goto(url);
-    // La rejilla y no una fila concreta: en móvil, las carpetas que crean otras
-    // pruebas en la raíz pueden dejar cualquier archivo fuera de la lista virtual.
-    const grid = page.getByRole("grid");
+    const grid = page.getByRole("grid", { name: `Carpetas de ${SHARES.documentos}` });
     await expect(grid.getByRole("row").nth(1)).toBeVisible();
     const log = await dropRealFile(page, localFile(info, "soltado.txt"));
     // Cancelado (el navegador no abre el archivo) con el efecto «none»: el cursor
@@ -362,7 +360,7 @@ test.describe("soltar archivos sin permiso de editar (ADR 0027 §54)", () => {
   test("tampoco fuera del explorador (Inicio)", async ({ page }, info) => {
     const uploads = uploadRequests(page);
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: "Carpetas compartidas" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Inicio" })).toBeVisible();
     const log = await dropRealFile(page, localFile(info, "soltado.txt"));
     expect(log.drop).toBe(false);
     expect(log.over.length).toBeGreaterThan(0);

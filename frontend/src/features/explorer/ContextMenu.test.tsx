@@ -154,7 +154,8 @@ describe("Explorador › menú contextual de la cabecera (ADR 0027 §94)", () =>
   test("con selección actúa sobre toda ella y Escape devuelve el foco al botón", async () => {
     setup();
     await dataRows();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todo lo cargado" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todos los archivos" }));
+    fireEvent.click(await row("Documentos"), { ctrlKey: true });
     expect(fireEvent.contextMenu(sortButton())).toBe(false);
     expect(menu()).toHaveAccessibleName("Acciones de 3 elementos");
     expect(itemNames()).toEqual(["Descargar", "Mover a…", "Eliminar [Delete]"]);
@@ -196,7 +197,7 @@ describe("Explorador › menú contextual de la cabecera (ADR 0027 §94)", () =>
   });
 
   test("con permiso ver no ofrece Nueva carpeta", async () => {
-    setup("/s/s2/", [dir("Planos")]);
+    setup("/s/s2/", [dir("Planos"), file("a.pdf")]);
     await dataRows();
     fireEvent.contextMenu(sortButton());
     expect(itemNames()).toEqual(["Seleccionar todo [Control+A]", "Descargar carpeta"]);

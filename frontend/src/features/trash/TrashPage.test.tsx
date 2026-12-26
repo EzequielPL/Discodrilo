@@ -7,10 +7,10 @@ import { daysLeftText, emptiedText, restoredText } from "./TrashPage";
 
 const SHARES = {
   shares: [
-    { id: "s1", name: "peliculas", access: "edit", read_only: false, free_bytes: null },
-    { id: "s2", name: "archivos", access: "view", read_only: false, free_bytes: null },
-    { id: "s3", name: "copias", access: "edit", read_only: true, free_bytes: null },
-    { id: "s4", name: "musica", access: "edit", read_only: false, free_bytes: null },
+    { id: "s1", name: "peliculas", kind: "folder", access: "edit", read_only: false, free_bytes: null, total_bytes: null, disk: null, inside: null },
+    { id: "s2", name: "archivos", kind: "folder", access: "view", read_only: false, free_bytes: null, total_bytes: null, disk: null, inside: null },
+    { id: "s3", name: "copias", kind: "folder", access: "edit", read_only: true, free_bytes: null, total_bytes: null, disk: null, inside: null },
+    { id: "s4", name: "musica", kind: "folder", access: "edit", read_only: false, free_bytes: null, total_bytes: null, disk: null, inside: null },
   ],
 };
 

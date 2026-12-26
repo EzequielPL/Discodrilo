@@ -94,7 +94,7 @@ sistema, como exige §6.
 - Avisos (toasts): arriba en móvil (`top-20`), abajo a la derecha desde `sm`
   (por encima del panel de subidas si se ve, §91). Aspecto en §96, al final.
 - Áreas táctiles de 44 px en móvil (migas, barra de selección, menús, casillas,
-  que ocupan toda su celda). Sin colores nuevos: se usan los tokens de arriba.
+  que ocupan toda su celda; las carpetas no tienen, §103). Sin colores nuevos: se usan los tokens de arriba.
 
 ## Precisiones (2026-12-11)
 
@@ -252,16 +252,16 @@ sistema, como exige §6.
   `size-5` en las filas y `size-4` en menús y selectores; decorativos, el tipo va en
   texto. Carpeta, imagen, vídeo, audio, PDF, texto, hoja, código, comprimido, enlace,
   enlace no disponible y genérico.
-- **Fila seleccionada** (§74): `bg-selection` más una barra de acento de 3 px a la
+- **Fila seleccionada** (§74; las carpetas, en §103): `bg-selection` más una barra de acento de 3 px a la
   izquierda (`shadow-[inset_3px_0_0_var(--color-accent)]`); paso del ratón
   `hover:bg-fg/4`, neutro y distinto de la selección.
-- **Inicio** (§75): `h1` «Carpetas compartidas» `text-2xl font-semibold` y debajo
+- **Inicio** (§75; con discos y carpetas desde §100): `h1` `text-2xl font-semibold` y debajo
   el mosaico (o el estado vacío). Sin franja, cifras ni ilustración.
 - **Menú lateral** (§87): todo el alto de la ventana en escritorio, con la marca en
   una zona de alto `header` sin línea inferior. Botón de contraer dentro de la columna, arriba a la derecha: `ghost` de
   40 px con `PanelLeftClose`. Contraído (`w-rail`, 64 px): símbolo de 32 px, que lo
   despliega (zona de 44 px, `hover:bg-selection`), y los iconos en el mismo sitio;
-  una línea `line` en lugar del título «Carpetas».
+  una línea `line` en lugar de los títulos «Discos» y «Carpetas» (§101).
 - **Logotipo** (§88 y §97): `Brand`, SVG en línea de 32 px de alto con el nombre en `fg`;
   `BrandSymbol` (`logo.svg`), solo el símbolo: el cocodrilo de las subidas (§95), de
   frente y asomando del agua, sobre un cuadrado de radio 20/80. Colores propios, iguales
@@ -321,3 +321,22 @@ sistema, como exige §6.
 - **Interruptor** de Ajustes: el mismo que «Ajustar líneas» del visor.
 - **Órdenes para copiar**: `textarea` de solo lectura en Geist Mono `text-xs`, borde
   `control` sobre `bg`, que crece hasta mostrar la orden entera, con «Copiar» al lado.
+
+## Precisiones (2026-12-26, discos y vistas)
+
+Sin colores nuevos: se usan los tokens de arriba.
+
+- **Icono de disco** (ADR 0027 §101): `HardDrive` de Lucide en `muted`, `size-5` en menú y
+  listas y `size-4` en los selectores (`ShareIcon`). La carpeta sigue con `FileIcon`.
+- **Tarjeta de disco** (§100): `surface`, borde `line`, `rounded-lg`, desde 21rem de ancho.
+  `HardDrive` de 56 px con trazo 1.25 a la izquierda; nombre `font-semibold` e insignia en
+  una línea; barra de 16 px (`rounded-sm`, `accent` sobre `line`); cifras `text-sm
+  text-muted`. Casi lleno: barra y texto en `danger`. La barra es decorativa: lo dicen las
+  cifras.
+- **Tarjeta de carpeta del explorador** (§103): 64 px de alto y al menos 11rem de ancho,
+  separadas 12 px; nombre `text-sm font-medium` en una línea, entero en el `title`, y fecha
+  `text-xs text-muted`. Seleccionada: borde `accent` sobre `selection`.
+- **Marca de selección** (§103): círculo `accent` de 20 px con ✓ `surface`, en el sitio del
+  icono de la carpeta. A los lectores de pantalla se lo dice `aria-selected`.
+- **Control «Vista»** (§103): píldora de 44 px con dos opciones unidas, `surface` con borde
+  `line`; la activa, `selection` con texto `accent` y un ✓.

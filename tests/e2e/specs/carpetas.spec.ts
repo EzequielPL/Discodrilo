@@ -1,10 +1,12 @@
 // Carpetas y discos (RF-13): el admin elige en Ajustes qué se comparte y se nota al
 // momento, sin reiniciar. Cada proyecto usa su propio disco (`DISKS`).
 
-import { expect, test, type Page } from "@playwright/test";
-import { API, apiAs, isMobile } from "../support/api";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { API, apiAs, explorerUrl, isMobile, row } from "../support/api";
 import { expectNoSeriousViolations } from "../support/axe";
-import { DISKS, SHARES, authFile } from "../support/entorno";
+import { DISKS, SHARES, SHARES_DIR, authFile } from "../support/entorno";
 
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 const cards = (page: Page) => page.getByRole("list", { name: "Carpetas compartidas" });
@@ -19,6 +21,32 @@ async function reset(mount: string) {
     await api.delete(`${API}/admin/shares/${share.id}`, { headers: { "X-CSRF-Token": csrf } });
   }
   await api.dispose();
+}
+
+const PASSWORD = "clave-propia-e2e";
+
+/** Borra las cuentas propias de la prueba, también las de un intento anterior. */
+async function removeUsers(usernames: string[]) {
+  const { api, csrf } = await apiAs("admin");
+  const { users } = (await (await api.get(`${API}/admin/users`)).json()) as {
+    users: { id: string; username: string }[];
+  };
+  for (const user of users.filter((item) => usernames.includes(item.username))) {
+    await api.delete(`${API}/admin/users/${user.id}`, { headers: { "X-CSRF-Token": csrf } });
+  }
+  await api.dispose();
+}
+
+/** Inicio con la sesión de una cuenta propia, sin tocar las guardadas. */
+async function signIn(browser: Browser, username: string): Promise<Page> {
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const page = await context.newPage();
+  await page.goto("/login");
+  await page.getByLabel("Usuario").fill(username);
+  await page.getByLabel("Contraseña").fill(PASSWORD);
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await expect(page.getByRole("heading", { name: "Inicio", level: 1 })).toBeVisible();
+  return page;
 }
 
 async function expectNoOverflow(page: Page, screen: string) {
@@ -45,7 +73,8 @@ test.describe("admin", () => {
 
     const added = region(page, "Carpetas").getByRole("list", { name: "Carpetas añadidas" });
     const mounted = region(page, "Discos").getByRole("listitem").filter({ hasText: disk });
-    await expect(added.getByText("Disco entero").first()).toBeVisible();
+    // En las pruebas todo lo montado son carpetas; los discos, en `discos.spec.ts`.
+    await expect(added.getByText("Carpeta montada").first()).toBeVisible();
     await expect(mounted).toContainText("Sin añadir");
     // En Windows el servidor no da el espacio.
     await expect(mounted).toContainText(
@@ -56,7 +85,7 @@ test.describe("admin", () => {
     const add = page.getByRole("button", { name: "Añadir carpeta" });
     await add.click();
     const dialog = page.getByRole("dialog", { name: "Añadir carpeta" });
-    await expect(dialog.getByRole("button", { name: /Documentos.*Ya añadido/ })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: /Documentos.*Ya añadida/ })).toBeEnabled();
     await dialog.getByRole("button", { name: disk }).press("Enter");
     const path = dialog.getByRole("navigation", { name: "Ruta de la carpeta" });
     await expect(path.getByRole("button", { name: disk })).toBeFocused();
@@ -74,12 +103,17 @@ test.describe("admin", () => {
     await expect(item).toBeVisible();
     await expect(mounted).not.toContainText("Sin añadir");
 
-    // Un disco con algo añadido no se añade entero, ni una carpeta dos veces.
+    // Con algo añadido aún se puede añadir entero (ADR 0034 §12). Una carpeta no se
+    // añade dos veces, pero se abre para añadir algo de dentro.
     await add.click();
-    await dialog.getByRole("button", { name: disk }).click();
-    await expect(dialog.getByText(/porque contiene carpetas añadidas/)).toBeVisible();
-    await expect(dialog.getByRole("button", { name: `Añadir «${disk}»` })).toBeDisabled();
-    await expect(dialog.getByRole("button", { name: new RegExp(`${folder}.*Ya añadida`) })).toBeDisabled();
+    await dialog
+      .getByRole("button", { name: new RegExp(`${disk}.*Contiene carpetas añadidas`) })
+      .click();
+    await expect(dialog.getByRole("button", { name: `Añadir «${disk}»` })).toBeEnabled();
+    await dialog.getByRole("button", { name: new RegExp(`${folder}.*Ya añadida`) }).click();
+    await expect(dialog.getByText(`«${folder}» ya está añadida.`)).toBeVisible();
+    await expect(dialog.getByRole("button", { name: `Añadir «${folder}»` })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "Verano", exact: true })).toBeEnabled();
     await dialog.getByRole("button", { name: "Cancelar" }).click();
 
     await home();
@@ -105,6 +139,98 @@ test.describe("admin", () => {
     await expect(
       page.getByRole("heading", { name: "Esta carpeta compartida no existe" }),
     ).toBeVisible();
+  });
+
+  // ADR 0034 §12. De verdad, sin simular: permisos del servidor y aviso del 409.
+  test("lo montado y una carpeta suya, a la vez y con permisos distintos", async ({
+    page,
+    browser,
+  }, info) => {
+    const { mount, folder } = isMobile(info) ? DISKS.movil : DISKS.escritorio;
+    // Al final de la lista de usuarios, para no mover los que buscan otras pruebas.
+    const suffix = isMobile(info) ? "movil" : "escritorio";
+    const inner = `zoe-${suffix}`;
+    const outer = `zulema-${suffix}`;
+    await removeUsers([inner, outer]);
+    await reset(mount);
+    const { api, csrf } = await apiAs("admin");
+    const headers = { "X-CSRF-Token": csrf };
+    const create = async (username: string, share_id: string, level: string) => {
+      const created = await api.post(`${API}/admin/users`, {
+        headers,
+        data: { username, password: PASSWORD, role: "user", permissions: [{ share_id, level }] },
+      });
+      expect(created.status(), `crear ${username}`).toBe(201);
+    };
+    try {
+      const small = await api.post(`${API}/admin/shares`, { headers, data: { mount, path: folder } });
+      expect(small.status(), `añadir ${folder}`).toBe(201);
+      const folderId = ((await small.json()) as { id: string }).id;
+
+      await page.goto("/admin/ajustes");
+      await page.getByRole("button", { name: "Añadir carpeta" }).click();
+      const dialog = page.getByRole("dialog", { name: "Añadir carpeta" });
+      await dialog.getByRole("button", { name: mount }).click();
+      const added = page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/admin/shares") && response.request().method() === "POST",
+      );
+      await dialog.getByRole("button", { name: `Añadir «${mount}»` }).click();
+      const mountId = ((await (await added).json()) as { id: string }).id;
+      await expect(dialog).toBeHidden();
+      await create(inner, folderId, "view");
+      await create(outer, mountId, "edit");
+
+      // Quien solo tiene la carpeta no ve lo montado, ni por enlace directo.
+      const one = await signIn(browser, inner);
+      await expect(cards(one).getByRole("listitem")).toHaveText([new RegExp(folder)]);
+      await cards(one).getByText(folder, { exact: true }).click();
+      await expect(row(one, "Verano")).toBeVisible();
+      const forbidden = await one.request.get(`${API}/shares/${mountId}/entries`);
+      expect(forbidden.status()).toBe(403);
+      await one.context().close();
+
+      // Quien tiene lo montado entra en la carpeta, pero no la cambia: se comparte aparte.
+      const all = await signIn(browser, outer);
+      await expect(cards(all).getByRole("listitem")).toHaveText([new RegExp(mount)]);
+      await all.goto(explorerUrl(mountId));
+      const target = row(all, folder);
+      const act = async (action: string) => {
+        await expect(target).toBeVisible();
+        if (isMobile(info)) await target.getByRole("button", { name: `Acciones de ${folder}` }).click();
+        else await target.click({ button: "right" });
+        await all.getByRole("menuitem", { name: action }).click();
+      };
+      await act("Renombrar");
+      const rename = all.getByRole("dialog", { name: "Renombrar" });
+      await rename.getByRole("textbox").fill("Otro nombre");
+      await rename.getByRole("button", { name: "Renombrar" }).click();
+      await expect.soft(rename.getByText(/también se comparte por separado/)).toBeVisible();
+      await rename.getByRole("button", { name: "Cancelar" }).click();
+      await act("Eliminar");
+      const remove = all.getByRole("dialog", { name: `Eliminar «${folder}»` });
+      await remove.getByRole("button", { name: "Mover a la papelera" }).click();
+      await expect(all.getByText(/también se comparte por separado/)).toBeVisible();
+      await all.reload();
+      await expect(target).toBeVisible();
+      expect(existsSync(join(SHARES_DIR, mount, folder, "Verano"))).toBe(true);
+      await all.context().close();
+
+      // Al quitar la carpeta se avisa de que lo montado la sigue enseñando.
+      const item = region(page, "Carpetas")
+        .getByRole("listitem")
+        .filter({ hasText: `${mount} › ${folder}` });
+      await item.getByRole("button", { name: /^Quitar/ }).click();
+      const confirm = page.getByRole("dialog", { name: `Quitar «${folder}»` });
+      await expect(
+        confirm.getByText(`quien tenga acceso a «${mount}» la seguirá viendo ahí dentro.`),
+      ).toBeVisible();
+      await confirm.getByRole("button", { name: "Cancelar" }).click();
+    } finally {
+      await api.dispose();
+      await removeUsers([inner, outer]);
+      await reset(mount);
+    }
   });
 
   for (const colorScheme of ["light", "dark"] as const) {

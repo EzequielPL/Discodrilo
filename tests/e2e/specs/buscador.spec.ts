@@ -13,7 +13,7 @@ test("Ctrl+F: barra flotante, resultados con el teclado e historial tras recarga
   test.skip(isMobile(info), "atajo de teclado");
   await page.goto(explorerUrl(await shareId()));
   await expect(row(page, "notas.txt")).toBeVisible();
-  const grid = page.getByRole("grid");
+  const grid = page.getByRole("grid", { name: `Archivos de ${SHARES.documentos}` });
   const before = await grid.boundingBox();
 
   await page.keyboard.press("Control+f");

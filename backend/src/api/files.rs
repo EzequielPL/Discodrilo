@@ -113,6 +113,8 @@ pub struct ListBody {
     entries: Vec<EntryBody>,
     next_cursor: Option<String>,
     total: usize,
+    /// Cuántas son carpetas. Van siempre primero.
+    folders: usize,
 }
 
 pub async fn list_entries(
@@ -138,6 +140,7 @@ impl From<browse::Listing> for ListBody {
             entries: listing.entries.into_iter().map(EntryBody::from).collect(),
             next_cursor: listing.next_cursor,
             total: listing.total,
+            folders: listing.folders,
         }
     }
 }

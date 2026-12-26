@@ -459,6 +459,34 @@ async fn removed_share_is_not_found() {
     assert_eq!(fx.read("a.txt"), b"hola");
 }
 
+/// Una carpeta que se comparte aparte se protege igual que por la web (ADR 0034 §12).
+#[tokio::test]
+async fn a_folder_shared_on_its_own_cannot_be_changed_from_its_disk() {
+    let fx = EditFixture::new().await;
+    fx.mkdir("series/anime");
+    fx.mkdir("docs");
+    let resp = fx.app.add_share(&fx.admin, "peliculas", "series").await;
+    assert_eq!(resp.status, StatusCode::CREATED, "{}", resp.text());
+    let (_, editor) = create_token(&fx.app, &fx.editor).await;
+    let url = serve(fx.app.state.clone()).await;
+    let client = connect(&url, &editor).await;
+    let share = &fx.peliculas;
+    for (tool, args) in [
+        (
+            "rename",
+            json!({ "share_id": share, "path": "series", "new_name": "otra" }),
+        ),
+        (
+            "move",
+            json!({ "share_id": share, "path": "series", "destination_path": "docs" }),
+        ),
+        ("delete", json!({ "share_id": share, "path": "series" })),
+    ] {
+        assert_eq!(err(&call(&client, tool, args).await), "CONFLICT", "{tool}");
+    }
+    assert!(fx.disk("series/anime").is_dir());
+}
+
 #[tokio::test]
 async fn read_only_mount_blocks_writes_even_for_admin() {
     let fx = EditFixture::new().await;

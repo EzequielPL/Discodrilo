@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use crate::db::{self, shares as shares_db};
-use crate::filesystem::{self, FsResult, SharePath, ShareRoot};
+use crate::filesystem::{self, FsResult, Location, MountTable, SharePath, ShareRoot};
 use crate::search::fold;
 
 /// Carpeta directa de `/shares`: normalmente, lo que el host montó en el contenedor.
@@ -18,6 +18,7 @@ pub struct Mount {
     pub name: String,
     pub root: Arc<ShareRoot>,
     pub read_only: bool,
+    pub location: Location,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,9 +35,32 @@ pub struct Share {
     pub available: bool,
     pub read_only: bool,
     pub last_seen_at: String,
+    /// Dónde está de verdad. Es del host: no sale de Discodrilo.
+    pub location: Location,
+}
+
+/// Un disco entero o una carpeta (ADR 0034 §11).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareKind {
+    Disk,
+    Folder,
+}
+
+impl ShareKind {
+    fn of(location: &Location) -> Self {
+        if location.is_whole_disk() {
+            Self::Disk
+        } else {
+            Self::Folder
+        }
+    }
 }
 
 impl Share {
+    pub fn kind(&self) -> ShareKind {
+        ShareKind::of(&self.location)
+    }
+
     /// Clave en la base de datos.
     pub fn key(mount: &str, path: &SharePath) -> String {
         if path.is_root() {
@@ -97,10 +121,16 @@ impl Registry {
             tracing::warn!(%error, "no se pudo leer el directorio de shares");
             Vec::new()
         });
+        // La tabla lleva rutas sin symlinks; los montajes nunca lo son.
+        let table = MountTable::read();
+        let base = root.canonicalize().unwrap_or_else(|_| root.to_owned());
         let mut registry = Self::default();
         for name in names {
             match ShareRoot::open(&root.join(&name)) {
                 Ok(dir) => registry.mounts.push(Mount {
+                    location: table
+                        .locate(&base.join(&name))
+                        .unwrap_or_else(|| Location::unknown(&name)),
                     name,
                     read_only: dir.is_read_only(),
                     root: Arc::new(dir),
@@ -159,6 +189,7 @@ impl Registry {
         root: Option<Arc<ShareRoot>>,
     ) {
         self.shares.retain(|share| share.id != row.id);
+        let location = self.locate(&mount, &path);
         self.shares.push(Share {
             id: row.id.clone(),
             name: String::new(),
@@ -168,11 +199,18 @@ impl Registry {
             available: root.is_some(),
             read_only: root.as_ref().is_some_and(|root| root.is_read_only()),
             last_seen_at: row.last_seen_at,
+            location,
         });
         match root {
             Some(root) => self.roots.insert(row.id, root),
             None => self.roots.remove(&row.id),
         };
+    }
+
+    fn locate(&self, mount: &str, path: &SharePath) -> Location {
+        self.mount(mount)
+            .map_or_else(|| Location::unknown(mount), |mount| mount.location.clone())
+            .join(path)
     }
 
     /// Recalcula nombres, orden e índice. Mismo orden que el explorador por nombre: sin
@@ -216,6 +254,31 @@ impl Registry {
         self.shares.iter().filter(|share| share.added)
     }
 
+    /// Montaje del disco entero en el que está `location`, salvo que sea el propio disco.
+    /// Si hay varios, `mount` si es uno de ellos.
+    pub fn disk_of(&self, location: &Location, mount: &str) -> Option<&Mount> {
+        if location.is_whole_disk() {
+            return None;
+        }
+        let holds =
+            |disk: &&Mount| disk.location.is_whole_disk() && disk.location.same_volume(location);
+        self.mount(mount)
+            .filter(holds)
+            .or_else(|| self.mounts.iter().find(holds))
+    }
+
+    /// Shares añadidos que contienen a `share`, de fuera adentro, con la ruta de este
+    /// dentro de cada uno. Dos que son la misma carpeta no se contienen.
+    pub fn containing<'a>(&'a self, share: &'a Share) -> Vec<(&'a Share, &'a [String])> {
+        let mut outer: Vec<(&Share, &[String])> = self
+            .all()
+            .filter_map(|other| Some((other, share.location.inside(&other.location)?)))
+            .filter(|(_, path)| !path.is_empty())
+            .collect();
+        outer.sort_by_key(|(_, path)| std::cmp::Reverse(path.len()));
+        outer
+    }
+
     /// Raíz confinada de un share añadido y montado.
     pub fn root(&self, id: &str) -> Option<Arc<ShareRoot>> {
         self.get(id).and_then(|share| self.known_root(&share.id))
@@ -238,6 +301,10 @@ impl Registry {
 }
 
 impl Mount {
+    pub fn kind(&self) -> ShareKind {
+        ShareKind::of(&self.location)
+    }
+
     /// Abre una carpeta del montaje como raíz confinada.
     pub fn open_folder(&self, path: &SharePath) -> FsResult<Arc<ShareRoot>> {
         if path.is_root() {
@@ -334,6 +401,21 @@ impl SharedRegistry {
         let mut registry = (*self.current()).clone();
         if let Some(&i) = registry.by_id.get(id) {
             registry.shares[i].read_only = read_only;
+        }
+        self.replace(registry);
+    }
+
+    /// Sitúa un montaje en la carpeta `path` (la raíz si está vacía) de un dispositivo.
+    /// Solo para pruebas de integración, que no pueden montar discos.
+    #[doc(hidden)]
+    pub fn set_location(&self, mount: &str, device: &str, path: &str) {
+        let mut registry = (*self.current()).clone();
+        if let Some(mount) = registry.mounts.iter_mut().find(|m| m.name == mount) {
+            mount.location = Location::on_device(device, path);
+        }
+        for i in 0..registry.shares.len() {
+            let share = &registry.shares[i];
+            registry.shares[i].location = registry.locate(&share.mount, &share.path);
         }
         self.replace(registry);
     }

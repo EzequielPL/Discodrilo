@@ -4,8 +4,11 @@ import { adminMe, apiError, mockApi, renderApp } from "../../../tests/utils";
 
 function share(overrides: Partial<AdminShare> & Pick<AdminShare, "id" | "name">): AdminShare {
   return {
+    kind: "folder",
     mount: "Disco E",
     path: overrides.name,
+    disk: "Disco E",
+    contained_in: [],
     available: true,
     read_only: false,
     last_seen_at: "2026-12-25T10:00:00Z",
@@ -15,7 +18,10 @@ function share(overrides: Partial<AdminShare> & Pick<AdminShare, "id" | "name">)
 
 const DISK: Disk = {
   mount: "Disco E",
-  added: "folders",
+  kind: "disk",
+  disk: null,
+  shared: false,
+  folders: 1,
   read_only: false,
   total_bytes: null,
   used_bytes: null,
@@ -48,8 +54,11 @@ describe("Ajustes › Carpetas", () => {
       "GET /admin/shares": {
         body: {
           shares: [
-            share({ id: "s1", name: "Disco E", path: "", read_only: true }),
+            share({ id: "s1", name: "Disco E", kind: "disk", path: "", disk: null, read_only: true }),
             share({ id: "s2", name: "Documentos", path: "Trabajo/Documentos" }),
+            share({ id: "s3", name: "peliculas", mount: "peliculas", path: "", disk: "Disco D" }),
+            share({ id: "s4", name: "Cine", mount: "peliculas", path: "Cine", disk: "Disco D" }),
+            share({ id: "s5", name: "fotos", mount: "fotos", path: "", disk: null }),
           ],
         },
       },
@@ -58,6 +67,15 @@ describe("Ajustes › Carpetas", () => {
     expect(await row("Disco E")).toHaveTextContent("Solo lectura");
     expect(await row("Documentos")).toHaveTextContent("Disco E › Trabajo › Documentos");
     expect(await row("Documentos")).not.toHaveTextContent("Solo lectura");
+    // Montadas aparte: carpetas de un disco, no discos.
+    expect(await row("peliculas")).toHaveTextContent("En Disco D");
+    expect(await row("peliculas")).not.toHaveTextContent("Disco entero");
+    expect(await row("Cine")).toHaveTextContent("peliculas › Cine · En Disco D");
+    expect(await row("fotos")).toHaveTextContent("Carpeta montada");
+    const icon = async (name: string) =>
+      (await row(name)).querySelector("[data-icon]")?.getAttribute("data-icon");
+    expect(await icon("Disco E")).toBe("disk");
+    expect(await icon("peliculas")).toBe("folder");
   });
 
   test("con un error deja reintentar, y vacía lo dice sin perder «Añadir carpeta»", async () => {
@@ -145,6 +163,32 @@ describe("Ajustes › Carpetas", () => {
     expect(screen.getByRole("button", { name: "Añadir carpeta" })).toHaveFocus();
     // Inicio y el menú salen de /shares.
     await waitFor(() => expect(asked()).toBeGreaterThan(before));
+  });
+
+  test("al quitar algo compartido dentro de un disco, dice quién lo sigue viendo", async () => {
+    setup({
+      "GET /admin/shares": {
+        body: {
+          shares: [
+            share({ id: "d1", name: "Disco D", mount: "Disco D", kind: "disk", path: "", disk: null }),
+            share({ id: "s1", name: "peliculas", contained_in: ["d1"] }),
+          ],
+        },
+      },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Quitar la carpeta peliculas" }));
+    let dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent(
+      "Dejará de salir en Inicio, pero quien tenga acceso a «Disco D» la seguirá viendo ahí dentro.",
+    );
+    expect(dialog).not.toHaveTextContent("para todos los usuarios");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Quitar el disco Disco D" }));
+    dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Dejará de verse para todos los usuarios.");
+    expect(dialog).toHaveTextContent("«peliculas», que está dentro, sigue añadida.");
+    expect(within(dialog).getByRole("button", { name: "Quitar disco" })).toBeEnabled();
   });
 
   test("si quitar falla lo dice; si ya la había quitado otro, vale", async () => {

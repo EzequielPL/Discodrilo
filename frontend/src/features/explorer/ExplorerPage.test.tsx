@@ -1,61 +1,29 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { formatDate } from "@/lib/format";
-import type { Entry, EntryPage, SearchResult } from "@/types/api";
+import type { Entry, SearchResult } from "@/types/api";
+import {
+  dataRows,
+  dir,
+  file,
+  MODIFIED,
+  page,
+  row,
+  SHARES,
+  sizeVirtualizer,
+} from "../../../tests/explorer";
 import { apiError, mockApi, renderApp, userMe, type MockReply } from "../../../tests/utils";
 
-// El virtualizador mide el contenedor con clientWidth/clientHeight, que en jsdom
-// valen 0: se les da un tamaño para que pinte filas.
-beforeAll(() => {
-  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
-    configurable: true,
-    get: () => 800,
-  });
-  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
-    configurable: true,
-    get: () => 1000,
-  });
-});
+sizeVirtualizer();
+// La vista elegida se guarda en el navegador: cada prueba empieza en Cuadrícula.
+beforeEach(() => localStorage.clear());
 
-afterAll(() => {
-  Reflect.deleteProperty(HTMLElement.prototype, "clientHeight");
-  Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
-});
-
-const SHARES = {
-  shares: [
-    { id: "s1", name: "peliculas", access: "edit", read_only: false, free_bytes: null },
-    { id: "s2", name: "archivos", access: "view", read_only: true, free_bytes: null },
-    { id: "s3", name: "copias", access: "edit", read_only: true, free_bytes: null },
-  ],
-};
-
-const MODIFIED = "2026-03-14T10:30:00Z";
-
-function file(path: string, extra: Partial<Entry> = {}): Entry {
-  const name = path.split("/").at(-1) ?? path;
-  return {
-    name,
-    path,
-    kind: "file",
-    size: 1572864,
-    modified: MODIFIED,
-    mime: "application/pdf",
-    symlink: false,
-    disabled: false,
-    ...extra,
-  };
-}
-
-function dir(path: string, extra: Partial<Entry> = {}): Entry {
-  return file(path, { kind: "dir", size: null, mime: null, ...extra });
+/** Vista de lista: una sola tabla, también con las carpetas. */
+function listView() {
+  localStorage.setItem("discodrilo:vista-carpetas", "lista");
 }
 
 function broken(path: string): Entry {
   return file(path, { kind: "other", size: null, modified: null, mime: null, symlink: true, disabled: true });
-}
-
-function page(entries: Entry[], extra: Partial<EntryPage> = {}): MockReply {
-  return { body: { path: "", entries, next_cursor: null, total: entries.length, ...extra } };
 }
 
 const ROOT = [
@@ -81,22 +49,6 @@ function entryCalls(calls: ReturnType<typeof mockApi>["calls"]) {
   return calls.filter((call) => call.path.endsWith("/entries"));
 }
 
-/** Filas de datos (sin la cabecera). */
-async function dataRows() {
-  const grid = await screen.findByRole("grid");
-  await within(grid).findAllByRole("gridcell");
-  return within(grid)
-    .getAllByRole("row")
-    .filter((row) => row.hasAttribute("data-index"));
-}
-
-async function row(name: string) {
-  const rows = await dataRows();
-  const found = rows.find((item) => within(item).queryByText(name, { exact: true }));
-  if (!found) throw new Error(`Sin fila ${name}`);
-  return found;
-}
-
 /** Captura las descargas nativas (clic en un enlace temporal). */
 function captureDownloads() {
   const urls: string[] = [];
@@ -114,6 +66,7 @@ function location() {
 
 describe("Explorador › listado", () => {
   test("muestra las entradas en el orden del servidor con tipo, tamaño y fecha", async () => {
+    listView();
     const { calls } = setup();
     const rows = await dataRows();
     expect(rows.map((item) => within(item).getAllByRole("gridcell")[1]?.textContent)).toEqual([
@@ -142,6 +95,7 @@ describe("Explorador › listado", () => {
   });
 
   test("caja de la lista: se ajusta al contenido hasta el alto que queda en la ventana", async () => {
+    listView();
     setup();
     const grid = await screen.findByRole("grid");
     const box = grid.parentElement!;
@@ -286,6 +240,7 @@ describe("Explorador › listado", () => {
   });
 
   test("carga la página siguiente con next_cursor", async () => {
+    listView();
     const { calls } = setup({
       "GET /shares/s1/entries": (_init, url) =>
         url.searchParams.get("cursor") === "c1"
@@ -321,20 +276,27 @@ describe("Explorador › selección y descargas", () => {
     fireEvent.click(roto);
     expect(roto).not.toHaveAttribute("aria-selected");
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todo lo cargado" }));
-    expect(screen.getByText("4 seleccionados")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todo lo cargado" }));
-    expect(screen.queryByText(/seleccionado/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todos los archivos" }));
+    // La casilla de la cabecera es solo de los archivos: las carpetas siguen como estaban.
+    expect(screen.getByText("1 seleccionado")).toBeInTheDocument();
+    expect(await row("Documentos")).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todos los archivos" }));
+    expect(screen.getByText("3 seleccionados")).toBeInTheDocument();
   });
 
   test("casillas con Mayús seleccionan un rango", async () => {
     setup();
-    fireEvent.click(within(await row("Documentos")).getByRole("checkbox"));
+    fireEvent.click(within(await row("informe.pdf")).getByRole("checkbox"));
+    fireEvent.click(within(await row("notas.txt")).getByRole("checkbox"), { shiftKey: true });
+    expect(screen.getByText("2 seleccionados")).toBeInTheDocument();
+    // También desde una carpeta, que no lleva casilla.
+    fireEvent.click(await row("Documentos"));
     fireEvent.click(within(await row("informe.pdf")).getByRole("checkbox"), { shiftKey: true });
     expect(screen.getByText("3 seleccionados")).toBeInTheDocument();
   });
 
   test("teclado: flechas seleccionan la fila destino, Mayús extiende, Ctrl solo mueve el foco", async () => {
+    listView();
     setup();
     const [documentos, fotos, informe, notas, roto] = await dataRows();
     const selected = async () =>
@@ -411,7 +373,7 @@ describe("Explorador › selección y descargas", () => {
     setup();
     const documentos = await row("Documentos");
     documentos.focus();
-    fireEvent.keyDown(documentos, { key: "ArrowDown" });
+    fireEvent.keyDown(documentos, { key: "ArrowRight" });
     const fotos = await row("Fotos");
     await waitFor(() => expect(fotos).toHaveFocus());
     fireEvent.keyDown(fotos, { key: "Delete" });
@@ -803,6 +765,7 @@ describe("Explorador › móvil", () => {
   });
 
   test("lista compacta sin columnas, con tamaño y fecha en línea secundaria", async () => {
+    listView();
     setup();
     const informe = await row("informe.pdf");
     expect(screen.queryByRole("columnheader")).not.toBeInTheDocument();
@@ -816,15 +779,15 @@ describe("Explorador › móvil", () => {
 
   test("toda la celda de la casilla selecciona (no abre) y conserva el nombre accesible", async () => {
     setup();
-    const fotos = await row("Fotos");
-    const checkbox = within(fotos).getByRole("checkbox", { name: "Seleccionar Fotos" });
+    const informe = await row("informe.pdf");
+    const checkbox = within(informe).getByRole("checkbox", { name: "Seleccionar informe.pdf" });
     const label = checkbox.closest("label")!;
     expect(label.parentElement).toHaveAttribute("role", "gridcell");
     fireEvent.click(label);
-    expect(fotos).toHaveAttribute("aria-selected", "true");
+    expect(informe).toHaveAttribute("aria-selected", "true");
     expect(location()).toBe("/s/s1/");
     fireEvent.click(label);
-    expect(fotos).toHaveAttribute("aria-selected", "false");
+    expect(informe).toHaveAttribute("aria-selected", "false");
     expect(location()).toBe("/s/s1/");
   });
 

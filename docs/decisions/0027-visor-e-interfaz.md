@@ -123,7 +123,8 @@ Revisión de la interfaz del explorador (no cambia lo anterior; lo completa):
     Re Pág/Av Pág mueven el foco y dejan seleccionada solo la fila destino; con
     Mayús extienden desde el ancla; con Ctrl/Cmd solo mueven el foco. Espacio
     alterna la fila enfocada; Intro abre; Ctrl+A, todo; Escape limpia; F2 y Supr
-    actúan sobre la selección (o la fila enfocada). La casilla ocupa toda su celda.
+    actúan sobre la selección (o la fila enfocada). La casilla ocupa toda su celda
+    (las carpetas ya no la tienen: §103).
 26. **Foco al navegar**: al entrar en una carpeta, a su primera fila (o al aviso de
     carpeta vacía); al volver (Atrás o migas), a la fila de la carpeta de la que se
     viene. Tras crear o renombrar, el elemento se enfoca; en escritorio queda
@@ -640,7 +641,8 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     resaltada tras crearla en móvil) añade una barra de acento de 3 px a la
     izquierda (`shadow-[inset_3px_0_0_var(--color-accent)]`) y el paso del ratón
     es un tono neutro (`hover:bg-fg/4`), distinto de la selección.
-75. **Inicio sin saludo ni franja** (sustituye §51 en la franja y §60): el `h1` es
+75. **Inicio sin saludo ni franja** (sustituye §51 en la franja y §60; el `h1` es «Inicio»
+    desde §100): el `h1` es
     «Carpetas compartidas» (la pestaña sigue siendo «Inicio — Discodrilo»), con
     carpetas y sin ellas. Se retiran la franja de bienvenida, sus cifras
     (`homeSummary`) y la ilustración del Inicio: repetían lo que el mosaico ya
@@ -736,7 +738,8 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     derecha de la columna, la contrae a 64 px (a escala 1): quedan el símbolo y un
     icono por elemento, en el mismo sitio, con su nombre como `title` y para lectores
     de pantalla; el contenido ocupa lo que se libera. Contraída, el símbolo es el
-    botón que la despliega. Las carpetas comparten icono y se distinguen por el
+    botón que la despliega. Las carpetas comparten icono (los discos llevan otro desde
+    §101) y se distinguen por el
     `title`; el filtro no se ve ni se aplica hasta desplegarla. El ancho se anima
     150 ms, única excepción a §79. La elección se recuerda en el navegador
     (`localStorage`, sin datos del usuario). En móvil sigue la franja de iconos (§64).
@@ -913,3 +916,54 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
       Actualizaciones.
     - **Inicio**: la línea del admin bajo el mosaico dice cuántas carpetas montadas hay
       sin añadir, con enlace a Ajustes. Vacío, ofrece «Añadir carpeta».
+
+## Precisiones (2026-12-26, 1.2.1)
+
+100. **Inicio con discos y carpetas** (corrige §75, ADR 0034 §11–13; a petición): el `h1`
+    vuelve a ser «Inicio» y debajo hay dos grupos, «Discos» y «Carpetas». Un grupo vacío no
+    sale.
+    - **Disco**: tarjeta ancha con un disco grande a la izquierda, nombre, permiso, barra de
+      uso y «X libres de Y». Lo ve quien tiene permiso sobre él. Con menos del 10 % libre,
+      la barra pasa a rojo y lo dice: «Casi lleno».
+    - **Carpeta**: la tarjeta de siempre, con «En Disco D». El espacio libre solo sale si no
+      se ve lo que la contiene, porque ahí ya está.
+    - La línea del admin distingue discos y carpetas montadas sin añadir, y no cuenta las que
+      ya se ven desde su disco.
+101. **Menú lateral con discos** (corrige §67 y §87): «Discos» y «Carpetas» son dos listas
+    con su título, y una línea las separa de las secciones. Las dos se desplazan juntas y
+    comparten el filtro, que cuenta ambas («Filtrar discos y carpetas»). Un disco lleva
+    icono de disco en todas partes: menú (también contraído), Inicio, Ajustes, permisos y
+    «Mover a…».
+102. **Ajustes y permisos** (corrige §99):
+    - El selector deja añadir una carpeta aunque su disco ya esté añadido, o al revés. Lo
+      añadido lo dice y se puede abrir. Solo no se puede abrir lo que el servidor no puede
+      leer.
+    - Cada fila dice qué es: «Disco entero», «Disco D › Trabajo» o, si está montada aparte,
+      «En Disco D». En «Discos», una carpeta montada aparte solo sale si no está su disco.
+    - Al quitar algo contenido en otro, el diálogo dice que se seguirá viendo ahí dentro.
+    - Al dar permiso sobre un disco, la ficha del usuario avisa de que incluye todas sus
+      carpetas y nombra las que se comparten aparte.
+    - **«Añadir un disco»**: guía que, con la ruta y el nombre, escribe la línea de
+      `docker run` o de Compose para copiarla. Se calcula en el navegador y no se envía: la
+      ruta es del host. Montar sigue siendo cosa del admin (sin acceso a Docker, ADR 0032).
+103. **Dos vistas de carpetas y selección sin casillas** (corrige §22, §25 y §74 para las
+    carpetas; a petición):
+    - **Cuadrícula** (inicial): las carpetas en tarjetas con nombre y fecha, 4 por línea en
+      escritorio y 2 en móvil, y debajo los archivos en la tabla. Se ven 8 (4 en móvil) y
+      «Ver las N carpetas» muestra el resto; plegarlas quita de la selección las que dejan
+      de verse. **Lista**: todo en una tabla, primero las carpetas. Los archivos van en
+      tabla en las dos: sin miniaturas.
+    - El control «Vista», dos opciones unidas, está a la derecha en la línea de «Subir»; en
+      móvil, en la de «Descargar carpeta». En escritorio deja su sitio a las acciones
+      mientras hay selección. La elección vale para todas las carpetas y se guarda en el
+      navegador, como la del menú (§87).
+    - **Las carpetas no tienen casilla.** Un clic selecciona solo esa; Ctrl añade o quita;
+      Mayús, un rango; doble clic abre. En móvil, pulsación larga y después toques, o
+      «Seleccionar» en «⋯». Seleccionada, el icono pasa a un círculo con ✓, sobre
+      `selection` y con borde de acento en las tarjetas. Los archivos conservan la casilla
+      y la de la cabecera marca solo archivos; Ctrl+A, todo.
+    - El teclado de §25 vale en las tarjetas, con las flechas en las dos direcciones.
+      Tarjetas y tabla son dos rejillas, cada una con su parada de tabulador; la selección
+      es una.
+    - **Búsqueda en todas** (§93): lo que se encuentra por un disco y por una carpeta suya
+      sale una vez, en la carpeta más interior. «Ver los N de…» cuenta todos los de esa.

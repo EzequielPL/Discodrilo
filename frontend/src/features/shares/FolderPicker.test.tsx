@@ -4,7 +4,10 @@ import { adminMe, apiError, mockApi, renderApp, type MockReply } from "../../../
 
 const disk = (mount: string, extra: Partial<Disk> = {}): Disk => ({
   mount,
-  added: "none",
+  kind: "disk",
+  disk: null,
+  shared: false,
+  folders: 0,
   read_only: false,
   total_bytes: null,
   used_bytes: null,
@@ -32,16 +35,19 @@ function listing(
   return { body };
 }
 
-const ROOT = listing(
-  "",
-  [["Copias", "unreadable"], ["Familia"], ["Trabajo", "contains_added"], ["Vídeos", "added"]],
-  { status: "contains_added" },
-);
+const ROOT = listing("", [
+  ["Copias", "unreadable"],
+  ["Familia"],
+  ["Trabajo"],
+  ["Vídeos", "added"],
+]);
 const TREE: Record<string, MockReply> = {
   "": ROOT,
   Familia: listing("Familia", [["Fotos"]]),
   "Familia/Fotos": listing("Familia/Fotos", []),
-  Trabajo: listing("Trabajo", [["Documentos", "added"]], { status: "contains_added" }),
+  Trabajo: listing("Trabajo", [["Documentos", "added"]]),
+  Vídeos: listing("Vídeos", [["Cortos"]], { status: "added" }),
+  "Vídeos/Cortos": listing("Vídeos/Cortos", []),
 };
 
 /** Abre «Añadir carpeta» en Ajustes. */
@@ -51,7 +57,7 @@ async function openPicker(routes: Parameters<typeof mockApi>[0] = {}) {
     "GET /shares": { body: { shares: [] } },
     "GET /admin/shares": { body: { shares: [] } },
     "GET /admin/updates": apiError(503, "UPDATE_CHECK_FAILED", "Sin datos."),
-    "GET /admin/disks": { body: { disks: [disk("Disco E", { added: "folders" })] } },
+    "GET /admin/disks": { body: { disks: [disk("Disco E", { folders: 2 })] } },
     "GET /admin/folders": (_, url) => TREE[url.searchParams.get("path") ?? ""]!,
     ...routes,
   });
@@ -71,26 +77,32 @@ async function openPicker(routes: Parameters<typeof mockApi>[0] = {}) {
 }
 
 describe("elegir carpeta", () => {
-  test("los discos dicen su estado; solo se bloquea el que ya está entero", async () => {
+  test("los discos dicen su estado, y el que ya está entero también se abre", async () => {
     const { dialog } = await openPicker({
       "GET /admin/disks": {
         body: {
           disks: [
-            disk("Disco E", { added: "folders" }),
-            disk("Fotos", { added: "whole" }),
+            disk("Disco E", { folders: 2 }),
+            disk("Fotos", { shared: true, folders: 1 }),
             disk("NAS", { read_only: true }),
+            disk("peliculas", { kind: "folder", disk: "Disco E" }),
           ],
         },
       },
     });
     const list = await within(dialog).findByRole("list", { name: "Discos" });
-    const [e, fotos, nas] = within(list).getAllByRole("button");
+    const [e, fotos, nas, peliculas] = within(list).getAllByRole("button");
     expect(e).toHaveTextContent("Contiene carpetas añadidas");
     expect(e).toBeEnabled();
     expect(fotos).toHaveTextContent("Ya añadido");
-    expect(fotos).toBeDisabled();
+    expect(fotos).not.toHaveTextContent("Contiene");
+    expect(fotos).toBeEnabled();
     expect(nas).toHaveTextContent("Solo lectura");
     expect(nas).toBeEnabled();
+    expect(nas!.querySelector("[data-icon='disk']")).toBeInTheDocument();
+    // Una carpeta montada aparte no se hace pasar por un disco.
+    expect(peliculas).toHaveTextContent("En Disco E");
+    expect(peliculas!.querySelector("[data-icon='folder']")).toBeInTheDocument();
     const add = within(dialog).getByRole("button", { name: "Añadir" });
     expect(add).toBeDisabled();
     expect(add).toHaveAccessibleDescription(/Abre un disco para añadirlo entero/);
@@ -105,15 +117,21 @@ describe("elegir carpeta", () => {
     const copias = within(list).getByRole("button", { name: /Copias/ });
     expect(copias).toBeDisabled();
     expect(copias).toHaveTextContent("Sin permiso de lectura");
-    expect(within(list).getByRole("button", { name: /Vídeos/ })).toBeDisabled();
-    // Contiene una añadida: no se añade entero, pero se puede entrar a elegir otra.
-    expect(add("Disco E")).toBeDisabled();
-    expect(add("Disco E")).toHaveAccessibleDescription(
-      "No puedes añadir «Disco E» entero porque contiene carpetas añadidas. Elige otra carpeta o quita antes esas.",
-    );
-    await click(/^Trabajo/);
-    expect(await within(dialog).findByText(/No puedes añadir «Trabajo» porque/)).toBeInTheDocument();
+    expect(within(list).getByRole("button", { name: /Vídeos/ })).toHaveTextContent("Ya añadida");
+    // Con carpetas añadidas dentro, el disco se puede añadir entero.
+    expect(add("Disco E")).toBeEnabled();
+    // La ya añadida se abre para elegir algo de dentro, pero no se añade otra vez.
+    await click(/^Vídeos/);
+    expect(
+      await within(dialog).findByText(
+        "«Vídeos» ya está añadida. Puedes añadir aparte una de sus carpetas.",
+      ),
+    ).toBeInTheDocument();
+    expect(add("Vídeos")).toBeDisabled();
     expect(crumb()).toHaveFocus();
+    await click("Cortos");
+    expect(await within(dialog).findByText("«Disco E › Vídeos › Cortos»")).toBeInTheDocument();
+    expect(add("Cortos")).toBeEnabled();
 
     // Por las migas se vuelve, y se avanza hasta una sin subcarpetas.
     await click("Disco E");
@@ -153,6 +171,34 @@ describe("elegir carpeta", () => {
     expect(add("Disco E")).toBeEnabled();
   });
 
+  test("un disco ya entero se abre, pero no se añade otra vez", async () => {
+    const { dialog, click, add } = await openPicker({
+      "GET /admin/disks": { body: { disks: [disk("Disco E", { shared: true })] } },
+      "GET /admin/folders": listing("", [["Familia"]], { status: "added" }),
+    });
+    await click(/^Disco E/);
+    expect(
+      await within(dialog).findByText(
+        "«Disco E» ya está añadido entero. Puedes añadir aparte una de sus carpetas.",
+      ),
+    ).toBeInTheDocument();
+    expect(add("Disco E")).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Familia" })).toBeEnabled();
+  });
+
+  test("una carpeta montada aparte no es un disco entero", async () => {
+    const { dialog, click, add } = await openPicker({
+      "GET /admin/disks": {
+        body: { disks: [disk("Disco E", { kind: "folder", disk: "Disco D" })] },
+      },
+      "GET /admin/folders": listing("", []),
+    });
+    await click(/^Disco E/);
+    await waitFor(() => expect(add("Disco E")).toBeEnabled());
+    expect(within(dialog).getByText("«Disco E»")).toBeInTheDocument();
+    expect(within(dialog).queryByText("(disco entero)")).toBeNull();
+  });
+
   test("si la carpeta desaparece, lo dice y deja volver", async () => {
     const { dialog, click, add, crumb } = await openPicker({
       "GET /admin/folders": (_, url) =>
@@ -176,7 +222,7 @@ describe("elegir carpeta", () => {
       "POST /admin/shares": apiError(
         409,
         "CONFLICT",
-        "Esta carpeta está dentro de otra ya añadida.",
+        "Esta carpeta ya está añadida como «Fotos».",
       ),
     });
     await click(/^Disco E/);
@@ -184,7 +230,7 @@ describe("elegir carpeta", () => {
     await waitFor(() => expect(add("Familia")).toBeEnabled());
     fireEvent.click(add("Familia"));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Esta carpeta está dentro de otra ya añadida.",
+      "Esta carpeta ya está añadida como «Fotos».",
     );
     await click("Disco E");
     expect(within(dialog).queryByRole("alert")).toBeNull();

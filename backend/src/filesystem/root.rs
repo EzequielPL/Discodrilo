@@ -211,6 +211,35 @@ impl ShareRoot {
             .is_ok()
     }
 
+    /// `path` (ya sin symlinks) con los nombres que tiene de verdad en el disco: en uno
+    /// que no distingue mayúsculas, «FOTOS» llega a «Fotos». Lo que no se encuentra se
+    /// deja igual.
+    pub fn exact_path(&self, path: &SharePath) -> FsResult<SharePath> {
+        let mut dir = self.dir.try_clone()?;
+        let mut exact = SharePath::root();
+        let last = path.components().len().saturating_sub(1);
+        for (i, component) in path.components().iter().enumerate() {
+            let mut name = component.clone();
+            for item in dir.entries()? {
+                let Ok(found) = item?.file_name().into_string() else {
+                    continue;
+                };
+                if found == *component {
+                    name = found;
+                    break;
+                }
+                if found.to_lowercase() == component.to_lowercase() {
+                    name = found;
+                }
+            }
+            if i < last {
+                dir = dir.open_dir_nofollow(&name)?;
+            }
+            exact = exact.child(&name)?;
+        }
+        Ok(exact)
+    }
+
     /// ¿Está en un montaje de solo lectura?
     pub fn is_read_only(&self) -> bool {
         stats::read_only(&self.dir)

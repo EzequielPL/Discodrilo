@@ -92,6 +92,7 @@ export function UsersPage() {
  * (ADR 0027 §52). El resumen de `/admin/users` solo trae cuántos shares ve y
  * edita cada uno (contando los ausentes), así que se pide el detalle de los que
  * tienen alguno; los que no tienen ninguno no aportan nada y no se piden.
+ * Quien ve lo que la contiene también entra en ella (ADR 0034 §12).
  * Devuelve null mientras falte algún dato (o si alguno falla): no se avisa a
  * medias.
  */
@@ -114,7 +115,9 @@ export function useUnassignedShares(users: UserSummary[]): AdminShare[] | null {
         .map((permission) => permission.share_id),
     ),
   );
-  return shares.data.shares.filter((share) => share.available && !covered.has(share.id));
+  return shares.data.shares.filter(
+    (share) => share.available && ![share.id, ...share.contained_in].some((id) => covered.has(id)),
+  );
 }
 
 /** Aviso si hay carpetas que solo ve el admin; sin otros usuarios, no tiene sentido. */

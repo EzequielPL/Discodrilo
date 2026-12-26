@@ -3,15 +3,17 @@
 //! Ver skill `discodrilo-rutas-seguras` y ADR 0020.
 //!
 //! `path` valida las rutas de los clientes y `root` las resuelve dentro del share
-//! con `cap-std`; `mutate` modifica el share, `staging` guarda y publica las subidas
-//! y `stats` informa del disco.
+//! con `cap-std`; `mutate` modifica el share, `staging` guarda y publica las subidas,
+//! `stats` informa del disco y `location` dice en cuál está cada montaje.
 
+mod location;
 pub mod mutate;
 pub mod path;
 pub mod root;
 pub mod staging;
 mod stats;
 
+pub use location::{Location, MountTable};
 pub use path::{validate_new_name, PathError, SharePath};
 pub use root::{Entry, EntryKind, FsError, FsResult, ShareRoot};
 pub use stats::Space;

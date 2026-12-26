@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Discodrilo API
-  version: 1.2.0
+  version: 1.2.1
   license:
     name: MIT
     identifier: MIT
@@ -697,7 +697,8 @@ paths:
       description: |
         Solo admin. Los montajes se detectan al arrancar; el espacio se lee en cada
         petición. Ordenados por nombre. Dos montajes del mismo disco dan las mismas
-        cifras: no se pueden sumar.
+        cifras: no se pueden sumar. `kind` y `disk` distinguen un disco entero de una
+        carpeta montada aparte (ADR 0034 §11).
       responses:
         "200":
           description: Montajes de este arranque.
@@ -711,14 +712,20 @@ paths:
               example:
                 disks:
                   - mount: Disco E
+                    kind: disk
+                    disk: null
                     read_only: false
-                    added: folders
+                    shared: true
+                    folders: 2
                     total_bytes: 2000398934016
                     used_bytes: 1203552428032
                     free_bytes: 796846505984
                   - mount: fotos
+                    kind: folder
+                    disk: Disco E
                     read_only: true
-                    added: none
+                    shared: false
+                    folders: 0
                     total_bytes: null
                     used_bytes: null
                     free_bytes: null
@@ -769,7 +776,7 @@ paths:
               example:
                 mount: Disco E
                 path: ""
-                status: contains_added
+                status: available
                 truncated: false
                 folders:
                   - name: Familia
@@ -817,8 +824,11 @@ paths:
                 shares:
                   - id: Pzb8HA6beo1SoeCPS20sfg
                     name: Vídeos
+                    kind: folder
                     mount: Disco E
                     path: Vídeos
+                    disk: Disco E
+                    contained_in: [qUt9HwwOSCa119IJHI9qOw]
                     available: true
                     read_only: false
                     last_seen_at: "2026-12-25T09:30:00.000Z"
@@ -840,8 +850,10 @@ paths:
       description: |
         Solo admin. Tiene efecto al momento, sin reiniciar. Los demás no la ven hasta
         que se les da permiso. Si ya se compartió antes, vuelve con el mismo id, sus
-        permisos y su papelera. Una carpeta no puede estar dentro de otra añadida ni
-        contenerla. Si estaba añadida pero no disponible, se vuelve a abrir.
+        permisos y su papelera. Puede estar dentro de otra añadida o contenerla: cada
+        una tiene sus permisos y su papelera, y quien tiene la de fuera ve también la de
+        dentro. La misma carpeta no se añade dos veces, tampoco por otro montaje. Si
+        estaba añadida pero no disponible, se vuelve a abrir.
       parameters:
         - $ref: "#/components/parameters/CsrfHeader"
       requestBody:
@@ -870,8 +882,11 @@ paths:
               example:
                 id: qUt9HwwOSCa119IJHI9qOw
                 name: Documentos
+                kind: folder
                 mount: Disco E
                 path: Trabajo/Documentos
+                disk: Disco E
+                contained_in: []
                 available: true
                 read_only: false
                 last_seen_at: "2026-12-25T09:30:00.000Z"
@@ -889,7 +904,7 @@ paths:
           description: "NOT_FOUND: el montaje o la carpeta no existen, o es una carpeta oculta, del sistema de Windows o un symlink."
         "409":
           $ref: "#/components/responses/Error"
-          description: "CONFLICT: ya está añadida, está dentro de otra añadida o contiene una. SETUP_REQUIRED: falta el primer admin."
+          description: "CONFLICT: ya está añadida, por este montaje o por otro. SETUP_REQUIRED: falta el primer admin."
         default:
           $ref: "#/components/responses/Error"
   /admin/shares/{share_id}:
@@ -1031,7 +1046,8 @@ paths:
       summary: "Shares con acceso: permiso, solo lectura, disponibilidad y espacio libre."
       description: |
         Solo shares añadidos (RF-13), disponibles y con al menos `view` (el admin ve
-        todos con `edit`). Ordenados por nombre (RF-3).
+        todos con `edit`). Ordenados por nombre (RF-3). Cada uno dice si es un disco
+        entero o una carpeta y en qué disco está. MCP `list_shares` devuelve lo mismo.
       responses:
         "200":
           description: Shares visibles.
@@ -1062,6 +1078,8 @@ paths:
         Los ocultos (`.*`) no se listan. Los symlinks internos aparecen como su
         destino; los externos, rotos o que apuntan a algo oculto, y los archivos
         especiales, aparecen con `disabled: true` y nunca se siguen.
+        `total` y `folders` cuentan la carpeta completa: las carpetas son las primeras
+        `folders` entradas del listado.
         El cursor es opaco, codifica la última entrada devuelta y solo vale para
         la misma `path`, `sort` y `order`. MCP `list_dir` usa la misma paginación.
       parameters:
@@ -1293,7 +1311,8 @@ paths:
         `new_name` ya existe responde 409. Se permite cambiar solo mayúsculas
         (`foto.jpg` → `Foto.JPG`) aunque el sistema de archivos no las distinga.
         Si `new_name` es idéntico al nombre actual no cambia nada y responde 200.
-        La raíz (`""`) no se puede renombrar. Responde con los metadatos del
+        La raíz (`""`) no se puede renombrar, ni una carpeta que también se
+        comparte por separado o que contiene una (409). Responde con los metadatos del
         elemento con su nueva ruta. MCP `rename` usa el mismo servicio.
       parameters:
         - $ref: "#/components/parameters/ShareId"
@@ -1328,7 +1347,7 @@ paths:
           description: "NOT_FOUND: el share no existe, la ruta no existe o algún componente es oculto."
         "409":
           $ref: "#/components/responses/Error"
-          description: "CONFLICT: ya existe otro elemento con `new_name` en la carpeta. SETUP_REQUIRED: falta crear el primer admin."
+          description: "CONFLICT: ya existe otro elemento con `new_name` en la carpeta, o el elemento se comparte por separado o contiene una carpeta que sí. SETUP_REQUIRED: falta crear el primer admin."
         "503":
           $ref: "#/components/responses/Error"
           description: "SHARE_UNAVAILABLE: el share es conocido pero no está montado."
@@ -1357,6 +1376,8 @@ paths:
           porque un elemento anterior de la misma petición lo movió.
         - `CONFLICT`: el destino ya contiene un elemento con ese nombre. Mover a
           su carpeta actual no hace nada y responde `ok: true` con la misma ruta.
+          También si es una carpeta que se comparte por separado o contiene una (también
+          como otro montaje): hay que quitarla antes en Ajustes, y el mensaje la nombra.
         - `CROSS_DEVICE_OPERATION`: el elemento y el destino están en sistemas
           de archivos distintos; no se sustituye por copiar y borrar.
         - `INVALID_INPUT`: es la raíz, o es una carpeta y `destination` es ella
@@ -1421,7 +1442,8 @@ paths:
         Mismo formato y reglas que `POST /shares/{share_id}/trash`: resultado por
         elemento en el orden de la petición, sin atomicidad, con
         `entry_id` siempre null. Errores por elemento: `NOT_FOUND`,
-        `INVALID_INPUT` (la raíz), `FORBIDDEN` (componente intermedio
+        `INVALID_INPUT` (la raíz), `CONFLICT` (se comparte por separado o contiene una
+        carpeta que sí, como en `trash`), `FORBIDDEN` (componente intermedio
         deshabilitado), `INTERNAL`. No existe en MCP.
       parameters:
         - $ref: "#/components/parameters/ShareId"
@@ -1992,6 +2014,9 @@ paths:
         - `CROSS_DEVICE_OPERATION`: está en otro punto de montaje dentro del
           share.
         - `INVALID_INPUT`: es la raíz (`""`).
+        - `CONFLICT`: es una carpeta que también se comparte por separado, o contiene
+          una (también como otro montaje). Hay que quitarla antes en Ajustes; el mensaje
+          la nombra.
         - `FORBIDDEN`: un componente intermedio es un symlink deshabilitado.
         - `INSUFFICIENT_STORAGE` o `INTERNAL`: fallo de disco.
 
@@ -3431,7 +3456,7 @@ components:
 
     AdminShare:
       type: object
-      required: [id, name, mount, path, available, read_only, last_seen_at]
+      required: [id, name, kind, mount, path, disk, contained_in, available, read_only, last_seen_at]
       properties:
         id:
           $ref: "#/components/schemas/Id"
@@ -3440,12 +3465,23 @@ components:
           description: |
             Nombre visible: el de la carpeta o, si se comparte entero, el del montaje. Si
             se repite, con el montaje y, si aún coincide, un número: `Fotos (Disco E) 2`.
+        kind:
+          $ref: "#/components/schemas/ShareKind"
         mount:
           type: string
           description: Montaje del que sale (carpeta directa de `/shares`).
         path:
           type: string
           description: Carpeta dentro del montaje; vacía si se comparte entero.
+        disk:
+          $ref: "#/components/schemas/DiskName"
+        contained_in:
+          type: array
+          description: |
+            Id de los shares que la contienen, de fuera adentro: quien tiene permiso en
+            ellos la ve también.
+          items:
+            $ref: "#/components/schemas/Id"
         available:
           type: boolean
           description: Se pudo abrir al arrancar o al añadirlo.
@@ -3454,6 +3490,19 @@ components:
           description: Montaje de solo lectura; false si no está disponible.
         last_seen_at:
           $ref: "#/components/schemas/Timestamp"
+    ShareKind:
+      type: string
+      description: |
+        `disk`, un disco o partición enteros; `folder`, una carpeta, también si está
+        montada aparte o no se sabe de qué disco es (ADR 0034 §11).
+      enum: [disk, folder]
+    DiskName:
+      description: |
+        Montaje del disco entero en el que está; null si es un disco, o si el suyo no
+        está montado entero o no se sabe.
+      oneOf:
+        - type: string
+        - type: "null"
     AdminShareList:
       type: object
       required: [shares]
@@ -3482,17 +3531,24 @@ components:
         - type: "null"
     Disk:
       type: object
-      required: [mount, read_only, added, total_bytes, used_bytes, free_bytes]
+      required: [mount, kind, disk, read_only, shared, folders, total_bytes, used_bytes, free_bytes]
       properties:
         mount:
           type: string
           description: Nombre del montaje.
+        kind:
+          $ref: "#/components/schemas/ShareKind"
+        disk:
+          $ref: "#/components/schemas/DiskName"
         read_only:
           type: boolean
-        added:
-          type: string
-          description: "Qué se comparte de él: nada, carpetas sueltas o entero."
-          enum: [none, folders, whole]
+        shared:
+          type: boolean
+          description: Se comparte entero, por este montaje o por otro que es la misma carpeta.
+        folders:
+          type: integer
+          minimum: 0
+          description: Carpetas añadidas que están dentro, por este montaje o por otro.
         total_bytes:
           $ref: "#/components/schemas/DiskBytes"
         used_bytes:
@@ -3510,10 +3566,9 @@ components:
     FolderStatus:
       type: string
       description: |
-        Si se puede añadir: `available`, sí; `added`, ya lo está; `inside_added`, está
-        dentro de una añadida; `contains_added`, contiene alguna; `unreadable`, el
-        servidor no tiene permiso para leerla.
-      enum: [available, added, inside_added, contains_added, unreadable]
+        Si se puede añadir: `available`, sí; `added`, ya lo está, por este montaje o
+        por otro; `unreadable`, el servidor no tiene permiso para leerla.
+      enum: [available, added, unreadable]
     Folder:
       type: object
       required: [name, path, status]
@@ -3556,7 +3611,7 @@ components:
       properties:
         current_version:
           type: string
-          examples: ["1.2.0"]
+          examples: ["1.2.1"]
         enabled:
           type: boolean
           description: Consulta diaria y aviso activados.
@@ -3587,12 +3642,14 @@ components:
           description: Página de la versión en GitHub.
     Share:
       type: object
-      required: [id, name, access, read_only, free_bytes]
+      required: [id, name, kind, access, read_only, free_bytes, total_bytes, disk, inside]
       properties:
         id:
           $ref: "#/components/schemas/Id"
         name:
           type: string
+        kind:
+          $ref: "#/components/schemas/ShareKind"
         access:
           type: string
           description: Nivel efectivo; el admin siempre `edit`, aunque el montaje sea de solo lectura.
@@ -3606,6 +3663,31 @@ components:
               format: int64
               minimum: 0
             - type: "null"
+        total_bytes:
+          description: Tamaño del disco en bytes; solo si `kind` es `disk` y se puede obtener.
+          oneOf:
+            - type: integer
+              format: int64
+              minimum: 0
+            - type: "null"
+        disk:
+          $ref: "#/components/schemas/DiskName"
+        inside:
+          description: |
+            El share más amplio que la contiene, entre los que ve quien pregunta; null si
+            no hay ninguno. Lo que hay en ella sale también al buscar en ese share.
+          oneOf:
+            - $ref: "#/components/schemas/ShareInside"
+            - type: "null"
+    ShareInside:
+      type: object
+      required: [share_id, path]
+      properties:
+        share_id:
+          $ref: "#/components/schemas/Id"
+        path:
+          type: string
+          description: Dónde está dentro de ese share.
     ShareList:
       type: object
       required: [shares]
@@ -3658,7 +3740,7 @@ components:
             se lista pero no se puede abrir, descargar ni recorrer.
     EntryPage:
       type: object
-      required: [path, entries, next_cursor, total]
+      required: [path, entries, next_cursor, total, folders]
       properties:
         path:
           type: string
@@ -3677,6 +3759,10 @@ components:
           type: integer
           minimum: 0
           description: Número de entradas visibles de la carpeta (todas las páginas).
+        folders:
+          type: integer
+          minimum: 0
+          description: Cuántas de ellas son carpetas; van siempre las primeras.
     SearchResult:
       type: object
       required: [query, results, truncated, limit_reason]

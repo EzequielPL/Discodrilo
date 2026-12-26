@@ -269,7 +269,7 @@ fn single<T>(outcomes: Vec<manage::ItemOutcome<T>>) -> AppResult<T> {
 #[tool_router]
 impl McpServer {
     #[tool(
-        description = "Lista las carpetas compartidas (shares) a las que tienes acceso, con tu nivel (view: solo leer; edit: también modificar), si el montaje es de solo lectura y el espacio libre. Úsala primero para obtener los share_id.",
+        description = "Lista las carpetas compartidas (shares) a las que tienes acceso, con tu nivel (view: solo leer; edit: también modificar), si el montaje es de solo lectura y el espacio libre. kind dice si es un disco entero (disk) o una carpeta (folder). Si inside no es null, los mismos archivos están también en ese otro share, en esa ruta. Úsala primero para obtener los share_id.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_shares(&self, extensions: Extensions) -> Result<Json<ShareList>, ToolError> {
@@ -280,7 +280,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Lista una carpeta de un share por páginas (por defecto 500 entradas, máximo 1000). Si next_cursor no es null, vuelve a llamar con ese cursor y los mismos path, sort y order para la página siguiente. total es el número de entradas de la carpeta.",
+        description = "Lista una carpeta de un share por páginas (por defecto 500 entradas, máximo 1000). Si next_cursor no es null, vuelve a llamar con ese cursor y los mismos path, sort y order para la página siguiente. total es el número de entradas de la carpeta y folders, cuántas son carpetas.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_dir(

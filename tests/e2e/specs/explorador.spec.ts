@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { API, apiAs, explorerUrl, isMobile, openSearch, row, shareId, testFolder } from "../support/api";
+import { API, apiAs, explorerUrl, isMobile, openSearch, row, shareId, testFolder, useView } from "../support/api";
 import { authFile, SHARES, type Role } from "../support/entorno";
 
 const EDIT_ACTIONS = ["Nueva carpeta", "Renombrar", "Mover", "Eliminar"];
@@ -15,38 +15,42 @@ async function openDocs(page: Page) {
 test.describe("abrir carpetas", () => {
   test.use({ storageState: authFile("editora") });
 
-  test("doble clic abre la carpeta pulsada: la barra no cambia de alto al seleccionar", async ({
-    page,
-  }, info) => {
-    test.skip(isMobile(info), "Solo escritorio: en móvil se abre con un toque.");
-    const folder = testFolder(info, "doble-clic");
-    for (const name of ["uno", "dos", "tres", "cuatro"]) mkdirSync(join(folder.dir, name), { recursive: true });
-    const url = explorerUrl(await shareId(), folder.path);
-    const toolbar = page.getByRole("toolbar", { name: "Acciones" });
-    for (const width of [768, 1024, 1280, 1366, 1440]) {
-      await page.setViewportSize({ width, height: 800 });
-      await page.goto(url);
-      const target = row(page, "tres");
-      await expect(target).toBeVisible();
-      const height = (await toolbar.boundingBox())!.height;
+  // En una ventana estrecha, y en las dos vistas, el segundo clic no cae en otra carpeta.
+  for (const view of ["cuadricula", "lista"] as const) {
+    test(`doble clic abre la carpeta pulsada: la barra no cambia de alto al seleccionar (${view})`, async ({
+      page,
+    }, info) => {
+      test.skip(isMobile(info), "Solo escritorio: en móvil se abre con un toque.");
+      await useView(page, view);
+      const folder = testFolder(info, `doble-clic-${view}`);
+      for (const name of ["uno", "dos", "tres", "cuatro"]) mkdirSync(join(folder.dir, name), { recursive: true });
+      const url = explorerUrl(await shareId(), folder.path);
+      const toolbar = page.getByRole("toolbar", { name: "Acciones" });
+      for (const width of [768, 1024, 1280, 1366, 1440]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(url);
+        const target = row(page, "tres");
+        await expect(target).toBeVisible();
+        const height = (await toolbar.boundingBox())!.height;
 
-      // Dos clics con el ratón en el mismo punto, dejando que la barra se pinte entre
-      // ellos: `dblclick()` podría terminar antes de que React la actualizara.
-      const box = (await target.boundingBox())!;
-      await page.mouse.move(box.x + 120, box.y + box.height / 2);
-      await page.mouse.down();
-      await page.mouse.up();
-      await expect(toolbar.getByRole("group", { name: "Selección" })).toBeVisible();
-      expect((await toolbar.boundingBox())!.height, `alto a ${width} px`).toBe(height);
-      expect(
-        await toolbar.evaluate((element) => element.scrollWidth - element.clientWidth),
-        `desborde a ${width} px`,
-      ).toBeLessThanOrEqual(0);
-      await page.mouse.down({ clickCount: 2 });
-      await page.mouse.up({ clickCount: 2 });
-      await expect(page.getByRole("heading", { level: 1 }), `a ${width} px`).toHaveText("tres");
-    }
-  });
+        // Dos clics con el ratón en el mismo punto, dejando que la barra se pinte entre
+        // ellos: `dblclick()` podría terminar antes de que React la actualizara.
+        const box = (await target.boundingBox())!;
+        await page.mouse.move(box.x + 120, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.up();
+        await expect(toolbar.getByRole("group", { name: "Selección" })).toBeVisible();
+        expect((await toolbar.boundingBox())!.height, `alto a ${width} px`).toBe(height);
+        expect(
+          await toolbar.evaluate((element) => element.scrollWidth - element.clientWidth),
+          `desborde a ${width} px`,
+        ).toBeLessThanOrEqual(0);
+        await page.mouse.down({ clickCount: 2 });
+        await page.mouse.up({ clickCount: 2 });
+        await expect(page.getByRole("heading", { level: 1 }), `a ${width} px`).toHaveText("tres");
+      }
+    });
+  }
 
   test("una carpeta con punto se abre, se recarga y admite enlace directo", async ({ page }, info) => {
     const folder = testFolder(info, "con-punto");
@@ -278,7 +282,7 @@ test.describe("explorador como lector (`ver`)", () => {
     if (isMobile(info)) {
       await page.getByRole("button", { name: "Acciones de notas.txt" }).click();
       const menu = page.getByRole("menu");
-      await expect(menu.getByRole("menuitem")).toHaveText(["Abrir", "Descargar"]);
+      await expect(menu.getByRole("menuitem")).toHaveText(["Abrir", "Descargar", "Seleccionar"]);
       await page.keyboard.press("Escape");
     } else {
       // El menú contextual tampoco ofrece acciones de edición.
@@ -368,7 +372,7 @@ test.describe("tipografía", () => {
       }
     });
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Carpetas compartidas", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Inicio", level: 1 })).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.fonts.check('16px "Geist Variable"'))).toBe(true);
     expect(fonts.length).toBeGreaterThan(0);

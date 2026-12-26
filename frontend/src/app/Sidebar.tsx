@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowUpDown,
   Folder,
+  HardDrive,
   House,
   Lock,
   PanelLeftClose,
@@ -43,8 +44,8 @@ const MOBILE_ITEM =
 /**
  * Menú principal (UI_SPECIFICATION, ADR 0027 §8). En escritorio, columna de todo
  * el alto de la ventana, que se puede contraer a solo iconos (§87), con la marca,
- * Inicio, las carpetas autorizadas (con su propio desplazamiento y un filtro
- * si son muchas, §67), Transferencias, Papelera, Usuarios, Notificaciones y Ajustes
+ * Inicio, los discos y las carpetas autorizados (en dos grupos con el mismo desplazamiento
+ * y un filtro si son muchos, §67 y ADR 0034 §11), Transferencias, Papelera, Usuarios, Notificaciones y Ajustes
  * (los tres, admin; ADR 0031) y Mi cuenta, y al pie el usuario con «Cerrar sesión» (§89).
  * En móvil (por debajo de `md`), una franja de una fila con solo las secciones
  * como iconos (Notificaciones está en la cabecera) y sin las carpetas, que ya están en el mosaico del Inicio (§64,
@@ -84,12 +85,12 @@ interface NavProps {
   active: number;
 }
 
-/** A partir de cuántas carpetas aparece «Filtrar carpetas» (ADR 0027 §67). */
+/** A partir de cuántos discos y carpetas aparece el filtro (ADR 0027 §67). */
 export const FOLDER_FILTER_THRESHOLD = 8;
 
 /**
  * Columna de escritorio. Se queda a la vista al desplazar la página y, si hay
- * muchas carpetas, solo su lista se desplaza (con un degradado abajo mientras
+ * muchos discos o carpetas, solo sus listas se desplazan, juntas (con un degradado abajo mientras
  * quede más): Inicio y las secciones siempre se ven (ADR 0027 §67).
  *
  * Contraída (§87) mide `rail` y deja el símbolo, que la vuelve a desplegar, y un
@@ -110,15 +111,26 @@ function DesktopNav({
   const [open, toggle] = useSidebarOpen();
   const folderMenu = useFolderMenu();
   const contentId = useId();
-  const sharesLabelId = useId();
   const [filter, setFilter] = useState("");
   const filterable = shares.length > FOLDER_FILTER_THRESHOLD;
   // Contraída no se ve el filtro: se muestran todas (al desplegarla, sigue puesto).
   const needle = filterable && open ? fold(filter.trim()) : "";
   const visible = needle ? shares.filter((share) => fold(share.name).includes(needle)) : shares;
-  const { ref: listRef, more } = useMoreBelow<HTMLUListElement>(visible.length);
+  const isDisk = (share: Share) => share.kind === "disk";
+  const hasDisks = shares.some(isDisk);
+  const filterLabel = hasDisks ? "Filtrar discos y carpetas" : "Filtrar carpetas";
+  const groups = [
+    { title: "Discos", icon: HardDrive, all: shares.filter(isDisk), shown: visible.filter(isDisk) },
+    {
+      title: "Carpetas",
+      icon: Folder,
+      all: shares.filter((share) => !isDisk(share)),
+      shown: visible.filter((share) => !isDisk(share)),
+    },
+  ].filter(({ all }) => all.length > 0);
+  const { ref: listRef, more } = useMoreBelow<HTMLDivElement>(visible.length);
   const { pathname } = useLocation();
-  // La carpeta abierta, a la vista dentro de la lista (si quedaba abajo), también
+  // Lo abierto, a la vista dentro de las listas (si quedaba abajo), también
   // al contraer o desplegar el menú.
   useEffect(() => {
     listRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest" });
@@ -201,24 +213,16 @@ function DesktopNav({
             )}
             {shares.length > 0 && (
               <>
-                <span
-                  id={sharesLabelId}
-                  className={open ? "mt-3 shrink-0 px-3 pt-1 text-xs font-medium text-muted" : "sr-only"}
-                >
-                  Carpetas
-                </span>
-                {/* Contraída, una línea del mismo alto que el título. */}
-                {!open && <span aria-hidden="true" className="mx-2 mt-5 mb-2.75 h-px shrink-0 bg-line" />}
                 {filterable && open && (
-                  <div role="search" className="relative shrink-0 px-1 pb-1">
+                  <div role="search" className="relative mt-3 shrink-0 px-1">
                     <Search
                       aria-hidden="true"
                       className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted"
                     />
                     <input
                       type="search"
-                      aria-label="Filtrar carpetas"
-                      placeholder="Filtrar carpetas"
+                      aria-label={filterLabel}
+                      placeholder={filterLabel}
                       value={filter}
                       onChange={(event) => {
                         setFilter(event.target.value);
@@ -235,41 +239,24 @@ function DesktopNav({
                     />
                   </div>
                 )}
-                {/* Lo único que se encoge: deja ver al menos dos carpetas (con dos o
-                    menos, todas) y el resto se desplaza dentro de la lista. */}
-                <div className={`relative mb-2 flex flex-col ${visible.length > 2 ? "min-h-22" : "shrink-0"}`}>
-                  <ul
+                {/* Lo único que se encoge: deja ver al menos dos elementos bajo su título
+                    (con dos o menos, todos) y el resto se desplaza aquí dentro. */}
+                <div className={`relative mb-2 flex flex-col ${visible.length > 2 ? "min-h-30" : "shrink-0"}`}>
+                  <div
                     ref={listRef}
-                    aria-labelledby={sharesLabelId}
-                    className={`flex min-h-0 flex-col gap-1 overflow-y-auto ${open ? "" : "scrollbar-none"}`}
+                    className={`flex min-h-0 flex-col overflow-y-auto ${open ? "" : "scrollbar-none"}`}
                   >
-                    {visible.map((share) => (
-                      <li key={share.id} className="min-w-0">
-                        <NavLink
-                          to={explorerHref(share.id)}
-                          className={ITEM}
-                          title={share.name}
-                          onContextMenu={folderMenu.openFor({
-                            shareId: share.id,
-                            path: "",
-                            name: share.name,
-                            canEdit: canEditShare(share),
-                          })}
-                        >
-                          <Icon>
-                            <Folder className="size-4" />
-                          </Icon>
-                          <ItemText open={open}>{share.name}</ItemText>
-                          {share.read_only && (
-                            <>
-                              {open && <Lock aria-hidden="true" className="size-3.5 shrink-0 text-muted" />}
-                              <span className="sr-only"> (solo lectura)</span>
-                            </>
-                          )}
-                        </NavLink>
-                      </li>
+                    {groups.map(({ title, icon, shown }) => (
+                      <ShareGroup
+                        key={title}
+                        title={title}
+                        icon={icon}
+                        shares={shown}
+                        open={open}
+                        openMenu={folderMenu.openFor}
+                      />
                     ))}
-                  </ul>
+                  </div>
                   {more && (
                     <span
                       aria-hidden="true"
@@ -279,13 +266,13 @@ function DesktopNav({
                   )}
                   {visible.length === 0 && (
                     <p role="status" className="px-3 py-2 text-sm text-muted">
-                      Ninguna carpeta coincide.
+                      {hasDisks ? "Ningún disco ni carpeta coincide." : "Ninguna carpeta coincide."}
                     </p>
                   )}
                 </div>
               </>
             )}
-            <ul className="flex shrink-0 flex-col gap-1">
+            <ul className="mt-1 flex shrink-0 flex-col gap-1 border-t border-line pt-3">
               <li>
                 <NavLink to="/transferencias" className={ITEM} title={hint("Transferencias")}>
                   <Icon>
@@ -346,6 +333,65 @@ function DesktopNav({
         {folderMenu.menu}
       </div>
     </nav>
+  );
+}
+
+/**
+ * «Discos» o «Carpetas» del menú. Contraído, una línea del mismo alto que el título.
+ * Sin resultados del filtro se oculta, sin desmontarse.
+ */
+function ShareGroup({
+  title,
+  icon: ShareIcon,
+  shares,
+  open,
+  openMenu,
+}: {
+  title: string;
+  icon: LucideIcon;
+  shares: Share[];
+  open: boolean;
+  openMenu: ReturnType<typeof useFolderMenu>["openFor"];
+}) {
+  const labelId = useId();
+  return (
+    <div hidden={shares.length === 0} className="relative shrink-0">
+      <span
+        id={labelId}
+        className={open ? "mt-3 mb-1 block px-3 pt-1 text-xs font-medium text-muted" : "sr-only"}
+      >
+        {title}
+      </span>
+      {!open && <span aria-hidden="true" className="mx-2 mt-5 mb-3.75 block h-px bg-line" />}
+      <ul aria-labelledby={labelId} className="flex flex-col gap-1">
+        {shares.map((share) => (
+          <li key={share.id} className="min-w-0">
+            <NavLink
+              to={explorerHref(share.id)}
+              className={ITEM}
+              title={share.name}
+              onContextMenu={openMenu({
+                shareId: share.id,
+                path: "",
+                name: share.name,
+                canEdit: canEditShare(share),
+              })}
+            >
+              <Icon>
+                <ShareIcon className="size-4" />
+              </Icon>
+              <ItemText open={open}>{share.name}</ItemText>
+              {share.read_only && (
+                <>
+                  {open && <Lock aria-hidden="true" className="size-3.5 shrink-0 text-muted" />}
+                  <span className="sr-only"> (solo lectura)</span>
+                </>
+              )}
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

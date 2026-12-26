@@ -22,7 +22,7 @@ y oscuro según el sistema y usable en el móvil.
 <details>
 <summary>Más capturas: Inicio, Mi cuenta (tokens MCP) y móvil</summary>
 <p>
-  <img src="docs/screenshots/inicio-claro.png" alt="Inicio con las tarjetas de las carpetas Documentos, Fotos y Películas" width="49%">
+  <img src="docs/screenshots/inicio-claro.png" alt="Inicio con Disco E y las carpetas Documentos, Fotos, Películas y Trabajo" width="49%">
   <img src="docs/screenshots/cuenta-oscuro.png" alt="Mi cuenta con el cambio de contraseña y dos tokens MCP" width="49%">
   <img src="docs/screenshots/movil-explorador-claro.png" alt="Explorador de Fotos en un teléfono" width="24%">
 </p>
@@ -30,7 +30,8 @@ y oscuro según el sistema y usable en el móvil.
 
 **Qué hace**
 
-- Navegación con ordenación, selección múltiple y migas de pan; carpetas de miles
+- Navegación con las carpetas en cuadrícula o en lista, ordenación, selección múltiple y
+  migas de pan; carpetas de miles
   de elementos (listado paginado y virtualizado).
 - Subida de archivos y carpetas (botón o arrastrar y soltar), **reanudable**
   (tus 1.0), con detección de conflictos antes de transferir.
@@ -43,8 +44,8 @@ y oscuro según el sistema y usable en el móvil.
 - Búsqueda por nombre sin distinguir mayúsculas ni acentos.
 - Usuarios y permisos por carpeta (`ninguno`, `ver`, `editar`) gestionados desde
   la web.
-- El admin elige en la web qué carpetas de tus discos se comparten, sin reiniciar, y ve
-  el espacio usado y libre de cada disco.
+- El admin elige en la web qué se comparte, sin reiniciar: discos enteros, carpetas suyas o
+  ambas cosas, cada una con sus permisos. Cada disco muestra su espacio libre.
 - Servidor MCP en `/mcp` con tokens personales.
 - Aviso al admin cuando hay una versión nueva, con los pasos para actualizar.
 
@@ -138,9 +139,12 @@ datos). No hay más volúmenes ni puertos.
   primer nivel se ignoran. Se detectan **al arrancar**: tras añadir o quitar un montaje,
   recrea el contenedor ([paso a paso](#añadir-una-carpeta-compartida)).
 - **Nada se comparte solo**: el admin añade en **Ajustes › Carpetas** un disco entero o
-  algunas de sus carpetas («shares»), sin reiniciar. Una carpeta no puede estar dentro de
-  otra ya añadida. Si dos se llaman igual, el nombre lleva también el disco: «Fotos
-  (Disco E)».
+  algunas de sus carpetas («shares»), sin reiniciar. Si dos se llaman igual, el nombre
+  lleva también el disco: «Fotos (Disco E)».
+- **Un disco y carpetas suyas se pueden compartir a la vez**, cada uno con sus permisos y
+  su papelera. Quien tiene acceso al disco ve todo lo que hay en él; quien solo lo tiene a
+  una carpeta, solo esa. Desde el disco no se puede renombrar, mover ni borrar una carpeta
+  que también se comparte aparte: antes, quítala en Ajustes.
 - **Quitar una carpeta no borra nada**: deja de verse para todos, y al volver a añadirla
   recupera sus permisos y su papelera.
 - **`:ro` = solo lectura para todos**, también para el admin: nadie puede subir,
@@ -165,8 +169,9 @@ datos). No hay más volúmenes ni puertos.
   dentro del disco: si la renombras fuera de Discodrilo, deja de estar disponible en el
   siguiente arranque, y otra que ocupe su nombre hereda sus permisos. Un share nuevo
   empieza sin acceso (`ninguno`) para todos los que no son admin.
-- La pantalla de Inicio muestra en cada carpeta el permiso, si es de solo lectura
-  y el espacio libre.
+- Inicio separa los discos, con su espacio libre y total, de las carpetas, que dicen en qué
+  disco están. Una carpeta montada aparte se reconoce como parte de su disco si este
+  también está montado.
 
 ### Añadir una carpeta compartida
 
@@ -234,7 +239,8 @@ elige a la persona y marca `ver` o `editar` en «Permisos».
 
 Para no repetir los dos primeros pasos con cada carpeta, monta el disco o la carpeta que
 las contiene (`-v /srv:/shares/Servidor`, o `-v 'D:\:/shares/Disco D'` en Windows) y
-elige después en la web cuáles se comparten.
+elige después en la web cuáles se comparten. En «Ajustes» › «Discos», «Añadir un disco» te
+escribe esa línea para copiarla.
 
 No se pierde nada al recrearlo: los archivos siguen en tus carpetas, y los usuarios y
 permisos en `discodrilo-data`. Eso sí, conserva esa línea y las de las demás carpetas.
@@ -421,7 +427,7 @@ la IP o el nombre de Tailscale), `mcp-remote` la rechaza salvo que añadas
 
 | Herramienta | Qué hace |
 |---|---|
-| `list_shares` | Carpetas compartidas a las que tienes acceso y tu nivel (`view`/`edit`). |
+| `list_shares` | Discos y carpetas compartidas a los que tienes acceso y tu nivel (`view`/`edit`). |
 | `list_dir` | Contenido de una carpeta, paginado y ordenable. |
 | `search` | Busca por nombre dentro de un share (hasta 200 resultados). |
 | `get_info` | Metadatos de un archivo o carpeta. |
@@ -597,6 +603,9 @@ la última actualización: bórrala cuando la versión nueva te funcione.
 **Al pasar a la 1.2.0.** No te saltes la copia de `/data`: la base de datos cambia y, sin
 ella, no puedes volver a la 1.1.2. Lo que ya compartías sigue igual. Lo que montes a partir
 de ahora no se comparte solo: añádelo en «Ajustes» › «Carpetas».
+
+**Al pasar de la 1.2.0 a la 1.2.1.** La base de datos no cambia y no hay que tocar los
+montajes.
 
 ## Copia de seguridad
 

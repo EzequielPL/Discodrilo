@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Entry } from "@/types/api";
+import { row, share } from "../../../tests/explorer";
 import { apiError, mockApi, renderApp, userMe, type MockReply } from "../../../tests/utils";
 import { pdfErrorMessage } from "./pdfErrors";
 import type { PdfDocument, PdfLoad, ScaleRequest } from "./pdfjs";
@@ -28,7 +29,7 @@ afterAll(() => {
 });
 
 const SHARES = {
-  shares: [{ id: "s1", name: "peliculas", access: "view", read_only: false, free_bytes: null }],
+  shares: [share("s1", "peliculas", { access: "view" })],
 };
 
 function file(path: string, extra: Partial<Entry> = {}): Entry {
@@ -50,7 +51,8 @@ const dir = (path: string) => file(path, { kind: "dir", size: null });
 const broken = (path: string) => file(path, { kind: "other", symlink: true, disabled: true });
 
 function page(entries: Entry[], next: string | null = null, total = entries.length): MockReply {
-  return { body: { path: "", entries, next_cursor: next, total } };
+  const folders = entries.filter((entry) => entry.kind === "dir").length;
+  return { body: { path: "", entries, next_cursor: next, total, folders } };
 }
 
 const ROOT = [
@@ -89,15 +91,6 @@ function captureDownloads() {
 
 async function viewer(name?: string) {
   return screen.findByRole("dialog", name ? { name } : undefined);
-}
-
-async function row(name: string) {
-  const grid = await screen.findByRole("grid");
-  const found = (await within(grid).findAllByRole("row")).find((item) =>
-    within(item).queryByText(name, { exact: true }),
-  );
-  if (!found) throw new Error(`Sin fila ${name}`);
-  return found;
 }
 
 function previewCalls(calls: ReturnType<typeof mockApi>["calls"]) {

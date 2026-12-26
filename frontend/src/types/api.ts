@@ -64,14 +64,22 @@ export interface NewUser {
   permissions: SharePermission[];
 }
 
+/** Un disco entero o una carpeta, aunque esté montada aparte (ADR 0034 §11). */
+export type ShareKind = "disk" | "folder";
+
 /** Carpeta añadida (RF-13), aunque ahora no esté disponible. */
 export interface AdminShare {
   id: string;
   name: string;
-  /** Disco (montaje de `/shares`) en el que está. */
+  kind: ShareKind;
+  /** Montaje de `/shares` del que sale. */
   mount: string;
-  /** Ruta dentro del disco ("" = el disco entero). */
+  /** Ruta dentro del montaje ("" = el montaje entero, que puede no ser un disco). */
   path: string;
+  /** Montaje del disco en el que está; null si es un disco o no se sabe. */
+  disk: string | null;
+  /** Ids de las que la contienen, de fuera adentro: quien las ve, la ve también. */
+  contained_in: string[];
   available: boolean;
   read_only: boolean;
   last_seen_at: string;
@@ -80,19 +88,20 @@ export interface AdminShare {
 /** Montaje de `/shares` («Discos»). Las cifras son null si no se conocen. */
 export interface Disk {
   mount: string;
+  kind: ShareKind;
+  /** Montaje del disco en el que está; null si es un disco o no se sabe. */
+  disk: string | null;
   read_only: boolean;
-  added: "none" | "folders" | "whole";
+  /** Se comparte entero. */
+  shared: boolean;
+  /** Cuántas carpetas suyas se comparten. */
+  folders: number;
   total_bytes: number | null;
   used_bytes: number | null;
   free_bytes: number | null;
 }
 
-export type FolderStatus =
-  | "available"
-  | "added"
-  | "contains_added"
-  | "inside_added"
-  | "unreadable";
+export type FolderStatus = "available" | "added" | "unreadable";
 
 /** Una carpeta de un disco y sus subcarpetas, para elegir qué se añade. */
 export interface FolderListing {
@@ -107,9 +116,16 @@ export interface FolderListing {
 export interface Share {
   id: string;
   name: string;
+  kind: ShareKind;
   access: "view" | "edit";
   read_only: boolean;
   free_bytes: number | null;
+  /** Tamaño del disco; null en una carpeta o si no se conoce. */
+  total_bytes: number | null;
+  /** Nombre del disco en el que está; null si es un disco o no se sabe. */
+  disk: string | null;
+  /** La más amplia de las visibles que la contiene, y dónde está en ella. */
+  inside: { share_id: string; path: string } | null;
 }
 
 export type EntryKind = "file" | "dir" | "other";
@@ -135,6 +151,8 @@ export interface EntryPage {
   entries: Entry[];
   next_cursor: string | null;
   total: number;
+  /** Cuántas son carpetas en total: van siempre las primeras. */
+  folders: number;
 }
 
 export interface SearchResult {

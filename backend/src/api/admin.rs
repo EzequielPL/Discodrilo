@@ -8,10 +8,10 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 
 use super::extract::{ApiJson, ApiQuery, Authenticated};
+use super::shares::KindBody;
 use crate::error::AppResult;
 use crate::permissions::{Level, Role};
-use crate::shares::admin::{self as shares_admin, DiskUse, FolderStatus};
-use crate::shares::Share;
+use crate::shares::admin::{self as shares_admin, FolderStatus};
 use crate::users::{self, NewUserInput, UserDetail};
 use crate::AppState;
 
@@ -208,16 +208,25 @@ pub async fn replace_permissions(
 pub struct AdminShare {
     id: String,
     name: String,
+    kind: KindBody,
     mount: String,
     path: String,
+    /// Disco en el que está, si se conoce.
+    disk: Option<String>,
+    /// Shares que lo contienen: su acceso incluye este.
+    contained_in: Vec<String>,
     available: bool,
     read_only: bool,
     last_seen_at: String,
 }
 
-impl From<Share> for AdminShare {
-    fn from(share: Share) -> Self {
+impl From<shares_admin::Detail> for AdminShare {
+    fn from(detail: shares_admin::Detail) -> Self {
+        let share = detail.share;
         Self {
+            kind: share.kind().into(),
+            disk: detail.disk,
+            contained_in: detail.contained_in,
             id: share.id,
             name: share.name,
             mount: share.mount,
@@ -273,9 +282,14 @@ pub async fn remove_share(
 #[derive(Serialize)]
 pub struct DiskBody {
     mount: String,
+    kind: KindBody,
+    /// Disco en el que está la carpeta montada, si se conoce.
+    disk: Option<String>,
     read_only: bool,
-    /// Qué se comparte de él.
-    added: &'static str,
+    /// Se comparte entero.
+    shared: bool,
+    /// Carpetas suyas que se comparten.
+    folders: usize,
     total_bytes: Option<u64>,
     used_bytes: Option<u64>,
     free_bytes: Option<u64>,
@@ -296,12 +310,11 @@ pub async fn list_disks(
             .into_iter()
             .map(|disk| DiskBody {
                 mount: disk.name,
+                kind: disk.kind.into(),
+                disk: disk.disk,
                 read_only: disk.read_only,
-                added: match disk.shared {
-                    DiskUse::Nothing => "none",
-                    DiskUse::Folders => "folders",
-                    DiskUse::Whole => "whole",
-                },
+                shared: disk.shared,
+                folders: disk.folders,
                 total_bytes: disk.space.map(|space| space.total),
                 used_bytes: disk.space.map(|space| space.used),
                 free_bytes: disk.space.map(|space| space.free),
@@ -337,8 +350,6 @@ fn status_name(status: FolderStatus) -> &'static str {
     match status {
         FolderStatus::Available => "available",
         FolderStatus::Added => "added",
-        FolderStatus::InsideAdded => "inside_added",
-        FolderStatus::ContainsAdded => "contains_added",
         FolderStatus::Unreadable => "unreadable",
     }
 }

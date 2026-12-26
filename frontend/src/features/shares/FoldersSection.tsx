@@ -5,7 +5,6 @@ import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { FileIcon } from "@/components/ui/FileIcon";
 import { Loading, QueryError, errorMessage } from "@/components/ui/QueryState";
 import { Section } from "@/components/ui/Section";
 import { useToast } from "@/components/ui/Toast";
@@ -14,8 +13,9 @@ import { useAdminShares } from "@/features/users/queries";
 import { api } from "@/lib/api";
 import type { AdminShare } from "@/types/api";
 import { AddFolderDialog } from "./AddFolderDialog";
-import { placeText } from "./place";
+import { locationText, placeText, quotedList } from "./place";
 import { useAddShare, useDisks, useRemoveShare } from "./queries";
+import { ShareIcon } from "./ShareIcon";
 
 /** «Carpetas» en Ajustes (RF-13): lo que se comparte, con añadir y quitar sin reiniciar. */
 export function FoldersSection() {
@@ -70,6 +70,7 @@ export function FoldersSection() {
       {removing && (
         <RemoveDialog
           share={removing}
+          shares={shares.data?.shares ?? []}
           onCancel={() => setRemoving(null)}
           onRemoved={() => {
             setRemoving(null);
@@ -84,7 +85,7 @@ export function FoldersSection() {
 
 /** Texto bajo el nombre y, si la carpeta no está disponible, el motivo en una insignia. */
 function describe(share: AdminShare, mounted: boolean | undefined): [string | null, string] {
-  if (share.available) return [null, share.path ? placeText(share) : "Disco entero"];
+  if (share.available) return [null, locationText(share)];
   // Sin la lista de discos no se sabe por qué falta.
   if (mounted === undefined) return ["No disponible", placeText(share)];
   return mounted
@@ -112,10 +113,11 @@ function FolderRow({
     onRecovered();
   });
   const [problem, detail] = describe(share, mounted);
+  const what = share.kind === "disk" ? "el disco" : "la carpeta";
 
   return (
     <li className="flex flex-wrap items-center gap-3 p-3">
-      <FileIcon name="folder" className="size-5 shrink-0" />
+      <ShareIcon kind={share.kind} />
       <div className="min-w-0 flex-1 basis-48">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="min-w-0 break-words font-medium">{share.name}</span>
@@ -137,7 +139,7 @@ function FolderRow({
         {mounted && !share.available && (
           <Button
             variant="secondary"
-            aria-label={`Reintentar abrir la carpeta ${share.name}`}
+            aria-label={`Reintentar abrir ${what} ${share.name}`}
             onClick={() => retry.mutate(share)}
             pending={retry.isPending}
             pendingLabel="Abriendo…"
@@ -147,7 +149,7 @@ function FolderRow({
         )}
         <Button
           variant="secondary"
-          aria-label={`Quitar la carpeta ${share.name}`}
+          aria-label={`Quitar ${what} ${share.name}`}
           onClick={onRemove}
         >
           Quitar
@@ -159,10 +161,13 @@ function FolderRow({
 
 function RemoveDialog({
   share,
+  shares,
   onCancel,
   onRemoved,
 }: {
   share: AdminShare;
+  /** Todo lo añadido, para saber qué la contiene y qué contiene. */
+  shares: AdminShare[];
   onCancel: () => void;
   onRemoved: () => void;
 }) {
@@ -173,10 +178,14 @@ function RemoveDialog({
     queryFn: () => api.allTrash({ limit: 1 }),
   });
   const inTrash = trash.data?.counts.find((item) => item.share_id === share.id)?.count ?? 0;
+  const names = (list: AdminShare[]) => list.map(({ name }) => name);
+  const outer = names(shares.filter(({ id, available }) => available && share.contained_in.includes(id)));
+  const inner = names(shares.filter(({ contained_in }) => contained_in.includes(share.id)));
+  const disk = share.kind === "disk";
   return (
     <ConfirmDialog
       title={`Quitar «${share.name}»`}
-      confirmLabel="Quitar carpeta"
+      confirmLabel={disk ? "Quitar disco" : "Quitar carpeta"}
       variant="primary"
       pending={remove.isPending}
       error={remove.isError ? errorMessage(remove.error) : null}
@@ -184,16 +193,30 @@ function RemoveDialog({
       onCancel={onCancel}
     >
       <div className="flex flex-col gap-3">
-        <p>Dejará de verse para todos los usuarios.</p>
+        {outer.length > 0 ? (
+          <p>
+            Dejará de salir en Inicio, pero quien tenga acceso a {quotedList(outer, "disjunction")}{" "}
+            la seguirá viendo ahí dentro.
+          </p>
+        ) : (
+          <p>Dejará de verse para todos los usuarios.</p>
+        )}
+        {inner.length > 0 && (
+          <p>
+            {inner.length === 1
+              ? `${quotedList(inner)}, que está dentro, sigue añadida.`
+              : `${quotedList(inner)}, que están dentro, siguen añadidas.`}
+          </p>
+        )}
         <p>
           No se borra nada: se conservan los archivos, los permisos y la papelera. Para
-          recuperarla, vuelve a añadirla.
+          {disk ? "recuperarlo, vuelve a añadirlo" : "recuperarla, vuelve a añadirla"}.
         </p>
-        <p>Las subidas en curso a esta carpeta no terminarán.</p>
+        <p>Las subidas en curso a {disk ? "este disco" : "esta carpeta"} no terminarán.</p>
         {inTrash > 0 && (
           <Alert tone="warning">
             Tiene {countText(inTrash)} en la papelera: no se {inTrash === 1 ? "podrá" : "podrán"}{" "}
-            restaurar hasta que vuelvas a añadirla.
+            restaurar hasta que vuelvas a {disk ? "añadirlo" : "añadirla"}.
           </Alert>
         )}
       </div>

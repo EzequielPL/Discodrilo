@@ -1,14 +1,29 @@
 import { screen, within } from "@testing-library/react";
-import type { Entry, EntryPage } from "@/types/api";
+import type { Entry, EntryPage, Share } from "@/types/api";
 import type { MockReply } from "./utils";
 
 // Datos y utilidades compartidas por las pruebas del explorador.
 
+export function share(id: string, name: string, extra: Partial<Share> = {}): Share {
+  return {
+    id,
+    name,
+    kind: "folder",
+    access: "edit",
+    read_only: false,
+    free_bytes: null,
+    total_bytes: null,
+    disk: null,
+    inside: null,
+    ...extra,
+  };
+}
+
 export const SHARES = {
   shares: [
-    { id: "s1", name: "peliculas", access: "edit", read_only: false, free_bytes: null },
-    { id: "s2", name: "archivos", access: "view", read_only: true, free_bytes: null },
-    { id: "s3", name: "copias", access: "edit", read_only: true, free_bytes: null },
+    share("s1", "peliculas"),
+    share("s2", "archivos", { access: "view", read_only: true }),
+    share("s3", "copias", { read_only: true }),
   ],
 };
 
@@ -33,8 +48,20 @@ export function dir(path: string, extra: Partial<Entry> = {}): Entry {
   return file(path, { kind: "dir", size: null, mime: null, ...extra });
 }
 
+/** Una página como las del servidor: las carpetas primero y su recuento. */
 export function page(entries: Entry[], extra: Partial<EntryPage> = {}): MockReply {
-  return { body: { path: "", entries, next_cursor: null, total: entries.length, ...extra } };
+  const folders = entries.filter((entry) => entry.kind === "dir");
+  const rest = entries.filter((entry) => entry.kind !== "dir");
+  return {
+    body: {
+      path: "",
+      entries: [...folders, ...rest],
+      next_cursor: null,
+      total: entries.length,
+      folders: folders.length,
+      ...extra,
+    },
+  };
 }
 
 /**
@@ -70,11 +97,10 @@ export function stubCompactScreen() {
   });
 }
 
-/** Filas de datos (sin la cabecera). */
+/** Tarjetas y filas de datos (sin la cabecera), en el orden del listado. */
 export async function dataRows() {
-  const grid = await screen.findByRole("grid");
-  await within(grid).findAllByRole("gridcell");
-  return within(grid)
+  await screen.findAllByRole("gridcell");
+  return screen
     .getAllByRole("row")
     .filter((row) => row.hasAttribute("data-index"));
 }

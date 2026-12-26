@@ -4,10 +4,10 @@
 
 use std::collections::HashSet;
 
-use super::access;
+use super::{access, ShareAccess};
 use crate::auth::Principal;
 use crate::error::{AppError, AppResult};
-use crate::filesystem::{Entry, EntryKind, FsError, SharePath};
+use crate::filesystem::{Entry, EntryKind, FsError, Location, SharePath};
 use crate::permissions::Capability;
 use crate::AppState;
 
@@ -45,6 +45,59 @@ pub(crate) fn item_path(raw: &str) -> AppResult<SharePath> {
     Ok(path)
 }
 
+/// Rechaza cambiar de sitio o borrar una carpeta que también se comparte por separado, o
+/// que contiene una: quien la tiene la perdería. Antes hay que quitarla (ADR 0034 §12).
+pub(crate) async fn ensure_not_shared(
+    state: &AppState,
+    access: &ShareAccess,
+    path: &SharePath,
+) -> AppResult<()> {
+    let base = access.share.location.clone();
+    let nested: Vec<(Location, String)> = state
+        .shares
+        .current()
+        .all()
+        .filter(|share| share.available)
+        .filter_map(|share| {
+            let name = share.location.inside(&base)?.last()?.clone();
+            Some((share.location.clone(), name))
+        })
+        .collect();
+    if nested.is_empty() {
+        return Ok(());
+    }
+    let path = path.clone();
+    let found = access
+        .run(move |root| {
+            let real = root.real_path(&path)?;
+            let folded = base.join(&real).folded();
+            if !nested
+                .iter()
+                .any(|(shared, _)| shared.folded().inside(&folded).is_some())
+            {
+                return Ok(None);
+            }
+            // Puede ser la misma con otras mayúsculas, u otra carpeta distinta.
+            let item = base.join(&root.exact_path(&real)?);
+            Ok(nested
+                .into_iter()
+                .find(|(shared, _)| shared.inside(&item).is_some())
+                .map(|(shared, name)| (shared == item, name)))
+        })
+        .await?;
+    match found {
+        None => Ok(()),
+        Some((true, _)) => Err(AppError::conflict(
+            "Esta carpeta también se comparte por separado. Antes, un administrador tiene \
+             que quitarla en Ajustes › Carpetas.",
+        )),
+        Some((false, name)) => Err(AppError::conflict(format!(
+            "Contiene «{name}», que también se comparte por separado. Antes, un \
+             administrador tiene que quitar esa carpeta en Ajustes › Carpetas."
+        ))),
+    }
+}
+
 /// Crea la carpeta `name` dentro de `parent` (`""` es la raíz).
 pub async fn create_folder(
     state: &AppState,
@@ -71,6 +124,7 @@ pub async fn rename(
 ) -> AppResult<Entry> {
     let access = access(state, principal, share_id, Capability::Modify).await?;
     let path = item_path(path)?;
+    ensure_not_shared(state, &access, &path).await?;
     let new_name = new_name.to_owned();
     access
         .run(move |root| {
@@ -102,13 +156,7 @@ pub async fn move_items(
     let mut outcomes = Vec::with_capacity(paths.len());
     for raw in paths {
         let result = match item_path(raw) {
-            Ok(path) => {
-                let destination = destination.clone();
-                access
-                    .run(move |root| root.move_to(&path, &destination))
-                    .await
-                    .map(|moved| moved.to_string())
-            }
+            Ok(path) => move_one(state, &access, path, destination.clone()).await,
             Err(error) => Err(error),
         };
         outcomes.push(ItemOutcome {
@@ -117,6 +165,19 @@ pub async fn move_items(
         });
     }
     Ok(outcomes)
+}
+
+async fn move_one(
+    state: &AppState,
+    access: &ShareAccess,
+    path: SharePath,
+    destination: SharePath,
+) -> AppResult<String> {
+    ensure_not_shared(state, access, &path).await?;
+    let moved = access
+        .run(move |root| root.move_to(&path, &destination))
+        .await?;
+    Ok(moved.to_string())
 }
 
 /// Borra definitivamente varios elementos sin pasar por la papelera (solo admin,
@@ -132,7 +193,7 @@ pub async fn delete_permanently(
     let mut outcomes = Vec::with_capacity(paths.len());
     for raw in paths {
         let result = match item_path(raw) {
-            Ok(path) => access.run(move |root| root.delete_permanently(&path)).await,
+            Ok(path) => delete_one(state, &access, path).await,
             Err(error) => Err(error),
         };
         if result.is_ok() {
@@ -144,6 +205,11 @@ pub async fn delete_permanently(
         });
     }
     Ok(outcomes)
+}
+
+async fn delete_one(state: &AppState, access: &ShareAccess, path: SharePath) -> AppResult<()> {
+    ensure_not_shared(state, access, &path).await?;
+    access.run(move |root| root.delete_permanently(&path)).await
 }
 
 #[cfg(test)]

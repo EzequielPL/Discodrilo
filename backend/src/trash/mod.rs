@@ -17,7 +17,7 @@ use crate::db::{self, Db};
 use crate::error::{AppError, AppResult};
 use crate::filesystem::{EntryKind, FsError, PathError, SharePath, ShareRoot};
 use crate::permissions::{check, Capability, Level};
-use crate::shares::manage::{item_path, validate_batch, ItemOutcome};
+use crate::shares::manage::{ensure_not_shared, item_path, validate_batch, ItemOutcome};
 use crate::shares::{access, accessible_ids, ShareAccess};
 use crate::AppState;
 
@@ -163,6 +163,7 @@ async fn delete_one(
     access: &ShareAccess,
     path: SharePath,
 ) -> AppResult<String> {
+    ensure_not_shared(state, access, &path).await?;
     let probe = path.clone();
     let (entry_type, real_path) = access
         .run(move |root| {

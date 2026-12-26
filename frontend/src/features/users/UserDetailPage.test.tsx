@@ -3,8 +3,8 @@ import { adminMe, apiError, mockApi, renderApp } from "../../../tests/utils";
 
 const shares = {
   shares: [
-    { id: "s1", name: "peliculas", mount: "peliculas", path: "", available: true, read_only: false, last_seen_at: "2026-12-06T10:00:00Z" },
-    { id: "s2", name: "archivos", mount: "Disco E", path: "archivos", available: false, read_only: true, last_seen_at: "2026-11-01T10:00:00Z" },
+    { id: "s1", name: "peliculas", kind: "folder", mount: "peliculas", path: "", disk: null, contained_in: [], available: true, read_only: false, last_seen_at: "2026-12-06T10:00:00Z" },
+    { id: "s2", name: "archivos", kind: "folder", mount: "Disco E", path: "archivos", disk: "Disco E", contained_in: [], available: false, read_only: true, last_seen_at: "2026-11-01T10:00:00Z" },
   ],
 };
 
@@ -57,6 +57,95 @@ describe("Admin › Usuario", () => {
         { share_id: "s1", level: "view" },
         { share_id: "s2", level: "edit" },
       ],
+    });
+  });
+
+  describe("un permiso alcanza lo de dentro (ADR 0034 §12)", () => {
+    const share = (id: string, name: string, extra: object = {}) => ({
+      id,
+      name,
+      kind: "folder",
+      mount: "Disco D",
+      path: name,
+      disk: "Disco D",
+      contained_in: ["d1"],
+      available: true,
+      read_only: false,
+      last_seen_at: "2026-12-06T10:00:00Z",
+      ...extra,
+    });
+    const discoD = share("d1", "Disco D", { kind: "disk", path: "", disk: null, contained_in: [] });
+
+    async function matrix(list: object[]) {
+      const api = mockApi({
+        "GET /me": { body: adminMe },
+        "GET /admin/users/u2": { body: { ...baseUser, permissions: [] } },
+        "GET /admin/shares": { body: { shares: list } },
+        "PUT /admin/users/u2/permissions": { status: 204 },
+      });
+      renderApp("/admin/usuarios/u2");
+      await screen.findByRole("list", { name: "Permisos por carpeta" });
+      const group = (name: string) => screen.getByRole("radiogroup", { name });
+      const choose = (name: string, level: string) =>
+        fireEvent.click(within(group(name)).getByRole("radio", { name: level }));
+      return { ...api, group, choose };
+    }
+
+    test("los discos van primero, con su icono, y las carpetas dicen el suyo", async () => {
+      const { group } = await matrix([share("s1", "peliculas"), discoD]);
+      const [disk, folder] = within(
+        screen.getByRole("list", { name: "Permisos por carpeta" }),
+      ).getAllByRole("listitem");
+      expect(disk).toHaveTextContent("Disco D");
+      expect(disk!.querySelector("[data-icon='disk']")).toBeInTheDocument();
+      expect(folder!.querySelector("[data-icon='folder']")).toBeInTheDocument();
+      expect(folder).toHaveTextContent("En Disco D");
+      // Sin permiso no hay nada que avisar.
+      expect(group("Disco D")).toHaveAccessibleDescription("Disco");
+      expect(group("peliculas")).toHaveAccessibleDescription("En Disco D");
+    });
+
+    test("dar un disco avisa de lo que incluye y de quién ya entra por él", async () => {
+      const { group, choose, calls } = await matrix([
+        discoD,
+        share("s1", "peliculas"),
+        share("s2", "fotos"),
+      ]);
+      choose("Disco D", "Editar");
+      expect(
+        screen.getByText("Incluye todo lo que hay dentro, también «peliculas» y «fotos»."),
+      ).toBeVisible();
+      expect(group("Disco D")).toHaveAccessibleDescription(/también «peliculas» y «fotos»/);
+      expect(group("peliculas")).toHaveAccessibleDescription(
+        "En Disco D Ya tiene acceso por Disco D: Editar.",
+      );
+      // Con menos que el disco sigue valiendo el del disco; con lo mismo, sobra decirlo.
+      choose("peliculas", "Ver");
+      expect(group("peliculas")).toHaveAccessibleDescription(/Ya tiene acceso por Disco D: Editar/);
+      choose("peliculas", "Editar");
+      expect(group("peliculas")).toHaveAccessibleDescription("En Disco D");
+      // El aviso no cambia los permisos propios.
+      choose("peliculas", "Ninguno");
+      fireEvent.click(screen.getByRole("button", { name: "Guardar permisos" }));
+      await screen.findByText("Permisos guardados.");
+      expect(calls.find((call) => call.method === "PUT")?.body).toEqual({
+        permissions: [
+          { share_id: "d1", level: "edit" },
+          { share_id: "s1", level: "none" },
+          { share_id: "s2", level: "none" },
+        ],
+      });
+    });
+
+    test("un disco sin nada compartido dentro lo dice; una carpeta suelta no", async () => {
+      const { group, choose } = await matrix([
+        discoD,
+        share("s1", "fotos", { disk: "Disco E", contained_in: [] }),
+      ]);
+      choose("Disco D", "Ver");
+      expect(group("Disco D")).toHaveAccessibleDescription("Disco Incluye todas sus carpetas.");
+      choose("fotos", "Ver");
+      expect(group("fotos")).toHaveAccessibleDescription("En Disco E");
     });
   });
 

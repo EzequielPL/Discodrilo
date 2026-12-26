@@ -4,7 +4,10 @@ import { adminMe, mockApi, renderApp, userMe } from "../../../tests/utils";
 
 const DISK: Disk = {
   mount: "Disco E",
-  added: "none",
+  kind: "disk",
+  disk: null,
+  shared: false,
+  folders: 0,
   read_only: false,
   total_bytes: null,
   used_bytes: null,
@@ -36,7 +39,7 @@ describe("Bienvenida › carpetas", () => {
       "GET /me": { body: adminMe },
       "GET /shares": { body: { shares: [] } },
       "GET /admin/disks": () => ({
-        body: { disks: [{ ...DISK, added: added ? "whole" : "none" }] },
+        body: { disks: [{ ...DISK, shared: added }] },
       }),
       "GET /admin/folders": {
         body: { mount: "Disco E", path: "", status: "available", truncated: false, folders: [] },
@@ -55,7 +58,7 @@ describe("Bienvenida › carpetas", () => {
       await screen.findByText("Se añadió «Disco E». Da acceso desde «Usuarios»."),
     ).toBeInTheDocument();
     // Vuelve a la lista de discos, por si se quiere añadir otra.
-    await waitFor(() => expect(screen.getByRole("button", { name: /Ya añadido/ })).toBeDisabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: /Ya añadido/ })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     await waitFor(() => expect(location()).toBe("/"));
   });

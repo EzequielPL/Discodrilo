@@ -53,8 +53,8 @@ share, separadas por `/`; `""` es la raíz.
 
 | Herramienta | Entrada | Resultado |
 |---|---|---|
-| `list_shares` | `{}` | Como `GET /shares`: `{shares: [{id, name, access, read_only, free_bytes}]}`. |
-| `list_dir` | `{share_id, path?, sort?, order?, limit?, cursor?}` (`limit` es un entero) | Como `GET /shares/{id}/entries`: `{path, entries, next_cursor, total}`. |
+| `list_shares` | `{}` | Como `GET /shares`: `{shares: [{id, name, kind: disk \| folder, access, read_only, free_bytes, total_bytes, disk, inside: {share_id, path} \| null}]}`. |
+| `list_dir` | `{share_id, path?, sort?, order?, limit?, cursor?}` (`limit` es un entero) | Como `GET /shares/{id}/entries`: `{path, entries, next_cursor, total, folders}`. |
 | `search` | `{share_id, query}` | Como `GET /shares/{id}/search`: `{query, results (máx. 200), truncated, limit_reason: count \| timeout \| null}`. |
 | `get_info` | `{share_id, path?}` | Como `GET /shares/{id}/info`: la entrada. |
 | `read_file` | `{share_id, path}` | Texto plano (no JSON): el contenido UTF-8 o el texto extraído del PDF. Si el texto del PDF se cortó, un segundo bloque de texto lo avisa. |
@@ -104,6 +104,7 @@ declaran `outputSchema`. Las de lectura llevan `readOnlyHint: true`.
 | PDF cifrado (también solo con contraseña de propietario), sin texto extraíble (sin OCR), dañado, o cuya extracción falla, agota el tiempo o la memoria; binario | `UNSUPPORTED_FILE_TYPE`, con mensaje que distingue el caso |
 | Archivo de más de 1 MB en `read_file`; más de 10 MB decodificados en `write_file` | `PAYLOAD_TOO_LARGE` |
 | `write_file` sobre un archivo existente sin `overwrite: true`; sobre una carpeta o symlink aunque haya `overwrite` | `CONFLICT` |
+| `rename`, `move` o `delete` de una carpeta que también se comparte por separado, o que contiene una | `CONFLICT` |
 | `write_file` con la carpeta padre inexistente | `NOT_FOUND` |
 | `write_file` con base64 inválido, nombre excluido u oculto | `INVALID_INPUT` |
 | Nombre nuevo con `\`, `/` o `.` inicial | `INVALID_INPUT` |

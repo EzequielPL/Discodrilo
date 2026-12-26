@@ -2,29 +2,25 @@ import { ChevronRight, HardDrive } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { FileIcon } from "@/components/ui/FileIcon";
 import { errorMessage } from "@/components/ui/QueryState";
 import { crumbs } from "@/features/explorer/paths";
 import { ApiError } from "@/lib/api";
 import type { AdminShare, Disk, FolderStatus } from "@/types/api";
 import { placeName, placeText } from "./place";
 import { useAddShare, useDisks, useFolders, type Place } from "./queries";
+import { ShareIcon } from "./ShareIcon";
 
 const GONE = "Esta carpeta ya no existe. Elige otra.";
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
 
 /** Por qué no se puede añadir la carpeta abierta; null si se puede. */
-function blockedReason(place: Place, status: FolderStatus): string | null {
+function blockedReason(place: Place, status: FolderStatus, disk: boolean): string | null {
   const name = `«${placeName(place)}»`;
   switch (status) {
     case "available":
       return null;
-    case "contains_added":
-      return `No puedes añadir ${name} ${place.path ? "" : "entero "}porque contiene carpetas añadidas. Elige otra carpeta o quita antes esas.`;
     case "added":
-      return `${name} ya está añadida.`;
-    case "inside_added":
-      return `${name} está dentro de una carpeta ya añadida.`;
+      return `${name} ya está ${disk ? "añadido entero" : "añadida"}. Puedes añadir aparte una de sus carpetas.`;
     case "unreadable":
       return `El servidor no tiene permiso para leer ${name}.`;
   }
@@ -33,17 +29,19 @@ function blockedReason(place: Place, status: FolderStatus): string | null {
 /** Lo que se dice de cada carpeta de la lista: su estado o por qué no se puede abrir. */
 const FOLDER_NOTES: Record<FolderStatus, string> = {
   available: "",
-  contains_added: "Contiene una carpeta añadida",
   added: "Ya añadida",
-  inside_added: "Dentro de una carpeta añadida",
   unreadable: "Sin permiso de lectura",
 };
 
-function diskNote(disk: Disk): string {
-  if (disk.added === "whole") return "Ya añadido";
+function diskNote({ kind, disk, shared, folders, read_only }: Disk): string {
   return [
-    disk.added === "folders" && "Contiene carpetas añadidas",
-    disk.read_only && "Solo lectura",
+    disk && `En ${disk}`,
+    shared
+      ? kind === "disk"
+        ? "Ya añadido"
+        : "Ya añadida"
+      : folders > 0 && "Contiene carpetas añadidas",
+    read_only && "Solo lectura",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -57,8 +55,9 @@ interface FolderPickerProps {
 
 /**
  * Elegir qué se comparte (RF-13): la lista de discos y, dentro, sus carpetas, con las
- * migas de «Mover a…». Se añade la carpeta abierta y el botón la nombra. La usan el
- * diálogo de Ajustes y el primer arranque.
+ * migas de «Mover a…». Se añade la carpeta abierta y el botón la nombra. Lo ya añadido
+ * también se abre, para elegir algo de dentro. La usan el diálogo de Ajustes y el primer
+ * arranque.
  */
 export function FolderPicker({ onAdded, secondary }: FolderPickerProps) {
   const [place, setPlace] = useState<Place | null>(null);
@@ -91,7 +90,12 @@ export function FolderPicker({ onAdded, secondary }: FolderPickerProps) {
   // Un 404 al recargar vale más que la lista guardada.
   const failed = listing.isError && (!listing.data || isMissing(listing.error));
   const status = failed ? undefined : folders.data?.status;
-  const reason = place && status ? blockedReason(place, status) : null;
+  // Una carpeta montada aparte sale en la lista de discos, pero no lo es.
+  const disk =
+    !!place &&
+    !place.path &&
+    disks.data?.disks.find(({ mount }) => mount === place.mount)?.kind === "disk";
+  const reason = place && status ? blockedReason(place, status, disk) : null;
 
   const trail: { name: string; place: Place | null }[] = [{ name: "Discos", place: null }];
   if (place) {
@@ -138,10 +142,9 @@ export function FolderPicker({ onAdded, secondary }: FolderPickerProps) {
           {list.map((disk) => (
             <PickerRow
               key={disk.mount}
-              icon={<HardDrive aria-hidden="true" className="size-4 shrink-0 text-muted" />}
+              icon={<ShareIcon kind={disk.kind} className="size-4" />}
               name={disk.mount}
               note={diskNote(disk)}
-              disabled={disk.added === "whole"}
               onOpen={() => open({ mount: disk.mount, path: "" })}
             />
           ))}
@@ -158,10 +161,10 @@ export function FolderPicker({ onAdded, secondary }: FolderPickerProps) {
             {list.map((folder) => (
               <PickerRow
                 key={folder.path}
-                icon={<FileIcon name="folder" className="size-4 shrink-0" />}
+                icon={<ShareIcon kind="folder" className="size-4" />}
                 name={folder.name}
                 note={FOLDER_NOTES[folder.status]}
-                disabled={folder.status !== "available" && folder.status !== "contains_added"}
+                disabled={folder.status === "unreadable"}
                 onOpen={() => open({ mount: place.mount, path: folder.path })}
               />
             ))}
@@ -227,7 +230,7 @@ export function FolderPicker({ onAdded, secondary }: FolderPickerProps) {
           status && (
             <p>
               Se añadirá: <span className="font-medium">«{placeText(place)}»</span>
-              {!place.path && <span className="text-muted"> (disco entero)</span>}
+              {disk && <span className="text-muted"> (disco entero)</span>}
             </p>
           )
         )}
@@ -260,13 +263,13 @@ function PickerRow({
   icon,
   name,
   note,
-  disabled,
+  disabled = false,
   onOpen,
 }: {
   icon: ReactNode;
   name: string;
   note: string;
-  disabled: boolean;
+  disabled?: boolean;
   onOpen: () => void;
 }) {
   return (
@@ -278,11 +281,12 @@ function PickerRow({
         className="group flex min-h-11 w-full items-center gap-3 px-3 py-1.5 text-left text-sm hover:bg-selection disabled:cursor-not-allowed disabled:hover:bg-transparent"
       >
         {/* Se atenúa sin tocar el motivo, que hay que poder leer. */}
-        <span className="flex min-w-0 flex-1 items-center gap-3 group-disabled:opacity-50">
-          {icon}
-          <span className="truncate">{name}</span>
+        <span className="flex shrink-0 group-disabled:opacity-50">{icon}</span>
+        {/* En móvil el motivo va debajo, para no recortar el nombre. */}
+        <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
+          <span className="min-w-0 flex-1 truncate group-disabled:opacity-50">{name}</span>
+          {note && <span className="text-xs text-muted sm:max-w-1/2 sm:text-right">{note}</span>}
         </span>
-        {note && <span className="max-w-1/2 text-right text-xs text-muted">{note}</span>}
         {!disabled && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />}
       </button>
     </li>

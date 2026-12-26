@@ -27,8 +27,9 @@ import { countText } from "./BatchSummary";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { ContextMenu, EntryContextMenu, menuOffset, type MenuItem, type MenuPoint } from "./ContextMenu";
 import { DeleteDialog } from "./DeleteDialog";
-import { EntryGrid } from "./EntryGrid";
+import { EntryListing } from "./EntryListing";
 import { EntryMenu, type EntryAction } from "./EntryMenu";
+import { useFolderView, type FolderViewMode } from "./folderView";
 import { MoveDialog } from "./MoveDialog";
 import { NameDialog } from "./NameDialog";
 import { EmptyFolder, ExplorerError, ListingSkeleton } from "./ExplorerStates";
@@ -36,6 +37,7 @@ import { useCompactLayout } from "./hooks";
 import { arrivalFocus, explorerHref, pathFromPathname, splitPath, type Arrival } from "./paths";
 import { SelectionBar, Toolbar, type EditHandlers } from "./Toolbar";
 import { useDownloads } from "./useDownloads";
+import { ViewSwitch } from "./ViewSwitch";
 
 /** `/s/:shareId/*`: la ruta dentro del share sale del pathname, segmento a segmento. */
 export function ExplorerRoute() {
@@ -74,6 +76,7 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
     );
   }, []);
 
+  const [view, setView] = useFolderView();
   const downloads = useDownloads(shareId);
 
   function openFolder(target: string) {
@@ -105,6 +108,7 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
             shareId={shareId}
             shareName={shareName}
             path={path}
+            kind={share?.kind}
             canEdit={share !== undefined && canEditShare(share)}
             compact={compact}
           />
@@ -143,6 +147,8 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
         sort={sort.key}
         order={sort.order}
         onSort={onSort}
+        view={view}
+        onViewChange={setView}
         compact={compact}
         downloads={downloads}
         onOpenFolder={openFolder}
@@ -164,6 +170,8 @@ interface FolderViewProps {
   sort: SortKey;
   order: SortOrder;
   onSort: (key: SortKey) => void;
+  view: FolderViewMode;
+  onViewChange: (view: FolderViewMode) => void;
   compact: boolean;
   downloads: ReturnType<typeof useDownloads>;
   onOpenFolder: (path: string) => void;
@@ -192,6 +200,8 @@ function FolderView({
   sort,
   order,
   onSort,
+  view,
+  onViewChange,
   compact,
   downloads,
   onOpenFolder,
@@ -213,6 +223,7 @@ function FolderView({
     [listing.data],
   );
   const total = listing.data?.pages[0]?.total ?? entries.length;
+  const folders = listing.data?.pages[0]?.folders ?? 0;
   const loaded = listing.data !== undefined;
 
   useEffect(() => {
@@ -349,7 +360,14 @@ function FolderView({
   }
 
   function activeRow() {
-    return listRef.current?.querySelector<HTMLElement>('[role="row"][tabindex="0"]') ?? null;
+    return listRef.current?.querySelector<HTMLElement>('[role="row"][data-active]') ?? null;
+  }
+
+  /** Desde el menú «⋯» (móvil): lo mismo que la pulsación larga. */
+  function toggleSelected({ path: target }: Entry) {
+    const next = new Set(selection);
+    if (!next.delete(target)) next.add(target);
+    setSelection(next);
   }
 
   /** Limpia la selección y devuelve el foco a la fila activa (el botón desaparece). */
@@ -400,6 +418,7 @@ function FolderView({
     // El diálogo que se abre a continuación devolverá el foco al botón «⋯».
     anchor.focus();
     if (action === "open") open(entry);
+    else if (action === "select") toggleSelected(entry);
     else if (action === "download") downloads.downloadFile(entry.path);
     else if (action === "rename") startRename(entry);
     else if (action === "move") startMove([entry]);
@@ -414,7 +433,7 @@ function FolderView({
   /**
    * Clic derecho sobre una fila de la selección: el menú actúa sobre toda ella
    * (como en un explorador de escritorio). Sobre otra fila, solo sobre esa, que
-   * EntryGrid deja como única seleccionada.
+   * useEntryList deja como única seleccionada.
    */
   function openContextMenu(entry: Entry, offset: MenuPoint, row: HTMLElement) {
     const targets = selection.has(entry.path) ? selectedEntries : [entry];
@@ -422,7 +441,7 @@ function FolderView({
   }
 
   /**
-   * Clic derecho sobre la cabecera de columnas o la carpeta vacía (§94): con algo
+   * Clic derecho sobre la cabecera de columnas, un hueco o la carpeta vacía (§94): con algo
    * seleccionado, el menú de la selección; si no, el de la carpeta abierta.
    */
   function openFolderMenu(event: MouseEvent<HTMLElement>) {
@@ -455,7 +474,7 @@ function FolderView({
     } else if (action === "download") download(targets);
     else if (action === "rename") startRename(first);
     else if (action === "move") startMove(targets);
-    else startDelete(targets);
+    else if (action === "delete") startDelete(targets);
   }
 
   const closeContextMenu = useCallback(
@@ -537,8 +556,10 @@ function FolderView({
             pending={uploadFlow.pending}
           />
         }
+        viewSwitch={total > 0 && <ViewSwitch view={view} onChange={onViewChange} />}
       />
-      {compact && entries.length > 0 && (
+      {/* También en escritorio si solo hay tarjetas: no hay cabeceras de columna. */}
+      {entries.length > 0 && (compact || (view === "cuadricula" && folders === total)) && (
         <CompactSort sort={sort} order={order} onSort={onSort} />
       )}
       {listing.isFetchNextPageError && (
@@ -566,10 +587,12 @@ function FolderView({
           }
         />
       ) : (
-        <EntryGrid
-          label={`Contenido de ${folderName}`}
+        <EntryListing
+          folderName={folderName}
+          view={view}
           entries={entries}
           total={total}
+          folders={folders}
           selection={selection}
           onSelectionChange={setSelection}
           sort={sort}
@@ -583,7 +606,7 @@ function FolderView({
           onKeyCommand={canEdit ? onKeyCommand : undefined}
           onRowMenu={compact ? (entry, anchor) => setMenu({ entry, anchor }) : undefined}
           onRowContextMenu={compact ? undefined : openContextMenu}
-          onHeaderContextMenu={openFolderMenu}
+          onFolderContextMenu={openFolderMenu}
           focusPath={focusPath}
           onFocusHandled={clearFocusPath}
           highlightPath={highlightPath}
@@ -651,6 +674,7 @@ function FolderView({
       {menu && (
         <EntryMenu
           entry={menu.entry}
+          selected={selection.has(menu.entry.path)}
           canEdit={canEdit}
           onAction={onMenuAction}
           onClose={closeMenu}
@@ -686,6 +710,7 @@ function FolderView({
         <MoveDialog
           shareId={shareId}
           shareName={shareName}
+          shareKind={share?.kind}
           currentPath={path}
           entries={dialog.entries}
           onClose={() => setDialog(null)}
@@ -708,7 +733,7 @@ function FolderView({
   );
 }
 
-/** Ordenación en móvil, donde no hay cabeceras de columna. */
+/** Ordenación donde no hay cabeceras de columna: en móvil y con solo tarjetas. */
 function CompactSort({
   sort,
   order,
@@ -720,14 +745,14 @@ function CompactSort({
 }) {
   return (
     <div className="flex items-center gap-2 text-sm">
-      <label htmlFor="orden-movil" className="text-muted">
+      <label htmlFor="orden-carpeta" className="text-muted">
         Ordenar por
       </label>
       <select
-        id="orden-movil"
+        id="orden-carpeta"
         value={sort}
         onChange={(event) => onSort(event.target.value as SortKey)}
-        className="min-h-11 rounded-sm border border-control bg-surface px-2 text-fg"
+        className="min-h-11 rounded-sm border border-control bg-surface px-2 sm:min-h-10 text-fg"
       >
         {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
           <option key={key} value={key}>
@@ -738,7 +763,7 @@ function CompactSort({
       <button
         type="button"
         onClick={() => onSort(sort)}
-        className="min-h-11 rounded-sm border border-line bg-surface px-3 text-fg"
+        className="min-h-11 rounded-sm border border-line bg-surface px-3 text-fg sm:min-h-10"
       >
         {order === "asc" ? "Ascendente" : "Descendente"}
       </button>

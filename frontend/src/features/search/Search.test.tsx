@@ -1,10 +1,11 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Entry } from "@/types/api";
+import { share } from "../../../tests/explorer";
 import { adminMe, apiError, mockApi, renderApp, userMe, type MockReply } from "../../../tests/utils";
 
 const SHARES = [
-  { id: "s1", name: "peliculas", access: "edit", read_only: false, free_bytes: null },
-  { id: "s2", name: "archivos", access: "view", read_only: true, free_bytes: null },
+  share("s1", "peliculas"),
+  share("s2", "archivos", { access: "view", read_only: true }),
 ];
 const KEY = `discodrilo:busquedas:${userMe.id}`;
 
@@ -34,7 +35,7 @@ interface Options {
 }
 
 function setup(route = "/", { shares = SHARES, me = userMe, replies = {} }: Options = {}) {
-  const empty = { body: { path: "", entries: [], next_cursor: null, total: 0 } };
+  const empty = { body: { path: "", entries: [], next_cursor: null, total: 0, folders: 0 } };
   const { calls, fetchMock } = mockApi({
     "GET /me": { body: me },
     "GET /shares": { body: { shares } },
@@ -428,5 +429,34 @@ describe("Buscador › historial", () => {
     type("uno");
     fireEvent.submit(screen.getByRole("search"));
     expect(await screen.findByRole("list", { name: "Resultados" })).toBeInTheDocument();
+  });
+});
+
+describe("Buscador › un disco y una carpeta de dentro", () => {
+  test("lo que está en los dos sale una vez, en la de dentro, y el recuento cuadra", async () => {
+    const results = (paths: string[]) => ({
+      body: { query: "x", results: paths.map(file), truncated: false, limit_reason: null },
+    });
+    setup("/", {
+      shares: [
+        share("s1", "disco1", { kind: "disk" }),
+        share("s2", "series", { inside: { share_id: "s1", path: "Media/Series" } }),
+      ],
+      replies: {
+        s1: results(["uno.txt", "Media/Series/uno-2.txt"]),
+        s2: results(["uno-2.txt"]),
+      },
+    });
+    await open();
+    type("uno");
+    expect(await screen.findByText("2 resultados.")).toBeInTheDocument();
+    const items = (name: string) =>
+      within(screen.getByRole("list", { name }))
+        .getAllByRole("listitem")
+        .map((item) => item.querySelector(".font-medium")?.textContent);
+    expect(items("disco1")).toEqual(["uno.txt"]);
+    expect(items("series")).toEqual(["uno-2.txt"]);
+    const heading = screen.getByRole("heading", { level: 2, name: "disco1" });
+    expect(heading.querySelector("[data-icon='disk']")).not.toBeNull();
   });
 });

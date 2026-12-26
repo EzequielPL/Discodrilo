@@ -1,0 +1,227 @@
+// Vistas de las carpetas y selección sin casillas (ADR 0027 §103): tarjetas o lista,
+// con los archivos siempre en tabla.
+
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import {
+  explorerUrl,
+  isMobile,
+  longPress,
+  row,
+  shareId,
+  testFolder,
+  useView,
+} from "../support/api";
+import { expectNoSeriousViolations } from "../support/axe";
+import { authFile } from "../support/entorno";
+
+test.use({ storageState: authFile("editora") });
+
+const VIEWS = ["cuadricula", "lista"] as const;
+const FOLDERS = ["1 enero", "2 febrero", "3 marzo", "4 abril"];
+
+const view = (page: Page) => page.getByRole("radiogroup", { name: "Vista" });
+const grid = (page: Page, name: string) => page.getByRole("grid", { name, exact: true });
+const mark = (target: Locator) => target.locator('[data-icon="selected"]');
+
+/** Carpeta propia con las subcarpetas `folders` y dos archivos. */
+function mixedFolder(info: TestInfo, base: string, folders = FOLDERS) {
+  const folder = testFolder(info, base, { "5 a.txt": "a\n", "6 b.txt": "b\n" });
+  for (const name of folders) mkdirSync(join(folder.dir, name), { recursive: true });
+  return folder;
+}
+
+/** Lo seleccionado es justo `names`, y se nota: marca en las carpetas y casilla en los archivos. */
+async function expectSelected(page: Page, names: string[]) {
+  await expect(page.locator('[role="row"][aria-selected="true"]')).toHaveCount(names.length);
+  for (const name of names) {
+    const target = row(page, name);
+    await expect(target).toHaveAttribute("aria-selected", "true");
+    if (name.endsWith(".txt")) await expect(target.getByRole("checkbox")).toBeChecked();
+    else await expect(mark(target)).toBeVisible();
+  }
+  const folders = names.filter((name) => !name.endsWith(".txt"));
+  await expect(page.locator('[data-icon="selected"]')).toHaveCount(folders.length);
+}
+
+async function expectNoOverflow(page: Page, screen: string) {
+  const over = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(over, `${screen} no desborda`).toBeLessThanOrEqual(0);
+}
+
+test("cuadrícula al empezar, «Ver las N carpetas» y la vista elegida se recuerda", async ({
+  page,
+}, info) => {
+  const names = Array.from({ length: 10 }, (_, i) => `carpeta ${String(i + 1).padStart(2, "0")}`);
+  const folder = mixedFolder(info, "vistas", names);
+  const other = mixedFolder(info, "vistas-otra");
+  mkdirSync(join(folder.dir, names[0], "dentro"), { recursive: true });
+  const id = await shareId();
+  await page.goto(explorerUrl(id, folder.path));
+
+  await expect(view(page).getByRole("radio", { name: "Cuadrícula" })).toBeChecked();
+  const cards = grid(page, `Carpetas de ${folder.name}`);
+  const files = grid(page, `Archivos de ${folder.name}`);
+  const limit = isMobile(info) ? 4 : 8;
+  await expect(cards.getByRole("row")).toHaveCount(limit);
+  // Los archivos siguen en tabla, debajo y sin carpetas.
+  await expect(files.getByRole("checkbox", { name: /\.txt$/ })).toHaveCount(2);
+  await expect(files.getByRole("columnheader")).toHaveCount(isMobile(info) ? 0 : 5);
+  await expect(files.getByText(/^carpeta/)).toHaveCount(0);
+  const bottom = (await cards.boundingBox())!;
+  expect((await files.boundingBox())!.y).toBeGreaterThanOrEqual(bottom.y + bottom.height);
+
+  // Se despliegan todas y el foco sigue por la primera que aparece.
+  const all = page.getByRole("button", { name: "Ver las 10 carpetas" });
+  await expect(all).toHaveAttribute("aria-expanded", "false");
+  await all.click();
+  await expect(cards.getByRole("row")).toHaveCount(10);
+  await expect(row(page, names[limit])).toBeFocused();
+  const less = page.getByRole("button", { name: "Ver menos" });
+  await expect(less).toHaveAttribute("aria-expanded", "true");
+  await less.click();
+  await expect(cards.getByRole("row")).toHaveCount(limit);
+  await expect(all).toBeInViewport();
+
+  // Lista: una sola tabla, las carpetas primero.
+  await view(page).getByTitle("Lista").click();
+  const list = grid(page, `Contenido de ${folder.name}`);
+  await expect(page.getByRole("grid")).toHaveCount(1);
+  await expect(list.locator('[data-index="0"]')).toContainText(names[0]);
+  await expect(list.getByText(names[9], { exact: true })).toBeAttached();
+  await expect(page.getByRole("button", { name: /^Ver las/ })).toHaveCount(0);
+
+  await page.reload();
+  await expect(list.locator('[data-index="0"]')).toBeVisible();
+  await expect(view(page).getByRole("radio", { name: "Lista" })).toBeChecked();
+  await page.goto(explorerUrl(id, other.path));
+  await expect(grid(page, `Contenido de ${other.name}`)).toBeVisible();
+  await view(page).getByTitle("Cuadrícula").click();
+  await expect(grid(page, `Carpetas de ${other.name}`)).toBeVisible();
+
+  // En una carpeta vacía no hay nada que cambiar.
+  await page.goto(explorerUrl(id, `${other.path}/${FOLDERS[0]}`));
+  await expect(page.getByText("Esta carpeta está vacía")).toBeVisible();
+  await expect(view(page)).toHaveCount(0);
+});
+
+for (const mode of VIEWS) {
+  test(`escritorio: carpetas con el ratón y el teclado, sin casillas (${mode})`, async ({
+    page,
+  }, info) => {
+    test.skip(isMobile(info), "En móvil se elige con el dedo");
+    await useView(page, mode);
+    const folder = mixedFolder(info, `seleccion-${mode}`);
+    await page.goto(explorerUrl(await shareId(), folder.path));
+    const [enero, febrero, marzo, abril] = FOLDERS.map((name) => row(page, name));
+    const toolbar = page.getByRole("toolbar", { name: "Acciones" });
+    await expect(enero).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: /^Seleccionar \d \p{L}+$/u })).toHaveCount(0);
+    await expect(page.getByRole("checkbox", { name: /\.txt$/ })).toHaveCount(2);
+    const before = { bar: await toolbar.boundingBox(), last: await abril.boundingBox() };
+
+    await enero.click();
+    await expectSelected(page, ["1 enero"]);
+    // Nada se mueve al salir las acciones, que ocupan el sitio de «Vista».
+    await expect(toolbar.getByRole("group", { name: "Selección" })).toBeVisible();
+    await expect(view(page)).toHaveCount(0);
+    expect(await toolbar.boundingBox()).toEqual(before.bar);
+    expect(await abril.boundingBox()).toEqual(before.last);
+
+    await marzo.click({ modifiers: ["ControlOrMeta"] });
+    await expectSelected(page, ["1 enero", "3 marzo"]);
+    await enero.click({ modifiers: ["ControlOrMeta"] });
+    await expectSelected(page, ["3 marzo"]);
+    await febrero.click();
+    await abril.click({ modifiers: ["Shift"] });
+    await expectSelected(page, ["2 febrero", "3 marzo", "4 abril"]);
+    // El rango pasa de las carpetas a los archivos.
+    await row(page, "5 a.txt").click({ modifiers: ["Shift"] });
+    await expectSelected(page, ["2 febrero", "3 marzo", "4 abril", "5 a.txt"]);
+    await page.keyboard.press("Escape");
+    await expectSelected(page, []);
+    await expect(view(page)).toBeVisible();
+
+    // La casilla de la cabecera es solo de los archivos.
+    const every = page.getByRole("checkbox", { name: "Seleccionar todos los archivos" });
+    await every.check();
+    await expectSelected(page, ["5 a.txt", "6 b.txt"]);
+    await every.uncheck();
+    await expectSelected(page, []);
+
+    await enero.click();
+    await page.keyboard.press(mode === "cuadricula" ? "ArrowRight" : "ArrowDown");
+    await expect(febrero).toBeFocused();
+    await expectSelected(page, ["2 febrero"]);
+    await page.keyboard.press("Shift+End");
+    await expectSelected(page, ["2 febrero", "3 marzo", "4 abril", "5 a.txt", "6 b.txt"]);
+    await page.keyboard.press("ControlOrMeta+a");
+    await expectSelected(page, [...FOLDERS, "5 a.txt", "6 b.txt"]);
+    await page.keyboard.press("Home");
+    await expect(enero).toBeFocused();
+    await expectSelected(page, ["1 enero"]);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("1 enero");
+    // El doble clic, en `explorador.spec.ts`, también en ventanas estrechas.
+  });
+
+  test(`móvil: pulsación larga, toques y «Seleccionar» del menú (${mode})`, async ({
+    page,
+  }, info) => {
+    test.skip(!isMobile(info), "Solo en móvil");
+    await useView(page, mode);
+    const folder = mixedFolder(info, `seleccion-${mode}`);
+    await page.goto(explorerUrl(await shareId(), folder.path));
+    const [enero, febrero, marzo] = FOLDERS.map((name) => row(page, name));
+    await expect(enero).toBeVisible();
+
+    await longPress(page, enero);
+    await expectSelected(page, ["1 enero"]);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(folder.name);
+    // Playwright no envía el clic que el navegador da al soltar: se envía aquí.
+    await enero.dispatchEvent("click");
+    await expectSelected(page, ["1 enero"]);
+    await febrero.tap();
+    await expectSelected(page, ["1 enero", "2 febrero"]);
+    await enero.tap();
+    await febrero.tap();
+    await expectSelected(page, []);
+
+    // Lo mismo sin gestos, desde «⋯».
+    const menu = page.getByRole("menu");
+    await marzo.getByRole("button", { name: "Acciones de 3 marzo" }).tap();
+    await menu.getByRole("menuitem", { name: "Seleccionar", exact: true }).tap();
+    await expectSelected(page, ["3 marzo"]);
+    await expect(page.getByRole("region", { name: "Selección" })).toBeVisible();
+    await marzo.getByRole("button", { name: "Acciones de 3 marzo" }).tap();
+    await menu.getByRole("menuitem", { name: "Quitar de la selección" }).tap();
+    await expectSelected(page, []);
+
+    await marzo.tap();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("3 marzo");
+  });
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`axe con una carpeta seleccionada y sin desbordar (${mode}, ${colorScheme})`, async ({
+      page,
+    }, info) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await useView(page, mode);
+      const folder = mixedFolder(info, `axe-${mode}-${colorScheme}`);
+      for (const width of isMobile(info) ? [320, 390] : [768, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(explorerUrl(await shareId(), folder.path));
+        await expect(row(page, "1 enero")).toBeVisible();
+        await expectNoOverflow(page, `${mode} a ${width} px`);
+        if (isMobile(info)) await longPress(page, row(page, "1 enero"));
+        else await row(page, "1 enero").click();
+        await expectSelected(page, ["1 enero"]);
+        await expectNoOverflow(page, `${mode} con selección a ${width} px`);
+      }
+      await expectNoSeriousViolations(page, `${mode} con selección (${colorScheme})`);
+    });
+  }
+}

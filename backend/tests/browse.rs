@@ -240,6 +240,7 @@ async fn listing_shape_sort_and_hidden() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["path"], "");
     assert_eq!(body["total"], 5);
+    assert_eq!(body["folders"], 2);
     assert_eq!(body["next_cursor"], Value::Null);
     assert_eq!(
         names(&body),
@@ -316,6 +317,7 @@ async fn listing_paginates_with_cursor() {
             let (status, body) = list(&fx, &query).await;
             assert_eq!(status, StatusCode::OK, "{body}");
             assert_eq!(body["total"], 28);
+            assert_eq!(body["folders"], 3);
             pages += 1;
             seen.extend(names(&body));
             match body["next_cursor"].as_str() {

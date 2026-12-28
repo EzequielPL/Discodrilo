@@ -62,9 +62,12 @@ const stored = () =>
     (item) => [item.shareId, item.query],
   );
 
-/** Espera a la lupa (llega con las carpetas) y abre el buscador con ella. */
+// Inicio tiene un campo a lo ancho (ADR 0027 §115); el explorador, la lupa.
+const OPENER = { name: /^Buscar( archivos y carpetas)?$/ };
+
+/** Espera al botón (llega con las carpetas) y abre el buscador con él. */
 async function open() {
-  const button = await screen.findByRole("button", { name: "Buscar" });
+  const button = await screen.findByRole("button", OPENER);
   button.focus();
   fireEvent.click(button);
   return screen.getByRole("dialog", { name: "Buscar" });
@@ -83,7 +86,7 @@ const recent = () =>
 beforeEach(() => localStorage.clear());
 
 describe("Buscador › abrir y cerrar", () => {
-  test("en Inicio solo se ve la lupa; abre la barra y al cerrar recupera el foco", async () => {
+  test("en Inicio solo se ve el campo; abre la barra y al cerrar recupera el foco", async () => {
     setup();
     const dialog = await open();
     expect(box()).toHaveFocus();
@@ -91,7 +94,7 @@ describe("Buscador › abrir y cerrar", () => {
     expect(within(dialog).queryByRole("list")).not.toBeInTheDocument();
     fireEvent.keyDown(box(), { key: "Escape" });
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Buscar" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Buscar archivos y carpetas" })).toHaveFocus();
 
     await open();
     fireEvent.click(screen.getByRole("button", { name: "Cerrar buscador" }));
@@ -131,10 +134,10 @@ describe("Buscador › abrir y cerrar", () => {
     expect(screen.queryByRole("dialog", { name: "Buscar" })).not.toBeInTheDocument();
   });
 
-  test("sin carpetas no hay lupa ni atajo", async () => {
+  test("sin carpetas no hay campo ni atajo", async () => {
     setup("/", { shares: [] });
     await screen.findByRole("heading", { name: "Todavía no tienes acceso a ninguna carpeta" });
-    expect(screen.queryByRole("button", { name: "Buscar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", OPENER)).not.toBeInTheDocument();
     expect(ctrlF()).toBe(true);
   });
 });

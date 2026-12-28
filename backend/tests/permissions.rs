@@ -639,6 +639,7 @@ async fn users_see_only_shares_with_access() {
     assert_eq!(list[0]["access"], "view");
     assert_eq!(list[0]["read_only"], false);
     assert!(list[0].get("free_bytes").is_some());
+    assert!(list[0]["low_space"].is_boolean());
 
     let resp = app.send(Req::get("/api/v1/shares").session(&luis)).await;
     assert_eq!(resp.json()["shares"], json!([]));

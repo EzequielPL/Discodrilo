@@ -1,8 +1,8 @@
 /**
- * Lo que se ve de un listado, en posiciones de `entries`: las tarjetas de carpeta
- * `[0, cards)`, en líneas de `columns`, y las filas de la tabla `[first, end)`.
- * Entre `cards` y `first` quedan las carpetas plegadas. Sin tarjetas, `cards` y
- * `first` valen 0.
+ * Lo que se ve de un listado, en posiciones de `entries`: las carpetas `[0, cards)`,
+ * en líneas de `columns` tarjetas (una columna, si van en lista), y las filas de la
+ * tabla de archivos `[first, end)`. Entre `cards` y `first` quedan las carpetas
+ * plegadas. Sin carpetas, `cards` y `first` valen 0.
  */
 export interface ListLayout {
   cards: number;
@@ -11,7 +11,7 @@ export interface ListLayout {
   end: number;
 }
 
-/** Cuántas líneas de tarjetas y cuántas filas avanzan Re Pág y Av Pág. */
+/** Cuántas líneas de carpetas y cuántas filas de archivos avanzan Re Pág y Av Pág. */
 export interface PageSize {
   lines: number;
   rows: number;
@@ -24,8 +24,8 @@ export function isShown(index: number, { cards, first, end }: ListLayout): boole
 
 /**
  * Posición a la que lleva una tecla, o `null` si ahí no mueve el foco. Izquierda y
- * derecha solo cuentan entre tarjetas; arriba y abajo pasan de la rejilla a la
- * tabla y vuelta.
+ * derecha solo cuentan entre tarjetas; arriba y abajo pasan de las carpetas a los
+ * archivos y vuelta.
  */
 export function moveTarget(
   key: string,
@@ -59,9 +59,9 @@ export function moveTarget(
 
   switch (key) {
     case "ArrowRight":
-      return inCards ? Math.min(index + 1, cards - 1) : null;
+      return inCards && columns > 1 ? Math.min(index + 1, cards - 1) : null;
     case "ArrowLeft":
-      return inCards ? Math.max(index - 1, 0) : null;
+      return inCards && columns > 1 ? Math.max(index - 1, 0) : null;
     case "ArrowDown":
       return down(1, 1);
     case "ArrowUp":

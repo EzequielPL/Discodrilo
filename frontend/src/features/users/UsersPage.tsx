@@ -1,20 +1,24 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Ellipsis, Trash2, UserRoundPen } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { useMenuButton } from "@/components/ui/menu";
 import { Loading, QueryError, errorMessage } from "@/components/ui/QueryState";
 import { PageHeader } from "@/components/ui/Section";
 import { useCurrentUser } from "@/features/auth/session";
 import { useCompactLayout } from "@/features/explorer/hooks";
 import { api } from "@/lib/api";
-import type { AdminShare, UserDetail, UserSummary } from "@/types/api";
+import type { UserSummary } from "@/types/api";
 import { CreateUserForm } from "./CreateUserForm";
-import { ROLE_LABELS, useAdminShares, userKey, usersKey } from "./queries";
+import { ROLE_LABELS, usersKey } from "./queries";
+import { useUserAccess, type UserAccess } from "./useUserAccess";
 
 export function UsersPage() {
   const users = useQuery({ queryKey: usersKey, queryFn: api.users });
+  const access = useUserAccess(users.data?.users ?? []);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<UserSummary | null>(null);
@@ -57,13 +61,14 @@ export function UsersPage() {
           </div>
         )}
 
-        {users.isSuccess && <UnassignedShares users={users.data.users} />}
+        {users.isSuccess && <UnassignedShares users={users.data.users} access={access} />}
 
         {users.isPending && <Loading />}
         {users.isError && <QueryError error={users.error} onRetry={() => void users.refetch()} />}
         {users.isSuccess && (
           <UsersTable
             users={users.data.users}
+            access={access}
             onDelete={(user) => {
               setCreated(null);
               setDeleted(null);
@@ -87,42 +92,9 @@ export function UsersPage() {
   );
 }
 
-/**
- * Shares presentes a los que ningún usuario que no es admin tiene acceso
- * (ADR 0027 §52). El resumen de `/admin/users` solo trae cuántos shares ve y
- * edita cada uno (contando los ausentes), así que se pide el detalle de los que
- * tienen alguno; los que no tienen ninguno no aportan nada y no se piden.
- * Quien ve lo que la contiene también entra en ella (ADR 0034 §12).
- * Devuelve null mientras falte algún dato (o si alguno falla): no se avisa a
- * medias.
- */
-export function useUnassignedShares(users: UserSummary[]): AdminShare[] | null {
-  const shares = useAdminShares();
-  const withAccess = users.filter(
-    (user) => user.role !== "admin" && user.permissions.view + user.permissions.edit > 0,
-  );
-  const details = useQueries({
-    queries: withAccess.map((user) => ({
-      queryKey: userKey(user.id),
-      queryFn: () => api.user(user.id),
-    })),
-  });
-  if (!shares.isSuccess || details.some((detail) => !detail.isSuccess)) return null;
-  const covered = new Set(
-    details.flatMap((detail) =>
-      (detail.data as UserDetail).permissions
-        .filter((permission) => permission.level !== "none")
-        .map((permission) => permission.share_id),
-    ),
-  );
-  return shares.data.shares.filter(
-    (share) => share.available && ![share.id, ...share.contained_in].some((id) => covered.has(id)),
-  );
-}
-
 /** Aviso si hay carpetas que solo ve el admin; sin otros usuarios, no tiene sentido. */
-function UnassignedShares({ users }: { users: UserSummary[] }) {
-  const unassigned = useUnassignedShares(users);
+function UnassignedShares({ users, access }: { users: UserSummary[]; access: UserAccess }) {
+  const { unassigned } = access;
   if (!users.some((user) => user.role !== "admin") || !unassigned?.length) return null;
   return (
     <Alert tone="info">
@@ -132,30 +104,56 @@ function UnassignedShares({ users }: { users: UserSummary[] }) {
   );
 }
 
-function permissionSummary(user: UserSummary): string {
+const MAX_NAMES = 5;
+
+/**
+ * Qué carpetas edita y cuáles solo ve (ADR 0027 §117). Si son muchas, o mientras no
+ * se saben, cuántas: el detalle está en su ficha.
+ */
+function PermissionSummary({ user, access }: { user: UserSummary; access: UserAccess }) {
   if (user.role === "admin") return "Acceso total";
   const { view, edit } = user.permissions;
-  if (view === 0 && edit === 0) return "Sin acceso";
-  return `Ver: ${view} · Editar: ${edit}`;
+  if (view + edit === 0) return "Sin acceso";
+  const rows = [
+    { level: "edit", label: "Editar", count: edit },
+    { level: "view", label: "Solo ver", count: view },
+  ] as const;
+  return rows
+    .filter(({ count }) => count > 0)
+    .map(({ level, label, count }) => {
+      const names = access.names(user.id, level);
+      const total = names?.length || count;
+      return (
+        <span key={level} className="block">
+          <span className="text-muted">{label}: </span>
+          {names?.length && total <= MAX_NAMES
+            ? names.join(", ")
+            : total === 1
+              ? "1 carpeta"
+              : `${total} carpetas`}
+        </span>
+      );
+    });
 }
 
 interface UsersListProps {
   users: UserSummary[];
+  access: UserAccess;
   onDelete: (user: UserSummary) => void;
 }
 
 /**
  * Lista de usuarios: tabla desde `sm`; en móvil, una lista de filas apiladas
- * (nombre, rol y permisos, y «Borrar» siempre visible con 44 px), para no
- * obligar a desplazarse en horizontal (ADR 0027 §57).
+ * (nombre, rol y permisos, y sus acciones con 44 px), para no obligar a
+ * desplazarse en horizontal (ADR 0027 §57).
  */
-function UsersTable({ users, onDelete }: UsersListProps) {
+function UsersTable(props: UsersListProps) {
   const compact = useCompactLayout();
-  return compact ? (
-    <UsersCards users={users} onDelete={onDelete} />
-  ) : (
-    <UsersGrid users={users} onDelete={onDelete} />
-  );
+  return compact ? <UsersCards {...props} /> : <UsersGrid {...props} />;
+}
+
+function userHref(user: UserSummary): string {
+  return `/admin/usuarios/${encodeURIComponent(user.id)}`;
 }
 
 function UserLink({ user }: { user: UserSummary }) {
@@ -163,8 +161,8 @@ function UserLink({ user }: { user: UserSummary }) {
   return (
     <>
       <Link
-        to={`/admin/usuarios/${encodeURIComponent(user.id)}`}
-        className="break-words font-medium text-accent underline-offset-4 hover:underline"
+        to={userHref(user)}
+        className="wrap-anywhere font-medium text-accent underline-offset-4 hover:underline"
       >
         {user.username}
       </Link>
@@ -173,46 +171,90 @@ function UserLink({ user }: { user: UserSummary }) {
   );
 }
 
-function DeleteUserButton({ user, onDelete }: { user: UserSummary; onDelete: (user: UserSummary) => void }) {
+const MENU_ITEM =
+  "flex min-h-11 items-center gap-3 rounded-sm px-3 text-left outline-offset-[-2px]! sm:min-h-9";
+
+/** Lo que se puede hacer con un usuario: borrar no compite con entrar en su ficha. */
+function UserActions({ user, onDelete }: { user: UserSummary; onDelete: (user: UserSummary) => void }) {
+  const { open, close, buttonRef, menuRef, buttonProps, menuProps } = useMenuButton();
+  const label = `Acciones de ${user.username}`;
   return (
-    <Button
-      variant="danger"
-      onClick={() => onDelete(user)}
-      aria-label={`Borrar el usuario ${user.username}`}
-      className="shrink-0"
-    >
-      Borrar
-    </Button>
+    <div className="relative shrink-0">
+      <button
+        ref={buttonRef}
+        type="button"
+        {...buttonProps}
+        aria-label={label}
+        title="Acciones"
+        className="flex size-11 items-center justify-center rounded-sm text-muted hover:bg-selection hover:text-fg aria-expanded:bg-selection sm:size-10"
+      >
+        <Ellipsis aria-hidden="true" className="size-5" />
+      </button>
+      {open && (
+        <div
+          ref={menuRef}
+          {...menuProps}
+          aria-label={label}
+          className="absolute top-full right-0 z-10 mt-1 flex w-60 flex-col rounded-md border border-line bg-surface p-1 text-sm shadow-lg"
+        >
+          <Link
+            to={userHref(user)}
+            role="menuitem"
+            tabIndex={-1}
+            className={`${MENU_ITEM} text-fg hover:bg-selection focus-visible:bg-selection`}
+          >
+            <UserRoundPen aria-hidden="true" className="size-4 shrink-0 text-muted" />
+            {user.role === "admin" ? "Cambiar datos" : "Cambiar datos y permisos"}
+          </Link>
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            onClick={() => {
+              close();
+              onDelete(user);
+            }}
+            className={`${MENU_ITEM} text-danger hover:bg-danger-soft focus-visible:bg-danger-soft`}
+          >
+            <Trash2 aria-hidden="true" className="size-4 shrink-0" />
+            Borrar usuario
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
-function UsersCards({ users, onDelete }: UsersListProps) {
+function UsersCards({ users, access, onDelete }: UsersListProps) {
   return (
     <ul
       aria-label="Usuarios"
       className="divide-y divide-line rounded-lg border border-line bg-surface"
     >
       {users.map((user) => (
-        <li key={user.id} className="flex items-center gap-3 px-4 py-3">
+        <li key={user.id} className="flex items-start gap-3 py-3 pr-2 pl-4">
           <div className="min-w-0 flex-1">
             <p className="text-base">
               <UserLink user={user} />
+              <span className="text-sm text-muted"> · {ROLE_LABELS[user.role]}</span>
             </p>
-            <p className="mt-0.5 text-sm text-muted">
-              {ROLE_LABELS[user.role]} · {permissionSummary(user)}
-            </p>
+            <div className="mt-1 text-sm wrap-anywhere">
+              <PermissionSummary user={user} access={access} />
+            </div>
           </div>
-          <DeleteUserButton user={user} onDelete={onDelete} />
+          <UserActions user={user} onDelete={onDelete} />
         </li>
       ))}
     </ul>
   );
 }
 
-function UsersGrid({ users, onDelete }: UsersListProps) {
+function UsersGrid({ users, access, onDelete }: UsersListProps) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-line bg-surface">
-      <table className="w-full text-left text-sm">
+    // Sin desplazamiento propio: recortaría el menú de las últimas filas. Los nombres
+    // largos se parten.
+    <div className="rounded-lg border border-line bg-surface">
+      <table className="w-full text-left text-sm wrap-anywhere">
         <caption className="sr-only">Usuarios</caption>
         <thead className="border-b border-line text-muted">
           <tr>
@@ -222,24 +264,26 @@ function UsersGrid({ users, onDelete }: UsersListProps) {
             <th scope="col" className="px-4 py-3 font-medium">
               Rol
             </th>
-            <th scope="col" className="px-4 py-3 font-medium">
+            <th scope="col" className="w-1/2 px-4 py-3 font-medium">
               Permisos
             </th>
-            <th scope="col" className="px-4 py-3 font-medium">
+            <th scope="col" className="w-0 px-4 py-3 font-medium">
               <span className="sr-only">Acciones</span>
             </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-line">
           {users.map((user) => (
-            <tr key={user.id} className="h-row">
+            <tr key={user.id} className="h-16">
               <td className="px-4 py-2">
                 <UserLink user={user} />
               </td>
-              <td className="px-4 py-2">{ROLE_LABELS[user.role]}</td>
-              <td className="px-4 py-2 whitespace-nowrap">{permissionSummary(user)}</td>
-              <td className="px-4 py-2 text-right">
-                <DeleteUserButton user={user} onDelete={onDelete} />
+              <td className="px-4 py-2 whitespace-nowrap">{ROLE_LABELS[user.role]}</td>
+              <td className="px-4 py-2">
+                <PermissionSummary user={user} access={access} />
+              </td>
+              <td className="px-4 py-2">
+                <UserActions user={user} onDelete={onDelete} />
               </td>
             </tr>
           ))}

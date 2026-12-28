@@ -13,7 +13,11 @@ import { apiError, mockApi, renderApp, userMe, type MockReply } from "../../../t
 import { CHUNK_SIZE, MAX_CONCURRENT_UPLOADS, RETRY_DELAYS } from "./UploadsProvider";
 
 // tus-js-client simulado: cada instancia se guarda para dirigir sus callbacks.
-const tus = vi.hoisted(() => ({ instances: [] as FakeUpload[] }));
+const tus = vi.hoisted(() => ({
+  instances: [] as FakeUpload[],
+  /** Lo que recuerda el navegador del mismo archivo y destino. */
+  previous: [] as { uploadUrl: string; metadata: Record<string, string> }[],
+}));
 
 interface FakeOptions {
   endpoint: string;
@@ -59,7 +63,7 @@ vi.mock("tus-js-client", () => ({
       return Promise.resolve();
     }
     findPreviousUploads() {
-      return Promise.resolve([]);
+      return Promise.resolve(tus.previous);
     }
     resumeFromPreviousUpload() {}
   },
@@ -69,6 +73,7 @@ sizeVirtualizer();
 
 beforeEach(() => {
   tus.instances.length = 0;
+  tus.previous.length = 0;
   localStorage.clear();
 });
 
@@ -93,7 +98,12 @@ function plan(statuses: Record<string, UploadPlanStatus>, freeSpace: number | nu
     const body = JSON.parse(String(init.body)) as { files: { path: string; size: number }[] };
     return {
       body: {
-        files: body.files.map((item) => ({ path: item.path, status: statuses[item.path] ?? "ok" })),
+        files: body.files.map((item) => {
+          const status = statuses[item.path] ?? "ok";
+          const existing =
+            status === "exists" ? { size: 2048, modified: "2026-11-27T07:00:00Z" } : null;
+          return { path: item.path, status, existing };
+        }),
         total_size: body.files.reduce((sum, item) => sum + item.size, 0),
         free_space: freeSpace,
       },
@@ -372,9 +382,11 @@ describe("Subir › flujo completo", () => {
     });
     await pickFiles([makeFile("a.pdf"), makeFile("b.pdf"), makeFile("c.pdf")]);
     const dialog = await screen.findByRole("dialog", { name: "Ya existe «a.pdf»" });
-    expect(within(dialog).getByText(/no se guarda en la papelera/)).toBeInTheDocument();
+    expect(within(dialog).getByText("Ya está en «Documentos»").parentElement).toHaveTextContent(
+      /2 KB · 27 nov 2026$/,
+    );
     fireEvent.click(within(dialog).getByLabelText("Aplicar a todos (2 conflictos)"));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Reemplazar" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Reemplazar el que está/ }));
     await waitFor(() => expect(tus.instances).toHaveLength(3));
     expect(tus.instances.map((u) => [u.options.metadata.path, u.options.metadata.policy])).toEqual([
       ["Documentos/c.pdf", "fail"],
@@ -383,7 +395,7 @@ describe("Subir › flujo completo", () => {
     ]);
   });
 
-  test("Omitir no crea subida y Renombrar usa la política rename", async () => {
+  test("«No subirlo» no crea subida y «Guardar los dos» usa la política rename", async () => {
     setup({
       "POST /shares/s1/upload-plan": plan({
         "Documentos/a.pdf": "exists",
@@ -392,8 +404,8 @@ describe("Subir › flujo completo", () => {
     });
     await pickFiles([makeFile("a.pdf"), makeFile("b.pdf")]);
     const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Omitir" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Renombrar" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /^No subirlo/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Guardar los dos/ }));
     await waitFor(() => expect(tus.instances).toHaveLength(1));
     expect(tus.instances[0]?.options.metadata).toMatchObject({
       path: "Documentos/b.pdf",
@@ -419,11 +431,16 @@ describe("Subir › flujo completo", () => {
       makeFile("curso.pdf"),
     ]);
     const dialog = await screen.findByRole("dialog", { name: "Revisar la subida" });
-    expect(within(dialog).getByText("Se pueden subir 1 archivo (5 B).")).toBeInTheDocument();
+    expect(within(dialog).getByText("Se puede subir 1 archivo (5 B).")).toBeInTheDocument();
     expect(within(dialog).getByText(/la subida ocupa 20 B y quedan 8 B libres/)).toBeInTheDocument();
     expect(within(dialog).getByText("No se subirán 3 archivos:")).toBeInTheDocument();
     expect(within(dialog).getByText(/Ya hay una subida en curso hacia este destino/)).toBeInTheDocument();
     expect(within(dialog).getByText(/Nombre o ruta no válidos/)).toBeInTheDocument();
+    // La que ocupa el destino se sigue o se cancela allí (ADR 0027 §108).
+    expect(within(dialog).getByRole("link", { name: "Transferencias" })).toHaveAttribute(
+      "href",
+      "/transferencias",
+    );
     fireEvent.click(within(dialog).getByRole("button", { name: "Continuar" }));
     await waitFor(() => expect(tus.instances).toHaveLength(1));
     expect(tus.instances[0]?.options.metadata.path).toBe("Documentos/ok.pdf");
@@ -469,11 +486,11 @@ describe("Subir › conflicto al publicar", () => {
     return mock;
   }
 
-  test("Renombrar llama a finish y muestra el nombre final", async () => {
+  test("«Guardar los dos» llama a finish y muestra el nombre final", async () => {
     const { calls } = await toConflict({
       "POST /uploads/up1/finish": info({ final_path: "Documentos/nuevo (1).pdf", policy: "rename" }),
     });
-    fireEvent.click(panel().getByRole("button", { name: "Renombrar nuevo.pdf" }));
+    fireEvent.click(panel().getByRole("button", { name: "Guardar los dos nuevo.pdf" }));
     expect(
       await panel().findByText("Completado · subido como «nuevo (1).pdf»"),
     ).toBeInTheDocument();
@@ -488,7 +505,7 @@ describe("Subir › conflicto al publicar", () => {
     });
     fireEvent.click(panel().getByRole("button", { name: "Reemplazar nuevo.pdf" }));
     expect(await panel().findByText("El conflicto sigue sin resolverse")).toBeInTheDocument();
-    expect(panel().getByRole("button", { name: "Renombrar nuevo.pdf" })).toBeInTheDocument();
+    expect(panel().getByRole("button", { name: "Guardar los dos nuevo.pdf" })).toBeInTheDocument();
   });
 
   test("la huella se conserva hasta completar: se puede decidir tras cerrar la pestaña", async () => {
@@ -509,7 +526,7 @@ describe("Subir › conflicto al publicar", () => {
     });
     await pickFiles([makeFile("nuevo.pdf")]);
     const dialog = await screen.findByRole("dialog", { name: "Ya existe «nuevo.pdf»" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Reemplazar" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Reemplazar el que está/ }));
     const upload = await startedUpload();
     create(upload, "up1");
     succeed(upload);
@@ -557,6 +574,19 @@ describe("Subir › panel", () => {
     expect(panel().getByText("En pausa · 0 %")).toBeInTheDocument();
     fireEvent.click(panel().getByRole("button", { name: "Reanudar nuevo.pdf" }));
     await waitFor(() => expect(upload.starts).toBe(2));
+  });
+
+  test("pausar una no la cambia de sitio: el mismo botón la reanuda", async () => {
+    setup({ "POST /shares/s1/upload-plan": plan({}) });
+    await pickFiles(["a.pdf", "b.pdf", "c.pdf", "d.pdf"].map((name) => makeFile(name)));
+    await waitFor(() => expect(tus.instances).toHaveLength(3));
+    const names = () =>
+      panel()
+        .getAllByRole("button", { name: /^(Pausar|Reanudar) / })
+        .map((button) => button.getAttribute("aria-label"));
+    expect(names().map((name) => name?.split(" ")[1])).toEqual(["a.pdf", "b.pdf", "c.pdf", "d.pdf"]);
+    fireEvent.click(panel().getByRole("button", { name: "Pausar a.pdf" }));
+    expect(names()[0]).toBe("Reanudar a.pdf");
   });
 
   test("cancelar durante la transferencia aborta y borra en el servidor", async () => {
@@ -692,6 +722,7 @@ describe("Subir › panel", () => {
         finished = true;
         return info();
       },
+      "GET /me/uploads": { body: { uploads: [] } },
       "GET /me/upload-history": () => ({
         body: {
           entries: finished
@@ -817,6 +848,26 @@ describe("Subir › panel", () => {
 });
 
 describe("Subir › robustez", () => {
+  test.each([
+    ["sigue a medias", "receiving", "http://localhost:3000/api/v1/uploads/up1"],
+    ["ya se terminó en otro navegador", "completed", undefined],
+  ] as const)("la subida recordada %s", async (_case, state, uploadUrl) => {
+    store(storedKey("nuevo.pdf"), "up1");
+    tus.previous.push({
+      uploadUrl: "http://localhost:3000/api/v1/uploads/up1",
+      metadata: { share_id: "s1", path: "Documentos/nuevo.pdf" },
+    });
+    setup({
+      "POST /shares/s1/upload-plan": plan({}),
+      "GET /uploads/up1": info({ state, offset: state === "completed" ? 5 : 2 }),
+    });
+    await pickFiles([makeFile("nuevo.pdf")]);
+    const upload = await startedUpload();
+    // Terminada, seguirla diría «Completado» sin guardar el archivo: se empieza otra.
+    expect(upload.options.uploadUrl).toBe(uploadUrl);
+    expect(localStorage.getItem(storedKey("nuevo.pdf")) === null).toBe(state === "completed");
+  });
+
   test("transferida pero sin publicar (receiving completa) → finish, sin bucle de errores", async () => {
     const { calls } = setup({
       "POST /shares/s1/upload-plan": plan({}),

@@ -20,3 +20,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+// El router crea un `Request` en cada navegación; el de Node no acepta el `AbortSignal` de
+// jsdom. Aquí nada cancela esas navegaciones, así que se le quita.
+const NodeRequest = globalThis.Request;
+globalThis.Request = class extends NodeRequest {
+  constructor(input: RequestInfo | URL, init?: RequestInit) {
+    super(input, { ...init, signal: undefined });
+  }
+};

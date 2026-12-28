@@ -123,8 +123,9 @@ Revisión de la interfaz del explorador (no cambia lo anterior; lo completa):
     Re Pág/Av Pág mueven el foco y dejan seleccionada solo la fila destino; con
     Mayús extienden desde el ancla; con Ctrl/Cmd solo mueven el foco. Espacio
     alterna la fila enfocada; Intro abre; Ctrl+A, todo; Escape limpia; F2 y Supr
-    actúan sobre la selección (o la fila enfocada). La casilla ocupa toda su celda
-    (las carpetas ya no la tienen: §103).
+    actúan sobre la selección (o la fila enfocada). Con el foco en una casilla, donde
+    queda al marcarla, F2, Supr, Escape y Ctrl+A valen igual, solo sobre lo
+    seleccionado. La casilla ocupa toda su celda (las carpetas ya no la tienen: §103).
 26. **Foco al navegar**: al entrar en una carpeta, a su primera fila (o al aviso de
     carpeta vacía); al volver (Atrás o migas), a la fila de la carpeta de la que se
     viene. Tras crear o renombrar, el elemento se enfoca; en escritorio queda
@@ -218,18 +219,18 @@ Pulido de la interfaz (no cambia lo anterior; lo completa):
     del nombre la carpeta que lo contiene, como la papelera («share/carpeta»; en
     la raíz, el share), precedida de «en» solo para lectores de pantalla; la ruta
     completa queda en `title`.
-40. **Borrado múltiple**: el diálogo lista los nombres (como mucho 5, con `title` y
+40. **Borrado múltiple** (sustituido por §113): el diálogo lista los nombres (como mucho 5, con `title` y
     truncados) y, si hay más, «y N elementos más» (`countText`). Si solo sobraría
     uno, se muestran los 6: «y 1 elemento más» ocuparía lo mismo. Con un solo
     elemento el nombre ya está en el título y no se lista.
 41. **Renombrar**: el título es solo «Renombrar»; el nombre actual está en el campo
     (seleccionado sin la extensión), así que no se repite.
-42. **Papelera en el menú**: solo aparece si el usuario puede usar alguna papelera,
+42. **Papelera en el menú** («Mi cuenta» está en el menú del usuario desde §115): solo aparece si el usuario puede usar alguna papelera,
     es decir, si tiene `editar` en algún share no `ro` (la misma regla que
     `Capability::Restore` del backend y que el selector de la página). Mientras
     cargan los shares no se muestra. La ruta `/papelera` sigue existiendo y su
     estado vacío «No hay papeleras disponibles» cubre el acceso directo.
-43. **Franja móvil** (sustituida por §64): el menú principal desplazable lleva un degradado de 40 px
+43. **Franja móvil** (sustituida por §64 y §114): el menú principal desplazable lleva un degradado de 40 px
     (de `sidebar` a transparente) en el borde que aún tiene contenido: a la
     derecha al principio, a la izquierda al desplazarse, ninguno si cabe todo. Es
     decorativo (`aria-hidden`, sin eventos de puntero); su opacidad cambia en
@@ -338,7 +339,7 @@ anterior; lo completa; solo frontend):
     solo admin: bajo el mosaico, una línea `text-sm text-muted` (no un aviso)
     «¿Más carpetas? Móntalas en `/shares` y recrea el contenedor.». (Hasta el
     2026-12-24 decía «reinicia», que no basta: Docker fija los montajes al crearlo.)
-53. **Aviso de carpetas sin acceso en «Usuarios»**: `Alert` informativo «Nadie más
+53. **Aviso de carpetas sin acceso en «Usuarios»** (la tabla usa las mismas consultas, §117): `Alert` informativo «Nadie más
     tiene acceso a: fotos, películas. Asigna permisos desde cada usuario.» con
     los shares presentes (`available`) que ningún usuario no admin tiene en
     `ver` o `editar`. `GET /admin/users` solo da contadores por usuario (que
@@ -380,7 +381,7 @@ frontend, sin cambios de API):
     el texto en dos; los campos empiezan `mt-6`. Cabe sin scroll a 1280×720,
     1366×768 y 1920×1080 (también el login, que ya cabía); móvil y tableta no
     cambian. Con errores de validación puede aparecer scroll, como antes.
-57. **«Usuarios» en móvil**: por debajo de `sm` (el mismo corte compacto del
+57. **«Usuarios» en móvil** («Borrar» está en «⋯» desde §117): por debajo de `sm` (el mismo corte compacto del
     explorador, `useCompactLayout`) la tabla se sustituye por una lista
     (`<ul aria-label="Usuarios">`) de filas apiladas: nombre (enlace a la ficha,
     con «(tú)»), «Rol · resumen de permisos» en `text-sm muted` y «Borrar»
@@ -430,7 +431,7 @@ frontend, sin cambios de API):
     (la misma consulta y caché de «Usuarios»; solo se pide si el usuario es
     admin). En usuarios normales, o mientras no se sabe, no se muestra. El
     servidor sigue rechazando con 409 la degradación (RF-3).
-62. **«Nueva carpeta» como botón de la barra** (sustituye, en escritorio, a
+62. **«Nueva carpeta» como botón de la barra** (corregido por §110 en ventanas estrechas; sustituye, en escritorio, a
     «Nueva carpeta» dentro de «Subir» del §22 y del §44): desde `sm` (el mismo
     corte que el resto de la barra de escritorio; a 768 px con menú lateral
     caben «Subir», «Nueva carpeta» y «Descargar carpeta» en una línea) es un
@@ -489,7 +490,7 @@ frontend, sin cambios de API; sustituyen lo que se indica):
       foco en las páginas (Tab o clic) desplazan el contenedor de forma nativa.
       ← → siguen cambiando de archivo (salvo dentro del campo o mientras quede
       desplazamiento horizontal con zoom, §18) y Escape cierra.
-64. **Menú principal en móvil con iconos** (sustituye §43 y, en móvil, la lista de
+64. **Menú principal en móvil con iconos** (sustituido por §114; sustituye §43 y, en móvil, la lista de
     carpetas del §8; en escritorio el menú lateral no cambia): por debajo de `md`
     (48rem, `useMobileNavigation`; se renderiza una sola de las dos variantes) la
     franja es una fila sin desplazamiento ni degradado, repartida con
@@ -657,7 +658,7 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     etiqueta «Carpetas» del menú lateral deja las mayúsculas y el espaciado
     (`text-xs font-medium text-muted`, en tipo oración) y se separa un poco más
     de lo de arriba (`mt-3`) que de sus carpetas.
-77. **Texto de la insignia de permiso** (complementa §38): el texto visible pierde
+77. **Texto de la insignia de permiso** (complementa §38; en Inicio, §115): el texto visible pierde
     el prefijo «Permiso:»: «Edición», «Solo ver» y, con montaje `ro`, «Solo
     lectura» (en tono de aviso si el permiso es `editar`; neutro si es `ver`).
     No es un verbo, para que no se lea como un botón. El texto completo de §38
@@ -747,7 +748,8 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     trazados de Geist 700), no una imagen con texto al lado. Va en línea para que el
     nombre siga el tema. Se usa en el menú desplegado, la barra superior de móvil y
     el login; `logo.svg` sigue siendo el símbolo (menú contraído y favicon).
-89. **Usuario al pie del menú lateral** (corrige §46 y §64; solo escritorio): el nombre
+89. **Usuario al pie del menú lateral** (corrige §46 y §64; solo escritorio; en móvil y
+    con «Mi cuenta», §115): el nombre
     y «Cerrar sesión» dejan la barra superior. Al pie de la columna, siempre a la
     vista, hay un botón con la inicial en un círculo, el nombre y, si lo es,
     «Administrador»; con el menú contraído queda solo la inicial, en el mismo sitio, y
@@ -798,7 +800,8 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     destacado (`Alert tone="warning"`): «No se puede deshacer. Lo que elimines aquí ya
     no se podrá restaurar.» Al terminar, otro aviso dice qué se eliminó.
 93. **Buscador flotante con Ctrl+F e historial** (corrige el sitio del buscador y de los
-    resultados de §39, §46 y §89, y el «sin atajos nuevos» de §46): el campo ya no está
+    resultados de §39, §46 y §89, y el «sin atajos nuevos» de §46; en Inicio, corregido
+    por §115): el campo ya no está
     siempre a la vista. En Inicio y en el explorador queda solo una lupa, en la línea
     del título; en móvil, en la barra superior. En escritorio la barra superior
     desaparece del todo. La lupa o Ctrl+F (⌘F) abren una barra que flota sobre la
@@ -874,7 +877,7 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
       una acción («Ver»). Las ideas son de react-toastify, sin la dependencia: el
       componente propio ya resolvía las regiones vivas y no lleva CSS aparte. Con
       movimiento reducido no hay barra ni animación, pero duran lo mismo.
-    - **Notificaciones** (solo admin): un elemento más del menú lateral, con su icono y
+    - **Notificaciones** (solo admin; su sitio, en §115): un elemento más del menú lateral, con su icono y
       un contador, que abre un panel al lado; en móvil, un botón en la cabecera y el panel
       debajo. El aviso emergente sale una vez por versión y navegador; el contador sigue
       hasta abrir el panel. Lo ya visto se guarda en `localStorage`: es una comodidad de
@@ -886,7 +889,7 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
       en esa pestaña hay subidas en curso no se recarga: lo ofrece un aviso. Sin el script,
       «Cómo actualizar» muestra las órdenes para copiarlas.
     - En la franja móvil el admin tiene seis iconos: por debajo de 416 px, el activo no
-      muestra su texto.
+      muestra su texto (sustituido por §114).
 
 ## Precisiones (2026-12-25, 1.1.2)
 
@@ -919,7 +922,8 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
 
 ## Precisiones (2026-12-26, 1.2.1)
 
-100. **Inicio con discos y carpetas** (corrige §75, ADR 0034 §11–13; a petición): el `h1`
+100. **Inicio con discos y carpetas** (corrige §75, ADR 0034 §11–13; a petición; el poco
+    espacio y la insignia, en §104 y §115): el `h1`
     vuelve a ser «Inicio» y debajo hay dos grupos, «Discos» y «Carpetas». Un grupo vacío no
     sale.
     - **Disco**: tarjeta ancha con un disco grande a la izquierda, nombre, permiso, barra de
@@ -948,6 +952,7 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
       ruta es del host. Montar sigue siendo cosa del admin (sin acceso a Docker, ADR 0032).
 103. **Dos vistas de carpetas y selección sin casillas** (corrige §22, §25 y §74 para las
     carpetas; a petición):
+    - (Lista y el plegado, corregidos por §109 y §111.)
     - **Cuadrícula** (inicial): las carpetas en tarjetas con nombre y fecha, 4 por línea en
       escritorio y 2 en móvil, y debajo los archivos en la tabla. Se ven 8 (4 en móvil) y
       «Ver las N carpetas» muestra el resto; plegarlas quita de la selección las que dejan
@@ -967,3 +972,164 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
       es una.
     - **Búsqueda en todas** (§93): lo que se encuentra por un disco y por una carpeta suya
       sale una vez, en la carpeta más interior. «Ver los N de…» cuenta todos los de esa.
+
+## Precisiones (2026-12-27, pulido)
+
+104. **Cuándo queda poco espacio** (corrige §100): con menos del 10 % **y** menos de 50 GB
+     libres. En un disco grande, el 10 % son cientos de GB y el aviso sobraba.
+     - La misma regla en Inicio y en «Discos» de Ajustes, que ahora también lo dice: barra
+       en rojo y «Casi lleno».
+     - La tarjeta de una carpeta avisa igual: «Poco espacio: 18 GB libres».
+     - La regla la aplica el servidor (`low_space`, también en el MCP), que es quien conoce
+       el tamaño del disco: así vale entera para una carpeta sin decir cuánto mide el disco
+       que la contiene.
+105. **Orden de las subidas** (complementa §48): primero lo que pide una decisión, luego los
+     errores, después lo que está en marcha, en pausa o en cola, y al final lo completado.
+     Pausar o reanudar ya no cambia una subida de sitio: el botón se movía bajo el ratón.
+106. **Pantallas que decían de más o de menos**:
+     - Una carpeta que no existe no enseña permiso ni recuento junto al título.
+     - Un archivo de texto vacío lo dice: «El archivo está vacío».
+     - En las migas (§24), la flecha va detrás de cada nivel: al partirse en dos líneas,
+       ninguna empieza por ella.
+     - «Elige tus carpetas» (§99) ofrece «Continuar» también si ya había algo añadido al
+       abrirla; «Ahora no» queda para cuando no hay nada.
+     - Al recargar, el menú lateral (§101) lleva a la vista la carpeta abierta cuando llega
+       la lista.
+     - La Papelera usa los iconos por tipo de §90. El servidor no guarda el tipo de lo
+       eliminado: se deduce de la extensión.
+     - Singular y plural concuerdan en los resúmenes («No se pudo procesar 1 elemento»).
+107. **Tabla de archivos** (corrige §70 y §103):
+     - Si no cabe, se oculta la columna «Tipo» antes que obligar a desplazarse a lo ancho.
+       El tipo lo siguen diciendo el icono y la extensión, como en la lista de móvil. Se
+       mide la caja, no la ventana: depende de si el menú está contraído.
+     - El nombre entero está en el `title`.
+     - Sin archivos en la carpeta no hay columna de casillas, que quedaba vacía. Depende de
+       toda la carpeta, no de lo cargado, para que las columnas no salten.
+     - En Cuadrícula, la tabla lleva borde inferior mientras se desplaza; sin él parecía
+       cortada.
+108. **Subidas a medias en «Transferencias»** (amplía §91; servidor en ADR 0026 §30). Tras
+     recargar o desde otro navegador decía «No hay subidas en curso» y el destino seguía
+     ocupado hasta 24 horas.
+     - Apartado «A medias», solo si hay alguna: carpeta, lo subido y hasta cuándo se guarda,
+       con «Elegir el archivo para seguir» y «Cancelar». El navegador no puede volver a leer
+       el archivo por su cuenta: hay que elegirlo otra vez.
+     - Con otro tamaño no sigue y dice los dos. Con otro nombre, o con una fecha distinta de
+       la que recuerda ese navegador, pregunta antes: si el contenido no es el mismo, el
+       archivo quedaría mezclado.
+     - Lo ya subido entero no pide el archivo: un conflicto se decide ahí y lo que quedó sin
+       guardar ofrece «Terminar».
+     - Sin permiso para subir a la carpeta, o si ya no está, solo se puede cancelar.
+     - Lo que se envía desde otra pestaña o dispositivo sale en «En curso», sin más acción
+       que cancelar. Una subida recién cortada pasa ahí unos segundos antes de «A medias».
+     - Cancelar pide confirmación: borra lo subido, quizá desde otro dispositivo.
+     - El rechazo por destino ocupado lo dice y enlaza a «Transferencias». No se cuenta de
+       quién es la otra subida.
+109. **Carpetas y archivos, siempre en sitios separados** (corrige §103 y §107; a petición el
+     2026-12-27). En Lista iban juntos en una tabla y las carpetas, sin casilla al lado de
+     archivos que sí la tienen, parecían no poder seleccionarse.
+     - «Vista» solo cambia las carpetas: tarjetas en Cuadrícula o su propia tabla en Lista.
+       Debajo, la tabla de archivos es la misma en las dos. Cada parte lleva su encabezado,
+       «Carpetas» y «Archivos»; sin carpetas, la tabla de archivos va sola y sin él.
+     - La tabla de carpetas no lleva casillas, tipo ni tamaño: solo nombre y fecha, con
+       «Modificado» en la misma vertical que en la de archivos. Con muchas se pliegan
+       (§111).
+     - La casilla queda solo en la tabla de archivos, que ya no depende de si los hay.
+     - Ordenar desde cualquiera de las dos cabeceras vale para ambas: el orden es uno.
+     - Las dos se desplazan juntas, y cada una lleva el borde inferior de §107. El teclado
+       y los rangos con Mayús pasan de una a otra.
+
+## Precisiones (2026-12-28, propuestas de uso)
+
+Aprobadas por el usuario a partir de maquetas. Descartada la de fotos en cuadrícula: los
+archivos siguen siempre en tabla y «Vista» solo cambia las carpetas (§109).
+
+110. **Un solo botón para ordenar** (corrige §62, §81 y §109): a la izquierda de «Vista», en
+     las dos vistas, dice el orden actual y abre un menú con todos. El
+     selector «Ordenar por» salía o no según hubiera cabeceras de columna, así que ordenar
+     cambiaba de sitio.
+     - Nombre (A–Z y Z–A), más recientes y más antiguas primero; con archivos en la
+       carpeta, también más grandes, más pequeños y tipo. Las cabeceras de las tablas
+       siguen ordenando. Los empates van siempre de la A a la Z, así que con «Más grandes
+       primero» las carpetas, que no tienen tamaño, no salen al revés.
+     - La barra no se parte en dos líneas: según se estrecha se quedan en icono, con su
+       nombre en el `title`, el orden, «Descargar carpeta» y «Nueva carpeta».
+111. **Las carpetas se pliegan en las dos vistas** (corrige §103 y §109): con muchas, los
+     archivos quedaban fuera de la vista en Lista, sin nada que dijera que estaban debajo.
+     - Se ven 8 (en móvil, 4 en Cuadrícula y 8 en Lista) y «Ver las N carpetas» o «Ver
+       menos».
+     - Al desplegar, el foco va a la primera que aparece. Se despliega solo si una plegada
+       queda seleccionada o recibe el foco; al plegar, lo que se oculta deja de estar
+       seleccionado.
+     - Con las carpetas plegadas se piden más páginas hasta que llegan archivos.
+112. **Permisos sin guardar** (complementa §102): un cambio en la matriz no se distinguía de
+     lo guardado y se perdía al salir de la página sin avisar.
+     - La fila cambiada se marca y dice lo que había («Antes: Editar»). Al pie, una barra
+       con cuántos cambios hay, qué pasará («pablo dejará de ver «Fotos»»), «Descartar» y
+       «Guardar permisos». Lo que pasará cuenta el acceso que da el disco y el montaje de
+       solo lectura.
+     - Los avisos (abajo a la derecha desde `sm`) salen encima de la barra: tapaban
+       «Guardar permisos».
+     - Salir de la página pregunta: «Seguir aquí» o «Salir sin guardar». Al cerrar o
+       recargar pregunta el navegador. Al cerrar sesión, ver §118.
+     - Lo no cambiado sigue lo guardado, aunque se modifique desde otra sesión.
+     - Para retener la navegación, la SPA usa el router de datos de react-router
+       (`useBlocker`), sin dependencia nueva. Un fallo de la propia interfaz muestra
+       «Algo ha fallado», con «Recargar», y no la página en inglés del router.
+113. **Eliminar se deshace en lugar de preguntarse** (sustituye §40 y corrige ADR 0025 §5):
+     ir a la papelera no pierde nada, así que el diálogo solo añadía un paso que se acepta
+     sin leer.
+     - El aviso «Se movieron 3 elementos a la papelera.» lleva «Deshacer» durante 10 s.
+       Restaura con la API de siempre, uno a uno, y dice el nombre nuevo si el sitio ya
+       estaba ocupado. Un doble clic no lo repite. Después sigue estando en la Papelera.
+     - Solo hay diálogo si algo no se pudo eliminar, con el motivo de cada uno.
+     - «Eliminar definitivamente» sin pasar por la papelera sale del explorador: es lo
+       único que no se podría deshacer. Queda en la Papelera, solo para el admin, y sigue
+       preguntando. El endpoint no cambia.
+     - Los avisos de éxito admiten una acción (corrige §96); con ella duran 10 s.
+114. **Barra de secciones al pie en móvil** (sustituye §64 y, en móvil, §96): los iconos sin
+     nombre arriba obligaban a adivinar y quedaban lejos del pulgar.
+     - Fija al pie, con icono y nombre: Inicio, Transferencias, Papelera (§42) y, para el
+       admin, Usuarios y Ajustes. El contador de subidas va en la esquina del icono.
+     - Dentro de una carpeta, Inicio sigue marcado como sección.
+     - Ocupa su sitio, así que no tapa la última fila. Lo que flota va encima y los avisos
+       salen arriba, bajo la cabecera.
+     - La cabecera queda con la marca, la lupa, Notificaciones (admin) y el usuario.
+115. **Inicio, menú lateral y usuario** (corrige §42, §73, §77, §89, §93, §96 y §100):
+     - En escritorio, Inicio tiene un campo «Buscar archivos y carpetas» con el atajo a la
+       vista, que abre el buscador de §93. Una lupa sola no se veía como lo principal.
+     - «Mi cuenta» pasa al menú del usuario, con «Cerrar sesión». En móvil ese menú está en
+       la cabecera.
+     - Notificaciones va al pie del menú lateral, junto al usuario: no es una sección.
+     - En Inicio, la insignia de permiso solo sale cuando no se puede editar. Repetida en
+       todas las tarjetas, no destacaba la excepción.
+116. **Conflicto con los dos archivos a la vista** (ADR 0008, ADR 0026 §31): el diálogo pedía
+     elegir sin decir cuál era más nuevo.
+     - Compara tamaño y fecha del que está y del que se sube. Si no se conocen, dice solo
+       que ya hay un archivo con ese nombre.
+     - Tres opciones, cada una con lo que pasará: «Guardar los dos», «No subirlo» y
+       «Reemplazar el que está», que avisa de que se pierde para siempre. La primera es la
+       que no pierde nada y lleva el foco.
+     - «Aplicar a todos» dice cuántos son. «Cancelar subida» y Escape no suben nada.
+     - El siguiente conflicto sale en el mismo sitio: el segundo clic de un doble clic no
+       cuenta, para no reemplazar otro archivo sin haberlo visto.
+117. **«Usuarios» dice quién ve qué** (corrige §53 y §57): la tabla solo daba un recuento.
+     - «Editar: Documentos, Fotos» y «Solo ver: Películas»; con más de 5, solo cuántas
+       («Editar: 10 carpetas»): todas están ya en su ficha. «Acceso total» para un admin
+       y «Sin acceso» si no tiene nada.
+     - «Borrar usuario» pasa a un menú «⋯», detrás de «Cambiar datos y permisos»: era lo
+       más llamativo de cada fila. Sigue pidiendo confirmación.
+     - Mismas consultas que §53; el servidor no cambia.
+118. **Nada sin guardar se pierde sin avisar en la ficha de usuario** (corrige §112): solo se
+     vigilaban los permisos, y al cerrar sesión ni eso.
+     - «Guardar datos» se activa solo si cambia el nombre o el rol. Antes, sin cambios, decía
+       «Cambios guardados».
+     - Salir con el nombre o el rol a medias pregunta como con los permisos; si hay de los
+       dos, una sola pregunta los nombra. Una contraseña a medio escribir no cuenta.
+     - «Cerrar sesión» con cambios pregunta antes de cerrarla. Si la sesión caduca no se
+       pregunta: ya no hay con qué guardar.
+     - Pasar a administrador con permisos sin guardar pregunta antes: un administrador no
+       los usa y se descartan. Si el guardado falla, siguen ahí.
+     - El aviso es uno para toda la aplicación (`UnsavedChangesProvider`), porque
+       react-router solo admite un `useBlocker` a la vez. El servidor no cambia.
+     - Con la barra de permisos a la vista, abrir el menú del usuario ya no desplaza la
+       página: el sitio que se reserva para ella (§112) es solo del contenido.

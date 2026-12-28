@@ -332,6 +332,8 @@ LinuxServer, pon los mismos `PUID`/`PGID` en ambos contenedores.
 
 ## Papelera
 
+- Al eliminar no se pregunta: el aviso ofrece «Deshacer» durante unos segundos, y después
+  se puede restaurar desde la papelera.
 - Borrar mueve el elemento a `<share>/.discodrilo/trash`, dentro de la misma
   carpeta compartida (un `rename`, sin copiar). Ocupa espacio en ese disco hasta
   que se purga.
@@ -342,8 +344,8 @@ LinuxServer, pon los mismos `PUID`/`PGID` en ambos contenedores.
 - A los **30 días** se borra definitivamente (la purga se revisa cada hora). Si el admin
   quita la carpeta, su papelera se queda como está; al volver a añadirla hay al menos 7
   días para restaurar.
-- Solo un **admin** puede vaciar la papelera (la de todas las carpetas o la de una), borrar definitivamente un elemento
-  de ella o eliminar algo sin pasar por la papelera.
+- Solo un **admin** puede vaciar la papelera (la de todas las carpetas o la de una), o borrar
+  definitivamente un elemento de ella.
 - Las carpetas de solo lectura no tienen papelera. El MCP (`delete`) también
   envía siempre a la papelera.
 - No toques `.discodrilo/` a mano con el contenedor en marcha. Lo que aparezca en
@@ -359,13 +361,14 @@ reinicia el contenedor, la subida continúa desde el último trozo confirmado;
 tras cerrar el navegador, basta volver a elegir el mismo archivo. Las subidas
 abandonadas se borran a las 24 h.
 
-Los conflictos de nombre se detectan antes de transferir (reemplazar, renombrar
-como `archivo (1).ext` u omitir, con «aplicar a todos»); las carpetas existentes
-se fusionan. Se excluyen `.DS_Store`, `Thumbs.db`, `desktop.ini` y `._*`. El
+Los conflictos de nombre se detectan antes de transferir. El diálogo compara tamaño y
+fecha de los dos archivos y deja guardar los dos (el nuevo, como `archivo (1).ext`), no
+subirlo o reemplazar el que está, que no pasa por la papelera; también «aplicar a todos».
+Las carpetas existentes se fusionan. Se excluyen `.DS_Store`, `Thumbs.db`, `desktop.ini` y `._*`. El
 panel de subidas muestra velocidad, tiempo restante, pausa, reintento y el motivo
 de cada error (disco lleno, sin permiso, solo lectura); se puede ocultar sin parar
-nada. **Transferencias** lista las que están en curso y el historial de cada usuario
-(sus últimas 5000 subidas, que puede borrar).
+nada. **Transferencias** lista las que están en curso, las que quedaron a medias, para
+seguirlas o cancelarlas, y el historial de cada usuario (sus últimas 5000 subidas, que puede borrar).
 
 ## Servidor MCP
 

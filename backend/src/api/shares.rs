@@ -60,6 +60,8 @@ pub struct ShareBody {
     free_bytes: Option<u64>,
     /// Solo en los discos.
     total_bytes: Option<u64>,
+    /// Queda poco espacio en su disco.
+    low_space: bool,
     /// Disco en el que está la carpeta, si se conoce.
     disk: Option<String>,
     /// Si los mismos archivos también están en otro share.
@@ -85,6 +87,7 @@ impl From<Vec<shares::VisibleShare>> for ShareList {
                     read_only: s.read_only,
                     free_bytes: s.free_bytes,
                     total_bytes: s.total_bytes,
+                    low_space: s.low_space,
                     disk: s.disk,
                     inside: s.inside.map(|inside| InsideBody {
                         share_id: inside.share_id,

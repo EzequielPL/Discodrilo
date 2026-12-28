@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { API, apiAs, explorerUrl, isMobile, row, shareId, testFolder } from "../support/api";
+import { API, actOn, apiAs, explorerUrl, isMobile, row, shareId, testFolder } from "../support/api";
 import { SHARES, authFile } from "../support/entorno";
 
 test.use({ storageState: authFile("editora") });
@@ -12,18 +12,8 @@ test("borrar a la papelera y restaurar", async ({ page }, info) => {
   await page.goto(explorerUrl(await shareId(), folder.path));
   await expect(row(page, file)).toBeVisible();
 
-  if (isMobile(info)) {
-    await page.getByRole("button", { name: `Acciones de ${file}` }).click();
-    await page.getByRole("menuitem", { name: "Eliminar" }).click();
-  } else {
-    await row(page, file).click();
-    await page.getByRole("toolbar", { name: "Acciones" }).getByRole("button", { name: "Eliminar" }).click();
-  }
-  const dialog = page.getByRole("dialog", { name: `Eliminar «${file}»` });
-  await expect(dialog.getByText("se moverá a la papelera")).toBeVisible();
-  // Sin rol de admin no existe la variante definitiva.
-  await expect(dialog.getByText("Eliminar definitivamente")).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Mover a la papelera" }).click();
+  // Sin preguntar: queda en la papelera y el aviso deja deshacerlo (ADR 0027 §113).
+  await actOn(page, info, file, "Eliminar");
   await expect(page.getByText(`«${file}» se movió a la papelera.`)).toBeVisible();
   await expect(row(page, file)).toHaveCount(0);
   expect(existsSync(join(folder.dir, file))).toBe(false);
@@ -54,6 +44,47 @@ test("borrar a la papelera y restaurar", async ({ page }, info) => {
   expect(existsSync(join(folder.dir, file))).toBe(true);
   await page.goto(explorerUrl(await shareId(), folder.path));
   await expect(row(page, file)).toBeVisible();
+});
+
+test("«Deshacer» devuelve a su sitio lo eliminado, uno o varios", async ({ page }, info) => {
+  const names = ["dos.txt", "tres.txt", "uno.txt"];
+  const folder = testFolder(info, "deshacer", {
+    ...Object.fromEntries(names.map((name) => [name, `${name}\n`])),
+    "queda.txt": "x\n",
+  });
+  const onDisk = () => names.filter((name) => existsSync(join(folder.dir, name)));
+  const undo = page.getByRole("button", { name: "Deshacer" });
+  await page.goto(explorerUrl(await shareId(), folder.path));
+  await expect(row(page, "uno.txt")).toBeVisible();
+
+  await actOn(page, info, "uno.txt", "Eliminar");
+  await expect(page.getByText("«uno.txt» se movió a la papelera.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row(page, "uno.txt")).toHaveCount(0);
+  expect(onDisk()).toEqual(["dos.txt", "tres.txt"]);
+  // Un doble clic no lo restaura dos veces.
+  await undo.dblclick();
+  await expect(page.getByText("Se restauró «uno.txt».")).toBeVisible();
+  await expect(undo).toHaveCount(0);
+  await expect(page.getByTestId("toasts-assertive")).toBeEmpty();
+  await expect(row(page, "uno.txt")).toBeVisible();
+  expect(onDisk()).toEqual(names);
+
+  if (isMobile(info)) {
+    for (const name of names) await page.getByRole("checkbox", { name: `Seleccionar ${name}` }).tap();
+    await page.getByRole("region", { name: "Selección" }).getByRole("button", { name: "Eliminar" }).tap();
+  } else {
+    await row(page, names[0]).click();
+    for (const name of names.slice(1)) await row(page, name).click({ modifiers: ["Control"] });
+    await page.keyboard.press("Delete");
+  }
+  await expect(page.getByText("Se movieron 3 elementos a la papelera.")).toBeVisible();
+  expect(onDisk()).toEqual([]);
+  await expect(row(page, "queda.txt")).toBeVisible();
+  await undo.click();
+  await expect(page.getByText("Se restauraron 3 elementos.")).toBeVisible();
+  for (const name of names) await expect(row(page, name)).toBeVisible();
+  for (const name of names) expect(readFileSync(join(folder.dir, name), "utf8")).toBe(`${name}\n`);
 });
 
 test.describe("admin", () => {

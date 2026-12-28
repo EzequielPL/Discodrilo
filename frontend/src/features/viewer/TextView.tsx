@@ -47,6 +47,8 @@ export function TextView({ shareId, path, onDownload }: TextViewProps) {
       </Fallback>
     );
   }
+  // Una zona en blanco parecería un fallo. La descarga sigue en la barra del visor.
+  if (text.data === "") return <Fallback title="El archivo está vacío" />;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

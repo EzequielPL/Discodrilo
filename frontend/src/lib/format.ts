@@ -28,6 +28,17 @@ export function formatDay(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : dayFormat.format(date);
 }
 
+/**
+ * Fechas de dos archivos que se comparan: «hoy» o el día; si son del mismo día, también
+ * la hora, que es lo que los distingue.
+ */
+export function formatDatePair(a: Date, b: Date): [string, string] {
+  if (a.toDateString() === b.toDateString()) return [dateFormat.format(a), dateFormat.format(b)];
+  const today = new Date().toDateString();
+  const day = (date: Date) => (date.toDateString() === today ? "hoy" : dayFormat.format(date));
+  return [day(a), day(b)];
+}
+
 /** Fecha RFC 3339 en formato local; devuelve el texto original si no es válida. */
 export function formatDate(iso: string): string {
   const date = new Date(iso);

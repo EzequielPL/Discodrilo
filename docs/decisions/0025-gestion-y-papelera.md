@@ -17,7 +17,8 @@
    `foto (restaurado 2).jpg`, etc. Los padres que faltan se recrean; si uno es un
    archivo, se falla (ADR 0008).
 5. **Borrado definitivo directo**: el admin puede eliminar definitivamente sin pasar
-   por la papelera (variante del diálogo de §7).
+   por la papelera. Desde el 2026-12-28 la interfaz no lo ofrece fuera de la Papelera
+   (ADR 0027 §113); el endpoint sigue.
 6. **Vaciar y purgar** se ejecutan en el momento; si el servidor se corta, la
    conciliación al arrancar las completa.
 7. **Huérfanos**: lo que hay en `.discodrilo/trash` sin registro en la base de datos

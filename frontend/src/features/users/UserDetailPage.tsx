@@ -1,12 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SelectField, TextField } from "@/components/ui/Field";
 import { Loading, QueryError, errorMessage } from "@/components/ui/QueryState";
 import { PageHeader, Section } from "@/components/ui/Section";
-import { meKey, useCurrentUser } from "@/features/auth/session";
+import { unsavedCount, useUnsavedChanges } from "@/components/ui/UnsavedChanges";
 import { api, isApiError } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import {
@@ -17,13 +18,9 @@ import {
   type FieldErrors,
 } from "@/lib/validation";
 import type { Role, UserDetail } from "@/types/api";
-import {
-  PermissionMatrix,
-  toPermissionList,
-  toPermissionMap,
-  type PermissionMap,
-} from "./PermissionMatrix";
-import { ROLE_LABELS, useAdminShares, userKey, usersKey } from "./queries";
+import { PermissionsEditor } from "./PermissionsEditor";
+import { toPermissionMap, type PermissionMap } from "./permissions";
+import { ROLE_LABELS, useRefreshUser, userKey, usersKey } from "./queries";
 
 export function UserDetailPage() {
   const { id = "" } = useParams();
@@ -54,29 +51,33 @@ export function UserDetailPage() {
 }
 
 function UserDetail({ user }: { user: UserDetail }) {
+  // Aquí y no en su editor: pasar a administrador los descarta (ADR 0027 §118).
+  const [editedPermissions, setEditedPermissions] = useState<PermissionMap>({});
+  const savedPermissions = toPermissionMap(user.permissions);
+  const pendingPermissions = Object.entries(editedPermissions).some(
+    ([id, level]) => level !== (savedPermissions[id] ?? "none"),
+  );
+
   return (
     <>
       <PageHeader title={user.username}>
         <p className="text-sm text-muted">Creado: {formatDate(user.created_at)}</p>
       </PageHeader>
       <div className="flex flex-col gap-6">
-        <ProfileForm user={user} />
-        <PermissionsSection user={user} />
+        <ProfileForm
+          user={user}
+          pendingPermissions={pendingPermissions}
+          onBecomeAdmin={() => setEditedPermissions({})}
+        />
+        {user.role === "admin" ? (
+          <AdminPermissions />
+        ) : (
+          <PermissionsEditor user={user} edited={editedPermissions} onEdit={setEditedPermissions} />
+        )}
         <ResetPasswordForm userId={user.id} />
       </div>
     </>
   );
-}
-
-/** Tras cambiar un usuario: refresca su ficha, la lista y, si es uno mismo, la sesión. */
-function useRefreshUser(userId: string) {
-  const queryClient = useQueryClient();
-  const me = useCurrentUser();
-  return (updated: UserDetail) => {
-    queryClient.setQueryData(userKey(userId), updated);
-    void queryClient.invalidateQueries({ queryKey: usersKey, exact: true });
-    if (userId === me.id) void queryClient.invalidateQueries({ queryKey: meKey, exact: true });
-  };
 }
 
 /**
@@ -91,7 +92,14 @@ function useIsLastAdmin(user: Pick<UserDetail, "id" | "role">): boolean {
   return admins.length === 1 && admins[0]?.id === user.id;
 }
 
-function ProfileForm({ user }: { user: UserDetail }) {
+interface ProfileFormProps {
+  user: UserDetail;
+  /** Hay permisos sin guardar, que un administrador no usa. */
+  pendingPermissions: boolean;
+  onBecomeAdmin: () => void;
+}
+
+function ProfileForm({ user, pendingPermissions, onBecomeAdmin }: ProfileFormProps) {
   const refresh = useRefreshUser(user.id);
   const lastAdmin = useIsLastAdmin(user);
   // Solo lo editado; null = el valor guardado, que puede cambiar al recargar.
@@ -101,10 +109,18 @@ function ProfileForm({ user }: { user: UserDetail }) {
   const role = editedRole ?? user.role;
   const [usernameError, setUsernameError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const body: { username?: string; role?: Role } = {};
+  if (username !== user.username) body.username = username;
+  if (role !== user.role) body.role = role;
+  const count = Object.keys(body).length;
+  const changed = count > 0;
+  useUnsavedChanges(changed ? `Los datos de «${user.username}» tienen ${unsavedCount(count)}.` : null);
 
   const update = useMutation({
-    mutationFn: (body: { username?: string; role?: Role }) => api.updateUser(user.id, body),
+    mutationFn: () => api.updateUser(user.id, body),
     onSuccess: (updated) => {
+      if (updated.role === "admin") onBecomeAdmin();
       setSaved(true);
       setUsername(null);
       setRole(null);
@@ -114,18 +130,13 @@ function ProfileForm({ user }: { user: UserDetail }) {
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
+    if (!changed || update.isPending) return;
     setSaved(false);
     const error = validateUsername(username);
     setUsernameError(error);
     if (error) return;
-    const body: { username?: string; role?: Role } = {};
-    if (username !== user.username) body.username = username;
-    if (role !== user.role) body.role = role;
-    if (Object.keys(body).length === 0) {
-      setSaved(true);
-      return;
-    }
-    update.mutate(body);
+    if (body.role === "admin" && pendingPermissions) setConfirming(true);
+    else update.mutate();
   }
 
   return (
@@ -140,7 +151,7 @@ function ProfileForm({ user }: { user: UserDetail }) {
             maxLength={64}
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            error={usernameError}
+            error={body.username === undefined ? null : usernameError}
           />
           <SelectField
             label="Rol"
@@ -153,89 +164,41 @@ function ProfileForm({ user }: { user: UserDetail }) {
             <option value="admin">{ROLE_LABELS.admin}</option>
           </SelectField>
         </div>
-        {update.isError && <Alert tone="error">{errorMessage(update.error)}</Alert>}
-        {saved && !update.isPending && <Alert tone="success">Cambios guardados.</Alert>}
+        {changed && update.isError && <Alert tone="error">{errorMessage(update.error)}</Alert>}
+        {saved && !changed && <Alert tone="success">Cambios guardados.</Alert>}
         <div>
-          <Button type="submit" pending={update.isPending}>
+          {/* Solo con algo que guardar (ADR 0027 §118). */}
+          <Button type="submit" disabled={!changed} pending={update.isPending}>
             Guardar datos
           </Button>
         </div>
       </form>
+      {confirming && (
+        <ConfirmDialog
+          title="¿Pasar a administrador?"
+          confirmLabel="Pasar a administrador"
+          cancelLabel="Seguir aquí"
+          onConfirm={() => {
+            setConfirming(false);
+            update.mutate();
+          }}
+          onCancel={() => setConfirming(false)}
+        >
+          Los permisos de «{user.username}» que no has guardado se perderán. Un administrador accede
+          a todos los discos y carpetas.
+        </ConfirmDialog>
+      )}
     </Section>
   );
 }
 
-function PermissionsSection({ user }: { user: UserDetail }) {
-  if (user.role === "admin") {
-    return (
-      <Section title="Permisos">
-        <p className="text-sm text-muted">
-          Los administradores acceden a todas las carpetas compartidas, así que la matriz de
-          permisos no se aplica. Si cambias el rol a «Usuario», podrás asignarle permisos por
-          carpeta.
-        </p>
-      </Section>
-    );
-  }
-  return <PermissionsEditor user={user} />;
-}
-
-function PermissionsEditor({ user }: { user: UserDetail }) {
-  const shares = useAdminShares();
-  const refresh = useRefreshUser(user.id);
-  // null = lo guardado, mientras no se edite.
-  const [edited, setEdited] = useState<PermissionMap | null>(null);
-  const value = edited ?? toPermissionMap(user.permissions);
-  const [saved, setSaved] = useState(false);
-
-  const save = useMutation({
-    mutationFn: async (map: PermissionMap) => {
-      const permissions = toPermissionList(shares.data?.shares ?? [], map);
-      await api.setPermissions(user.id, permissions);
-      return permissions;
-    },
-    onSuccess: (permissions) => {
-      setSaved(true);
-      setEdited(null);
-      refresh({ ...user, permissions });
-    },
-  });
-
+function AdminPermissions() {
   return (
-    <Section
-      title="Permisos"
-      description="Ninguno: no ve la carpeta. Ver: navegar, buscar, descargar y previsualizar. Editar: además subir, crear, renombrar, mover y borrar."
-    >
-      {shares.isPending && <Loading label="Cargando carpetas…" />}
-      {shares.isError && <QueryError error={shares.error} onRetry={() => void shares.refetch()} />}
-      {shares.isSuccess && (
-        <form
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            setSaved(false);
-            save.mutate(value);
-          }}
-          className="flex flex-col gap-4"
-        >
-          <PermissionMatrix
-            shares={shares.data.shares}
-            value={value}
-            onChange={(next) => {
-              setSaved(false);
-              setEdited(next);
-            }}
-            disabled={save.isPending}
-          />
-          {save.isError && <Alert tone="error">{errorMessage(save.error)}</Alert>}
-          {saved && <Alert tone="success">Permisos guardados.</Alert>}
-          <div>
-            <Button type="submit" pending={save.isPending} disabled={shares.data.shares.length === 0}>
-              Guardar permisos
-            </Button>
-          </div>
-        </form>
-      )}
+    <Section title="Permisos">
+      <p className="text-sm text-muted">
+        Los administradores acceden a todas las carpetas compartidas, así que la matriz de permisos
+        no se aplica. Si cambias el rol a «Usuario», podrás asignarle permisos por carpeta.
+      </p>
     </Section>
   );
 }

@@ -99,6 +99,8 @@ export interface Disk {
   total_bytes: number | null;
   used_bytes: number | null;
   free_bytes: number | null;
+  /** Queda poco: lo decide el servidor (ADR 0027 §104). */
+  low_space: boolean;
 }
 
 export type FolderStatus = "available" | "added" | "unreadable";
@@ -122,6 +124,8 @@ export interface Share {
   free_bytes: number | null;
   /** Tamaño del disco; null en una carpeta o si no se conoce. */
   total_bytes: number | null;
+  /** Queda poco en su disco: lo decide el servidor, que no da el tamaño de una carpeta. */
+  low_space: boolean;
   /** Nombre del disco en el que está; null si es un disco o no se sabe. */
   disk: string | null;
   /** La más amplia de las visibles que la contiene, y dónde está en ella. */
@@ -251,6 +255,14 @@ export interface UploadInfo {
   conflict: UploadConflict | null;
 }
 
+/** `GET /me/uploads`: subida propia sin terminar, desde cualquier navegador. */
+export interface UnfinishedUpload extends UploadInfo {
+  /** Se está enviando ahora; si no, está parada. */
+  active: boolean;
+  /** Cuándo se borra si no hay más actividad. */
+  expires_at: string;
+}
+
 export interface UploadPlanFile {
   /** Ruta relativa al share, sin `/` inicial. */
   path: string;
@@ -259,9 +271,16 @@ export interface UploadPlanFile {
 
 export type UploadPlanStatus = "ok" | "exists" | "blocked" | "excluded" | "invalid" | "in_progress";
 
+/** El archivo que ya ocupa el destino de una subida. */
+export interface ExistingFile {
+  size: number;
+  modified: string | null;
+}
+
 /** `POST /shares/{id}/upload-plan`: resultado por archivo, en el mismo orden. */
 export interface UploadPlan {
-  files: { path: string; status: UploadPlanStatus }[];
+  /** `existing`: solo con `exists`. */
+  files: { path: string; status: UploadPlanStatus; existing: ExistingFile | null }[];
   total_size: number;
   free_space: number | null;
 }

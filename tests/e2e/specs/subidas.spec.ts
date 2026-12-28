@@ -11,7 +11,7 @@ function panel(page: Page) {
   return page.getByRole("region", { name: "Subidas" });
 }
 
-test("subida con conflicto: el diálogo ofrece renombrar y se publica con nombre libre", async ({
+test("subida con conflicto: compara los dos archivos y guarda ambos", async ({
   page,
 }, info) => {
   const folder = testFolder(info, "subida-conflicto", { "informe.txt": "versión original\n" });
@@ -25,8 +25,15 @@ test("subida con conflicto: el diálogo ofrece renombrar y se publica con nombre
   });
   const dialog = page.getByRole("dialog", { name: "Ya existe «informe.txt»" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Renombrar" })).toBeFocused();
-  await dialog.getByRole("button", { name: "Renombrar" }).click();
+  await expect(dialog.getByRole("button", { name: "Guardar los dos" })).toBeFocused();
+  // El tamaño de cada uno, el que ya está lo dice el servidor (ADR 0027 §116).
+  await expect(dialog.getByRole("definition")).toHaveText([/^18\sB · /, /^15\sB · /]);
+  await expect(dialog.getByRole("term")).toHaveText([`Ya está en «${folder.path}»`, "El que subes"]);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await expectNoSeriousViolations(page, `conflicto (${colorScheme})`);
+  }
+  await dialog.getByRole("button", { name: "Guardar los dos" }).click();
   await expect(dialog).toBeHidden();
 
   await expect(panel(page).getByText("Completado · subido como «informe (1).txt»")).toBeVisible();
@@ -232,6 +239,162 @@ test("un conflicto sin decidir se puede resolver tras recargar", async ({ page }
   await page.getByRole("button", { name: /^Reemplazar/ }).click();
   await expect(panel(page).getByText("Completado", { exact: true })).toBeVisible();
   expect(readFileSync(file, "utf8")).toBe("desde el navegador\n");
+});
+
+/** Filas de «A medias» de la carpeta de la prueba: la cuenta se comparte con las demás. */
+function halfway(page: Page, folder: string) {
+  return page
+    .getByRole("list", { name: "Subidas a medias" })
+    .getByRole("listitem")
+    .filter({ hasText: folder });
+}
+
+/** Archivo de tres trozos cuyo contenido delataría uno repetido o perdido. */
+function bigFile(info: TestInfo, name: string) {
+  const content = Buffer.alloc(20 * 1024 * 1024);
+  for (let offset = 0; offset < content.length; offset += 4) content.writeUInt32LE(offset, offset);
+  const path = info.outputPath(name);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+  return { path, content };
+}
+
+/** Sube el primer trozo y retiene el segundo, que no llega nunca. */
+async function uploadHalf(page: Page, url: string, path: string) {
+  let patches = 0;
+  await page.route("**/api/v1/uploads/**", async (route) => {
+    if (route.request().method() !== "PATCH" || ++patches < 2) await route.continue();
+  });
+  await page.goto(url);
+  await expect(page.getByText("Esta carpeta está vacía")).toBeVisible();
+  await page.getByTestId("subir-archivos").setInputFiles(path);
+  await expect.poll(() => patches, { timeout: 30_000 }).toBe(2);
+}
+
+test("tras recargar, la subida cortada sigue desde «Transferencias» (ADR 0027 §108)", async ({
+  page,
+}, info) => {
+  const folder = testFolder(info, "a-medias-recarga");
+  const { path, content } = bigFile(info, "video.bin");
+  await uploadHalf(page, explorerUrl(await shareId(), folder.path), path);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  let created = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/uploads")) created += 1;
+  });
+
+  await page.goto("/transferencias");
+  const item = halfway(page, folder.name);
+  await expect(item).toContainText("8 MB de 20 MB · Se guarda hasta el", { timeout: 15_000 });
+
+  const choose = item.getByRole("button", { name: "Elegir el archivo para seguir video.bin" });
+  const picker = page.waitForEvent("filechooser");
+  await choose.click();
+  await (await picker).setFiles({
+    name: "video.bin",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.alloc(1024, 1),
+  });
+  await expect(item.getByRole("alert")).toContainText("ocupa 1 KB y el que empezaste a subir, 20 MB");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await expectNoSeriousViolations(page, `a medias (${colorScheme})`);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  );
+
+  // El mismo archivo: sigue sin preguntar y no se crea otra subida.
+  const again = page.waitForEvent("filechooser");
+  await choose.click();
+  await (await again).setFiles(path);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const past = page.getByRole("list", { name: "Historial de subidas" }).getByRole("listitem");
+  await expect(past.filter({ hasText: folder.name })).toContainText("Completada", {
+    timeout: 30_000,
+  });
+  await expect(item).toHaveCount(0);
+  expect(created).toBe(0);
+  expect(readFileSync(join(folder.dir, "video.bin")).equals(content)).toBe(true);
+});
+
+test("desde otro navegador: el rechazo lleva a «Transferencias», donde se sigue o se cancela", async ({
+  page,
+  browser,
+}, info) => {
+  const { path, content } = bigFile(info, "video.bin");
+  const id = await shareId();
+  const other = await browser.newContext({
+    ...info.project.use,
+    baseURL: BASE_URL,
+    storageState: authFile("editora"),
+  });
+  for (const action of ["seguir", "cancelar"] as const) {
+    const folder = testFolder(info, `a-medias-${action}`);
+    const first = await other.newPage();
+    await uploadHalf(first, explorerUrl(id, folder.path), path);
+    await first.close();
+
+    await page.goto(explorerUrl(id, folder.path));
+    await expect(page.getByText("Esta carpeta está vacía")).toBeVisible();
+    await page.getByTestId("subir-archivos").setInputFiles(path);
+    const review = page.getByRole("dialog", { name: "Revisar la subida" });
+    await expect(review).toContainText("Ya hay una subida en curso hacia este destino");
+    await review.getByRole("link", { name: "Transferencias" }).click();
+    await expect(review).toHaveCount(0);
+    const item = halfway(page, folder.name);
+    await expect(item).toContainText("8 MB de 20 MB", { timeout: 15_000 });
+
+    if (action === "seguir") {
+      const picker = page.waitForEvent("filechooser");
+      await item.getByRole("button", { name: /^Elegir el archivo/ }).click();
+      await (await picker).setFiles(path);
+      const past = page.getByRole("list", { name: "Historial de subidas" }).getByRole("listitem");
+      await expect(past.filter({ hasText: folder.name })).toContainText("Completada", {
+        timeout: 30_000,
+      });
+      expect(readFileSync(join(folder.dir, "video.bin")).equals(content)).toBe(true);
+      continue;
+    }
+    await item.getByRole("button", { name: "Cancelar video.bin" }).click();
+    const dialog = page.getByRole("dialog", { name: "Cancelar subida" });
+    await expect(dialog.getByRole("button", { name: "Volver" })).toBeFocused();
+    await dialog.getByRole("button", { name: "Cancelar subida" }).click();
+    await expect(page.getByText("Subida cancelada.")).toBeVisible();
+    await expect(item).toHaveCount(0);
+    // El destino queda libre.
+    await page.goto(explorerUrl(id, folder.path));
+    await expect(page.getByText("Esta carpeta está vacía")).toBeVisible();
+    await page.getByTestId("subir-archivos").setInputFiles(path);
+    await expect(row(page, "video.bin")).toBeVisible({ timeout: 30_000 });
+  }
+  await other.close();
+});
+
+test("un conflicto pendiente se decide desde «Transferencias» sin elegir el archivo", async ({
+  page,
+}, info) => {
+  const folder = testFolder(info, "a-medias-conflicto");
+  const file = join(folder.dir, "nuevo.txt");
+  await page.route("**/api/v1/uploads/**", async (route) => {
+    if (route.request().method() === "PATCH") writeFileSync(file, "de otro\n");
+    await route.continue();
+  });
+  await page.goto(explorerUrl(await shareId(), folder.path));
+  await expect(page.getByText("Esta carpeta está vacía")).toBeVisible();
+  await page.getByTestId("subir-archivos").setInputFiles({
+    name: "nuevo.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("desde el navegador\n"),
+  });
+  await expect(panel(page).getByText(/^Conflicto pendiente/)).toBeVisible();
+
+  await page.goto("/transferencias");
+  const item = halfway(page, folder.name);
+  await expect(item).toContainText("Ya existe un archivo con ese nombre");
+  await item.getByRole("button", { name: "Reemplazar nuevo.txt" }).click();
+  await expect(item).toHaveCount(0);
+  await expect.poll(() => readFileSync(file, "utf8")).toBe("desde el navegador\n");
 });
 
 test("cerrar sesión cancela la subida a medias y libera el destino", async ({ page, browser }, info) => {

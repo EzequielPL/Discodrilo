@@ -165,7 +165,7 @@ describe("contraer el menú lateral en escritorio (ADR 0027 §87)", () => {
     expect(toggleOf(nav).querySelector("img")).toHaveAttribute("src", "/logo.svg");
     expect(within(nav).queryByRole("img", { name: "discodrilo" })).not.toBeInTheDocument();
     // Los mismos elementos, con su nombre para lectores de pantalla y como `title`.
-    for (const name of ["Inicio", "Transferencias", "Papelera", "Mi cuenta", "Películas"]) {
+    for (const name of ["Inicio", "Transferencias", "Papelera", "Películas"]) {
       const link = within(nav).getByRole("link", { name });
       expect(link).toHaveAttribute("title", name);
       expect(within(link).getByText(name)).toHaveClass("sr-only");
@@ -243,6 +243,31 @@ describe("usuario al pie del menú de escritorio (ADR 0027 §89)", () => {
     expect(user).not.toHaveTextContent("Administrador");
   });
 
+  test("las notificaciones van a su lado y, contraído, encima", async () => {
+    const { nav, user } = await pie();
+    const bell = within(nav).getByRole("button", { name: "Notificaciones" });
+    const buttons = () => within(nav).getAllByRole("button").slice(-2);
+    expect(buttons()).toEqual([user, bell]);
+    fireEvent.click(within(nav).getByRole("button", { name: "Menú lateral" }));
+    expect(buttons()).toEqual([bell, user]);
+  });
+
+  test("«Mi cuenta» está en el menú, marcada si se está en ella", async () => {
+    const { nav, user } = await pie();
+    expect(within(nav).queryByRole("link", { name: "Mi cuenta" })).not.toBeInTheDocument();
+    expect(user).toHaveAttribute("data-current");
+    fireEvent.click(user);
+    const account = within(nav).getByRole("menuitem", { name: "Mi cuenta" });
+    expect(account).toHaveFocus();
+    expect(account).toHaveAttribute("href", "/cuenta");
+    expect(account).toHaveAttribute("aria-current", "page");
+    fireEvent.click(account);
+    expect(within(nav).queryByRole("menu")).not.toBeInTheDocument();
+
+    fireEvent.click(within(nav).getByRole("link", { name: "Inicio" }));
+    expect(user).not.toHaveAttribute("data-current");
+  });
+
   test("contraído: solo la inicial; el nombre, en el título y en el menú", async () => {
     const { nav, user } = await pie();
     fireEvent.click(within(nav).getByRole("button", { name: "Menú lateral" }));
@@ -253,7 +278,7 @@ describe("usuario al pie del menú de escritorio (ADR 0027 §89)", () => {
     fireEvent.click(user);
     const menu = within(nav).getByRole("menu", { name: `Usuario: ${adminMe.username}` });
     expect(within(menu).getByText(adminMe.username)).toBeInTheDocument();
-    expect(within(menu).getByRole("menuitem", { name: "Cerrar sesión" })).toHaveFocus();
+    expect(within(menu).getByRole("menuitem", { name: "Mi cuenta" })).toHaveFocus();
   });
 
   test("el menú se cierra con Escape (devuelve el foco), con otro clic y al pulsar fuera", async () => {
@@ -297,7 +322,7 @@ describe("usuario al pie del menú de escritorio (ADR 0027 §89)", () => {
   });
 });
 
-describe("móvil: franja de iconos (ADR 0027 §64)", () => {
+describe("móvil: barra al pie (ADR 0027 §114)", () => {
   beforeEach(() => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query === "not all and (min-width: 48rem)",
@@ -307,7 +332,7 @@ describe("móvil: franja de iconos (ADR 0027 §64)", () => {
     }));
   });
 
-  async function franja(route: string, me = adminMe) {
+  async function bar(route: string, me = adminMe) {
     mockApi({
       "GET /me": { body: me },
       "GET /shares": { body: shares },
@@ -321,10 +346,10 @@ describe("móvil: franja de iconos (ADR 0027 §64)", () => {
   }
 
   const icon = (element: HTMLElement) => element.querySelector("svg")?.getAttribute("class") ?? "";
-  const label = (element: HTMLElement, text: string) => within(element).getByText(text);
 
-  test("solo las secciones como iconos, sin carpetas, con nombre accesible y 44 px", async () => {
-    const nav = await franja("/");
+  test("solo las secciones, con su nombre a la vista y 44 px, después del contenido", async () => {
+    const nav = await bar("/");
+    expect(screen.getByRole("main").nextElementSibling).toBe(nav);
     expect(within(nav).queryByRole("list", { name: "Carpetas" })).toBeNull();
     expect(within(nav).queryByRole("link", { name: /Películas|Archivo/ })).toBeNull();
     const items = [
@@ -333,50 +358,33 @@ describe("móvil: franja de iconos (ADR 0027 §64)", () => {
       within(nav).getByRole("link", { name: "Papelera" }),
       within(nav).getByRole("link", { name: "Usuarios" }),
       within(nav).getByRole("link", { name: "Ajustes" }),
-      within(nav).getByRole("link", { name: "Mi cuenta" }),
     ];
-    expect(within(nav).getAllByRole("listitem")).toHaveLength(6);
+    expect(within(nav).getAllByRole("listitem")).toHaveLength(5);
     expect(items.map(icon)).toEqual([
       expect.stringContaining("lucide-house"),
       expect.stringContaining("lucide-arrow-up-down"),
       expect.stringContaining("lucide-trash-2"),
       expect.stringContaining("lucide-users"),
       expect.stringContaining("lucide-settings"),
-      expect.stringContaining("lucide-user-round"),
     ]);
-    for (const item of items) expect(item).toHaveClass("min-h-11", "min-w-11");
-    // Activo: Inicio, con su texto visible; los demás, solo para lectores de pantalla.
-    const [home, transfers, trash, users, settings, account] = items as [HTMLElement, ...HTMLElement[]];
-    expect(home).toHaveAttribute("aria-current", "page");
-    expect(label(home, "Inicio")).not.toHaveClass("sr-only");
-    expect(label(transfers!, "Transferencias")).toHaveClass("sr-only");
-    expect(label(trash!, "Papelera")).toHaveClass("sr-only");
-    expect(label(users!, "Usuarios")).toHaveClass("sr-only");
-    expect(label(account!, "Mi cuenta")).toHaveClass("sr-only");
-    expect(label(settings!, "Ajustes")).toHaveClass("sr-only");
-    for (const item of [transfers, trash, users, settings, account])
-      expect(item).not.toHaveAttribute("aria-current");
-    // Sin degradado ni desplazamiento: la fila reparte el ancho.
-    expect(document.querySelector("[data-fade]")).toBeNull();
-    expect(nav).not.toHaveClass("overflow-x-auto");
-    expect(within(nav).getByRole("list")).toHaveClass("justify-around");
+    for (const item of items) expect(item).toHaveClass("min-h-11", "min-w-13");
+    expect(nav.querySelector(".sr-only")).toBeNull();
+    expect(items.map((item) => item.getAttribute("aria-current"))).toEqual([
+      "page",
+      ...Array(4).fill(null),
+    ]);
   });
 
-  test("la página activa muestra su texto; Inicio no", async () => {
-    const nav = await franja("/papelera");
-    const trash = within(nav).getByRole("link", { name: "Papelera" });
-    expect(trash).toHaveAttribute("aria-current", "page");
-    expect(label(trash, "Papelera")).not.toHaveClass("sr-only");
-    const home = within(nav).getByRole("link", { name: "Inicio" });
-    expect(home).not.toHaveAttribute("aria-current");
-    expect(label(home, "Inicio")).toHaveClass("sr-only");
+  test("marca la página activa; Inicio no", async () => {
+    const nav = await bar("/papelera");
+    expect(within(nav).getByRole("link", { name: "Papelera" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: "Inicio" })).not.toHaveAttribute("aria-current");
   });
 
   test("dentro de una carpeta, Inicio marca la sección (aria-current=true) y las migas dicen dónde", async () => {
-    const nav = await franja("/s/s1/");
+    const nav = await bar("/s/s1/");
     const home = within(nav).getByRole("link", { name: "Inicio" });
     expect(home).toHaveAttribute("aria-current", "true");
-    expect(label(home, "Inicio")).not.toHaveClass("sr-only");
     expect(await screen.findByRole("heading", { level: 1, name: "Películas" })).toBeInTheDocument();
     expect(within(screen.getByRole("navigation", { name: "Ruta" })).getByRole("link", { name: "Películas" })).toHaveAttribute(
       "aria-current",
@@ -392,21 +400,24 @@ describe("móvil: franja de iconos (ADR 0027 §64)", () => {
     renderApp("/cuenta");
     const nav = await screen.findByRole("navigation", { name: "Principal" });
     await screen.findByRole("heading", { level: 1, name: "Mi cuenta" });
-    expect(within(nav).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(nav).getAllByRole("listitem")).toHaveLength(2);
     expect(within(nav).queryByRole("link", { name: "Papelera" })).toBeNull();
     expect(within(nav).queryByRole("link", { name: "Usuarios" })).toBeNull();
-    const account = within(nav).getByRole("link", { name: "Mi cuenta" });
-    expect(account).toHaveAttribute("aria-current", "page");
-    expect(label(account, "Mi cuenta")).not.toHaveClass("sr-only");
   });
 
-  test("«Cerrar sesión» es un botón de icono de 44 px", async () => {
-    await franja("/cuenta");
-    const logout = screen.getByRole("button", { name: "Cerrar sesión" });
-    expect(logout).toHaveAttribute("title", "Cerrar sesión");
-    expect(icon(logout)).toContain("lucide-log-out");
-    expect(logout).toHaveClass("size-11");
-    expect(logout).not.toHaveTextContent("Cerrar sesión");
+  test("el usuario, en la cabecera: la inicial, y su nombre y sus opciones en el menú", async () => {
+    await bar("/cuenta");
+    const header = within(screen.getByRole("banner"));
+    const user = header.getByRole("button", { name: `Usuario: ${adminMe.username}, Administrador` });
+    expect(user).toHaveClass("size-11");
+    expect(within(user).queryByText(adminMe.username)).not.toBeInTheDocument();
+    fireEvent.click(user);
+    const menu = within(header.getByRole("menu", { name: `Usuario: ${adminMe.username}` }));
+    expect(menu.getByText(adminMe.username)).toBeInTheDocument();
+    expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Mi cuenta",
+      "Cerrar sesión",
+    ]);
   });
 });
 
@@ -443,6 +454,26 @@ describe("carpetas del menú de escritorio (ADR 0027 §67)", () => {
     expect(within(nav).queryByText(/ninguna carpeta|añadido carpetas/)).toBeNull();
   });
 
+  test("al recargar, la carpeta abierta queda a la vista cuando llega la lista", async () => {
+    const seen: (string | null)[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.closest("nav[aria-label='Principal']")) seen.push(this.textContent);
+    };
+    try {
+      mockApi({
+        "GET /me": { body: userMe },
+        "GET /shares": { body: many(30) },
+        "GET /shares/s29/entries": { body: { entries: [], total: 0, folders: 0, next_cursor: null } },
+      });
+      renderApp("/s/s29/");
+      const nav = await screen.findByRole("navigation", { name: "Principal" });
+      await within(nav).findByRole("link", { name: "Carpeta 29" });
+      expect(seen).toContain("Carpeta 29");
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
   test("sin filtro con pocas carpetas", async () => {
     mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: many(8) } });
     renderApp("/cuenta");
@@ -465,7 +496,6 @@ describe("carpetas del menú de escritorio (ADR 0027 §67)", () => {
     ]);
     // Las secciones no se filtran.
     expect(within(nav).getByRole("link", { name: "Usuarios" })).toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: "Mi cuenta" })).toBeInTheDocument();
 
     fireEvent.change(filter, { target: { value: "zzz" } });
     expect(within(folders).queryAllByRole("link")).toHaveLength(0);

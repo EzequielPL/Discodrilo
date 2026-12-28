@@ -21,8 +21,8 @@ export function useCompactLayout(): boolean {
 
 /**
  * Pantallas por debajo del breakpoint `md` de Tailwind (48rem, medido con la
- * base del navegador como el CSS): menú principal en franja de iconos y
- * «Cerrar sesión» como botón de icono (ADR 0027 §64).
+ * base del navegador como el CSS): menú principal en una barra al pie y el
+ * usuario en la cabecera (ADR 0027 §114).
  */
 export function useMobileNavigation(): boolean {
   return useMediaQuery("not all and (min-width: 48rem)");

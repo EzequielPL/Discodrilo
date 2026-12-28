@@ -56,7 +56,7 @@ export function DisksSection() {
 }
 
 function DiskRow({ disk }: { disk: Disk }) {
-  const { total_bytes: total, used_bytes: used, free_bytes: free } = disk;
+  const { total_bytes: total, used_bytes: used, free_bytes: free, low_space: full } = disk;
   return (
     <li className="grid gap-2 p-3 text-sm">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -82,11 +82,14 @@ function DiskRow({ disk }: { disk: Disk }) {
           {/* Lo mismo que dicen las cifras. */}
           <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-line">
             <span
-              className="block h-full rounded-full bg-accent"
+              className={`block h-full rounded-full ${full ? "bg-danger" : "bg-accent"}`}
               style={{ width: `${Math.min(100, (used / total) * 100)}%` }}
             />
           </span>
-          <p className="text-xs text-muted tabular-nums">{formatBytes(used)} usados</p>
+          <p className="flex flex-wrap justify-between gap-x-3 text-xs text-muted tabular-nums">
+            <span>{formatBytes(used)} usados</span>
+            {full && <span className="font-semibold text-danger">Casi lleno</span>}
+          </p>
         </>
       )}
     </li>

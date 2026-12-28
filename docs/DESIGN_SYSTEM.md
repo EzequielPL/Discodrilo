@@ -92,7 +92,8 @@ sistema, como exige §6.
 - Un solo botón primario por barra («Subir» en el explorador); las acciones sobre
   la selección solo aparecen cuando hay selección.
 - Avisos (toasts): arriba en móvil (`top-20`), abajo a la derecha desde `sm`
-  (por encima del panel de subidas si se ve, §91). Aspecto en §96, al final.
+  (por encima del panel de subidas, §91, y de la barra de permisos sin guardar, que
+  publica su alto como `--save-bar-space`, §112). Aspecto en §96, al final.
 - Áreas táctiles de 44 px en móvil (migas, barra de selección, menús, casillas,
   que ocupan toda su celda; las carpetas no tienen, §103). Sin colores nuevos: se usan los tokens de arriba.
 
@@ -141,7 +142,8 @@ sistema, como exige §6.
   SVG solo con tokens (`selection`, `surface`, `sidebar`, `line`, `control`,
   `accent`), `aria-hidden`; enlace «Subir ▾» `accent` subrayado (5.33 / 8.48 sobre
   `bg`). En móvil, sin borde.
-- **Barra superior** (§93): solo en móvil, con la marca, la lupa y «Cerrar sesión».
+- **Barra superior** (§93 y §115): solo en móvil, con la marca, la lupa, Notificaciones
+  (admin) y el usuario.
 - **Buscador** (§93): lupa `ghost` redonda (44 px en móvil, 2,5rem en escritorio) que
   abre un `<dialog>` flotante de hasta `max-w-2xl`: `bg-surface/95` con desenfoque,
   esquinas de 1,75rem, `shadow-2xl` y sin borde ni separadores. Lupa en `accent`;
@@ -190,7 +192,7 @@ sistema, como exige §6.
 
 - **Bienvenida y login** (ADR 0027 §56): desde `lg`, columna `py-6`, formulario
   `py-4` y `max-w-md`, campos a `mt-6`; caben sin scroll a 1280×720 y 1366×768.
-- **Listas en móvil** (§57): una tabla que no cabe a 390 px se sustituye por
+- **Listas en móvil** (§57; la acción, en un menú «⋯» desde §117): una tabla que no cabe a 390 px se sustituye por
   una lista de filas apiladas (`ul` con `aria-label`, fondo `surface`, borde
   `line`, `divide-y`): enlace `accent` (5.58 / 7.14), línea secundaria `text-sm
   muted` (5.88 / 5.81) y la acción a la derecha con 44 px. Se renderiza una u
@@ -220,14 +222,14 @@ sistema, como exige §6.
   fuera del entorno visible, hueco del mismo tamaño `bg-surface` con `ring-1
   ring-line` y «Cargando página n…» en `text-sm text-muted` (5.88 / 5.81). Solo
   las visibles ± 1 tienen canvas. La barra del PDF no cambia (§32–36).
-- **Franja móvil de iconos** (§64): por debajo de `md`, una fila `justify-around`
+- **Franja móvil de iconos** (§64; sustituida por la barra al pie, §114, ver más abajo): por debajo de `md`, una fila `justify-around`
   sobre `sidebar` con borde inferior `line`; iconos Lucide `size-5` en `fg`
   (≥ 13 / ≥ 11 sobre `sidebar`), áreas `min-h-11 min-w-11` (44 px). Activo:
   píldora `bg-selection` con icono y texto `accent` (4.97 / 6.13), con el nombre
   visible; los demás, nombre solo para lectores de pantalla. El contador de
   Transferencias (`on-accent` sobre `accent`: 5.58 / 7.37) va en la esquina
   superior derecha del icono. Sin degradado ni desplazamiento: cabe a 360 px.
-- **Cerrar sesión en móvil** (§64): `Button` `secondary` de icono (`LogOut`
+- **Cerrar sesión en móvil** (§64; desde §115, en el menú del usuario): `Button` `secondary` de icono (`LogOut`
   `size-5`), `size-11` (44 × 44 px), `aria-label` y `title`; en escritorio, en el
   menú del usuario (§89).
 
@@ -311,11 +313,11 @@ sistema, como exige §6.
 
 ## Precisiones (2026-12-24, avisos y Notificaciones)
 
-- **Avisos (toasts)** (ADR 0027 §96): `surface`, borde `line`, `rounded-md`, `shadow-lg`,
+- **Avisos (toasts)** (ADR 0027 §96; con acción, §113): `surface`, borde `line`, `rounded-md`, `shadow-lg`,
   22rem de ancho desde `sm`. Icono de tono (`accent` o `danger`), texto `fg` y, abajo, una
   barra de 4 px del mismo color sobre `line` que se vacía con `scaleX`. Nunca una franja
   de color a un lado. Entran y salen en 200 ms (`translate` y `opacity`).
-- **Panel de Notificaciones**: `surface`, borde `line`, `rounded-lg`, `shadow-lg`, 22rem, a
+- **Panel de Notificaciones** (se abre desde el pie del menú, §115): `surface`, borde `line`, `rounded-lg`, `shadow-lg`, 22rem, a
   8 px del menú lateral; en móvil, bajo la cabecera a todo el ancho. Contador como el de
   Transferencias (`on-accent` sobre `accent`).
 - **Interruptor** de Ajustes: el mismo que «Ajustar líneas» del visor.
@@ -340,3 +342,36 @@ Sin colores nuevos: se usan los tokens de arriba.
   icono de la carpeta. A los lectores de pantalla se lo dice `aria-selected`.
 - **Control «Vista»** (§103): píldora de 44 px con dos opciones unidas, `surface` con borde
   `line`; la activa, `selection` con texto `accent` y un ✓.
+
+## Precisiones (2026-12-27, pulido)
+
+Sin colores nuevos.
+
+- **Poco espacio** (ADR 0027 §104): en la tarjeta de carpeta, «Poco espacio: N libres» en
+  `danger` y `font-semibold`; en «Discos» de Ajustes, barra y «Casi lleno» en `danger`.
+- **Tabla de archivos** (§107): 41rem de ancho mínimo; en una caja más estrecha, 29rem y
+  sin «Tipo». Si hay carpetas, borde inferior `line` con `rounded-lg` pegado al fondo de la
+  vista mientras queden filas por debajo.
+- **Tabla de carpetas**, en Lista (§109): el mismo marco, filas y borde inferior; solo
+  «Nombre» y «Modificado» (10rem, como en la de archivos), sin casillas.
+- **Papelera** (§106): `FileIcon` según el tipo de archivo, como en el explorador.
+
+## Precisiones (2026-12-28, propuestas de uso)
+
+Sin colores nuevos.
+
+- **Barra de secciones en móvil** (ADR 0027 §114): al pie, `surface` con borde superior
+  `line` y 3,75rem de alto, que publica `--nav-space` (0 en escritorio) para lo que flota.
+  Icono `size-5` y nombre debajo a 0,6875rem. Activo: icono en píldora `selection`, texto
+  `accent` y `font-semibold`. Contador `on-accent` sobre `accent` en la esquina del icono.
+- **Botón de orden** (§110): píldora de 44 px como «Vista», a su izquierda; por debajo de 52rem de
+  barra, solo el icono. Menú como el contextual (§80), con ✓ en la opción activa.
+- **Barra de cambios sin guardar** (§112): `sticky` al pie de la página, `surface`, borde
+  `line`, `rounded-lg` y `shadow-lg`, con `TriangleAlert` en `warning`. La fila cambiada
+  lleva fondo `warning-soft` y «Antes: …» en `text-xs font-medium text-warning`.
+- **Aviso con acción** (§113): el botón va debajo del texto, en `accent`; 44 px en móvil.
+- **Campo de búsqueda de Inicio** (§115): es un botón con aspecto de campo: 44 px, hasta
+  30rem, `surface` con borde `control`, texto `muted` y el atajo a la derecha.
+- **Conflicto** (§116): los dos archivos en un `<dl>` y tres opciones a todo el ancho, cada
+  una con su título y su efecto en `muted`; la de reemplazar, en `danger`.
+- **Usuarios** (§117): carpetas en `text-sm`, y «⋯» `ghost` al final de la fila.

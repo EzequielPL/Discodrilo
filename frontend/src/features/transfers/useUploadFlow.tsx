@@ -52,7 +52,7 @@ export function useUploadFlow({
     });
     setState({ step: "idle" });
     if (files.length === 0) {
-      toast.success("No se subió ningún archivo: todos se omitieron.");
+      toast.success("No se ha subido nada: se queda lo que ya estaba.");
       return;
     }
     uploads.enqueue(shareId, files);

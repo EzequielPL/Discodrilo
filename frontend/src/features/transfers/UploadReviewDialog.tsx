@@ -1,7 +1,9 @@
+import { Link } from "react-router";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
-import { formatBytes } from "@/lib/format";
+import { formatBytes, plural } from "@/lib/format";
+import { PLAN_STATUS_MESSAGES } from "./errors";
 import { lacksSpace, type UploadPlanResult } from "./plan";
 
 /** Filas visibles de la lista de no subibles; el resto se resume. */
@@ -33,7 +35,7 @@ export function UploadReviewDialog({ plan, onContinue, onCancel }: UploadReviewD
     <Dialog title="Revisar la subida" onClose={onCancel} size="lg">
       <p className="text-sm">
         {uploadable > 0
-          ? `Se pueden subir ${filesText(uploadable)} (${formatBytes(uploadableSize)}).`
+          ? `Se ${plural(uploadable, "puede", "pueden")} subir ${filesText(uploadable)} (${formatBytes(uploadableSize)}).`
           : "No hay ningún archivo que se pueda subir."}
         {plan.conflicts.length > 0 &&
           ` ${plan.conflicts.length === 1 ? "Uno ya existe" : `${plan.conflicts.length} ya existen`}: a continuación podrás elegir qué hacer.`}
@@ -46,7 +48,9 @@ export function UploadReviewDialog({ plan, onContinue, onCancel }: UploadReviewD
       )}
       {plan.rejected.length > 0 && (
         <div className="flex flex-col gap-2 text-sm">
-          <p className="font-medium">No se subirán {filesText(plan.rejected.length)}:</p>
+          <p className="font-medium">
+            No se {plural(plan.rejected.length, "subirá", "subirán")} {filesText(plan.rejected.length)}:
+          </p>
           <ul className="flex max-h-60 flex-col gap-1 overflow-auto rounded-sm border border-line p-2">
             {plan.rejected.slice(0, MAX_LISTED).map((item) => (
               <li key={item.path} className="break-words">
@@ -56,6 +60,15 @@ export function UploadReviewDialog({ plan, onContinue, onCancel }: UploadReviewD
             ))}
             {hidden > 0 && <li className="text-muted">… y {filesText(hidden)} más.</li>}
           </ul>
+          {plan.rejected.some((item) => item.reason === PLAN_STATUS_MESSAGES.in_progress) && (
+            <p className="text-muted">
+              Si empezaste tú la subida en curso, puedes seguirla o cancelarla en{" "}
+              <Link to="/transferencias" className="text-accent underline underline-offset-4">
+                Transferencias
+              </Link>
+              .
+            </p>
+          )}
         </div>
       )}
       {plan.excluded > 0 && (
@@ -66,7 +79,7 @@ export function UploadReviewDialog({ plan, onContinue, onCancel }: UploadReviewD
       )}
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="secondary" onClick={onCancel} autoFocus={uploadable === 0}>
-          Cancelar
+          {uploadable > 0 ? "Cancelar" : "Cerrar"}
         </Button>
         {uploadable > 0 && (
           <Button onClick={onContinue} autoFocus>

@@ -1,5 +1,5 @@
 import { api } from "@/lib/api";
-import type { UploadPlanStatus } from "@/types/api";
+import type { ExistingFile, UploadPlanStatus } from "@/types/api";
 import { PLAN_STATUS_MESSAGES } from "./errors";
 import { uploadPath, type PickedFile } from "./files";
 import { hasStoredUpload } from "./resume";
@@ -41,6 +41,11 @@ export interface Candidate {
   path: string;
 }
 
+/** Archivo cuyo destino ya existe, con lo que se sabe del que está. */
+export interface Conflict extends Candidate {
+  existing: ExistingFile | null;
+}
+
 export interface Rejected {
   path: string;
   reason: string;
@@ -50,8 +55,8 @@ export interface Rejected {
 export interface UploadPlanResult {
   /** Sin conflicto: se suben con la política `fail`. */
   ready: Candidate[];
-  /** El destino existe: se pregunta Reemplazar / Renombrar / Omitir. */
-  conflicts: Candidate[];
+  /** El destino existe: se pregunta con cuál quedarse, o con los dos. */
+  conflicts: Conflict[];
   /** No subibles, con su motivo. */
   rejected: Rejected[];
   /** Ocultos o de sistema descartados en el cliente. */
@@ -92,10 +97,12 @@ export async function planUpload(
     result.totalSize += plan.total_size;
     result.freeSpace = plan.free_space;
     batch.forEach((candidate, index) => {
-      const status: UploadPlanStatus = plan.files[index]?.status ?? "invalid";
+      const planned = plan.files[index];
+      const status: UploadPlanStatus = planned?.status ?? "invalid";
       if (status === "ok") result.ready.push(candidate);
-      else if (status === "exists") result.conflicts.push(candidate);
-      else if (status === "in_progress" && hasStoredUpload(shareId, candidate.path, candidate.file)) {
+      else if (status === "exists") {
+        result.conflicts.push({ ...candidate, existing: planned?.existing ?? null });
+      } else if (status === "in_progress" && hasStoredUpload(shareId, candidate.path, candidate.file)) {
         result.ready.push(candidate);
       } else result.rejected.push({ path: candidate.path, reason: PLAN_STATUS_MESSAGES[status] });
     });

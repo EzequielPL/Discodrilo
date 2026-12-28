@@ -15,6 +15,7 @@ export type ToastTone = "success" | "error" | "info";
 
 export interface ToastAction {
   label: string;
+  icon?: LucideIcon;
   onClick: () => void;
 }
 
@@ -26,14 +27,17 @@ interface ToastItem {
 }
 
 export interface ToastApi {
-  success: (message: string) => void;
+  /** Con una acción opcional («Deshacer»), que cierra el aviso al pulsarla. */
+  success: (message: string, action?: ToastAction) => void;
   error: (message: string) => void;
-  /** Algo que saber, con una acción opcional (cierra el aviso al pulsarla). */
+  /** Algo que saber, con una acción opcional. */
   info: (message: string, action?: ToastAction) => void;
 }
 
 /** Duración en pantalla: los que hay que leer o pulsar se quedan más. */
 export const TOAST_DURATION: Record<ToastTone, number> = { success: 5000, error: 9000, info: 9000 };
+/** Con una acción: hay que leer, decidir y llegar al botón. */
+export const TOAST_ACTION_DURATION = 10_000;
 /** Lo que tarda en irse; igual que la transición de salida. */
 export const TOAST_EXIT = 200;
 const MAX_VISIBLE = 4;
@@ -54,8 +58,9 @@ const ToastContext = createContext<ToastApi | null>(null);
  * ratón o el foco encima, y deslizar para quitarlos. Dos regiones vivas que
  * existen desde el principio para que los lectores de pantalla anuncien lo que
  * se añade: errores con `aria-live="assertive"` y el resto con `"polite"`. En
- * móvil salen arriba, bajo la cabecera, para no tapar lo que vive abajo (barra
- * de selección, botón flotante de subida, panel de subidas). Sin
+ * móvil salen arriba, bajo la cabecera, para no tapar lo que vive abajo (menú, barra
+ * de selección, botón flotante de subida, panel de subidas); en escritorio, encima del
+ * panel de subidas y de la barra de cambios sin guardar. Sin
  * role="status"/"alert" en el contenedor vacío, para no confundirlo con los
  * mensajes de la página (y, sin rol, tampoco admite `aria-label`). Se apilan,
  * se cierran solos y también con su botón.
@@ -74,7 +79,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       setItems((current) => [...current, { id, tone, message, action }].slice(-MAX_VISIBLE));
     };
     return {
-      success: (message) => push("success", message),
+      success: (message, action) => push("success", message, action),
       error: (message) => push("error", message),
       info: (message, action) => push("info", message, action),
     };
@@ -83,7 +88,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className="pointer-events-none fixed inset-x-4 top-20 z-50 flex flex-col items-stretch gap-3 sm:inset-x-auto sm:top-auto sm:bottom-[calc(var(--upload-panel-space,0px)+1rem)] sm:right-4 sm:w-88">
+      <div className="pointer-events-none fixed inset-x-4 top-20 z-50 flex flex-col items-stretch gap-3 sm:inset-x-auto sm:top-auto sm:bottom-[calc(max(var(--upload-panel-space,0px),var(--nav-space))+var(--save-bar-space,0px)+1rem)] sm:right-4 sm:w-88">
         <ToastRegion
           live="polite"
           items={items.filter((item) => item.tone !== "error")}
@@ -125,6 +130,7 @@ function ToastRegion({
 function Toast({ item, onRemove }: { item: ToastItem; onRemove: (id: number) => void }) {
   const { id, tone, message, action } = item;
   const { icon: Icon, label, text, bar } = TONES[tone];
+  const duration = action ? TOAST_ACTION_DURATION : TOAST_DURATION[tone];
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -134,7 +140,7 @@ function Toast({ item, onRemove }: { item: ToastItem; onRemove: (id: number) => 
 
   // La cuenta atrás es un temporizador, no la animación de la barra: con movimiento
   // reducido no hay animación. Al detenerse guarda lo que falta.
-  const remaining = useRef(TOAST_DURATION[tone]);
+  const remaining = useRef(duration);
   useEffect(() => {
     if (paused || leaving) return;
     const started = Date.now();
@@ -168,22 +174,28 @@ function Toast({ item, onRemove }: { item: ToastItem; onRemove: (id: number) => 
       }`}
     >
       <Icon aria-hidden="true" className={`mt-1.5 size-5 shrink-0 ${text}`} />
-      <p className="min-w-0 flex-1 self-center py-1 break-words">
-        <span className="sr-only">{label}: </span>
-        {message}
-      </p>
-      {action && (
-        <button
-          type="button"
-          onClick={() => {
-            setLeaving(true);
-            action.onClick();
-          }}
-          className="-my-1.5 inline-flex min-h-11 shrink-0 items-center rounded-sm px-2 font-semibold text-accent hover:bg-selection sm:my-0 sm:min-h-8"
-        >
-          {action.label}
-        </button>
-      )}
+      <div className="min-w-0 flex-1 self-center">
+        <p className="py-1 break-words">
+          <span className="sr-only">{label}: </span>
+          {message}
+        </p>
+        {/* Debajo del texto: el mensaje conserva el ancho y el botón queda lejos de «Cerrar». */}
+        {action && (
+          <button
+            type="button"
+            onClick={() => {
+              // Mientras se va sigue ahí: un doble clic no repite la acción.
+              if (leaving) return;
+              setLeaving(true);
+              action.onClick();
+            }}
+            className="-ml-2 inline-flex min-h-11 items-center gap-2 rounded-sm px-2 font-semibold text-accent hover:bg-selection sm:min-h-8"
+          >
+            {action.icon && <action.icon aria-hidden="true" className="size-4" />}
+            {action.label}
+          </button>
+        )}
+      </div>
       <button
         type="button"
         onClick={() => setLeaving(true)}
@@ -198,7 +210,7 @@ function Toast({ item, onRemove }: { item: ToastItem; onRemove: (id: number) => 
           data-testid="toast-tiempo"
           className={`toast-time block h-full origin-left ${bar}`}
           style={{
-            animationDuration: `${TOAST_DURATION[tone]}ms`,
+            animationDuration: `${duration}ms`,
             animationPlayState: paused || leaving ? "paused" : "running",
           }}
         />

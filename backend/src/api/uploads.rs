@@ -12,7 +12,7 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 
 use super::extract::{ApiJson, ApiQuery, Authenticated};
-use crate::db::upload_history::HistoryRow;
+use crate::db::{self, upload_history::HistoryRow};
 use crate::error::{AppError, AppResult};
 use crate::uploads::{
     self, history, NewUpload, PlanFile, Policy, Upload, TUS_EXTENSIONS, TUS_VERSION,
@@ -257,6 +257,14 @@ pub struct PlanRequest {
 pub struct PlanFileBody {
     path: String,
     status: &'static str,
+    existing: Option<ExistingBody>,
+}
+
+/// El archivo que ya ocupa el destino, para que el usuario decida comparando.
+#[derive(Serialize)]
+pub struct ExistingBody {
+    size: u64,
+    modified: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -285,13 +293,47 @@ pub async fn plan(
         files: plan
             .files
             .into_iter()
-            .map(|(path, status)| PlanFileBody {
-                path,
-                status: status.as_str(),
+            .map(|file| PlanFileBody {
+                path: file.path,
+                status: file.status.as_str(),
+                existing: file.existing.map(|existing| ExistingBody {
+                    size: existing.size,
+                    modified: existing.modified.map(db::timestamp),
+                }),
             })
             .collect(),
         total_size: plan.total_size,
         free_space: plan.free_space,
+    }))
+}
+
+#[derive(Serialize)]
+pub struct UnfinishedBody {
+    #[serde(flatten)]
+    upload: UploadBody,
+    active: bool,
+    expires_at: String,
+}
+
+#[derive(Serialize)]
+pub struct UnfinishedListBody {
+    uploads: Vec<UnfinishedBody>,
+}
+
+pub async fn list_unfinished(
+    State(state): State<AppState>,
+    auth: Authenticated,
+) -> AppResult<Json<UnfinishedListBody>> {
+    let uploads = uploads::unfinished(&state, auth.principal()).await?;
+    Ok(Json(UnfinishedListBody {
+        uploads: uploads
+            .into_iter()
+            .map(|item| UnfinishedBody {
+                upload: item.upload.into(),
+                active: item.active,
+                expires_at: item.expires_at,
+            })
+            .collect(),
     }))
 }
 

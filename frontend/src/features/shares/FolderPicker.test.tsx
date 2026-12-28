@@ -12,6 +12,7 @@ const disk = (mount: string, extra: Partial<Disk> = {}): Disk => ({
   total_bytes: null,
   used_bytes: null,
   free_bytes: null,
+  low_space: false,
   ...extra,
 });
 

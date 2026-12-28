@@ -62,8 +62,8 @@ interface EntryListOptions {
 }
 
 /**
- * Foco, selección y teclado de un listado, comunes a las tarjetas de carpeta y a
- * las filas: un solo modelo sobre las posiciones de `entries`, aunque sean dos
+ * Foco, selección y teclado de un listado, comunes a las carpetas (tarjetas o
+ * filas) y a los archivos: un solo modelo sobre las posiciones de `entries`, aunque sean dos
  * rejillas. Es el teclado de un explorador de archivos: las flechas (y Inicio/Fin,
  * Re Pág/Av Pág) mueven el foco y dejan seleccionado solo ese elemento; con Mayús
  * extienden la selección desde el ancla; con Ctrl/Cmd mueven solo el foco. Espacio
@@ -207,8 +207,37 @@ export function useEntryList({
     return true;
   }
 
+  function selectAll() {
+    onSelectionChange(
+      new Set(entries.filter((entry) => !entry.disabled).map((entry) => entry.path)),
+    );
+  }
+
+  /**
+   * Tras marcar casillas el foco se queda en la última: Supr, F2, Escape y Ctrl+A valen
+   * igual que en una fila, pero solo sobre lo seleccionado. Lo demás es de la casilla.
+   */
+  function onCheckboxKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.key.toLowerCase() === "a" && (event.ctrlKey || event.metaKey)) {
+      selectAll();
+      event.preventDefault();
+      return;
+    }
+    const selected = entries.find((entry) => selection.has(entry.path));
+    if (!selected) return;
+    if (event.key === "Escape") onSelectionChange(new Set());
+    else if (onKeyCommand && (event.key === "Delete" || event.key === "F2")) {
+      if (!event.repeat) onKeyCommand(event.key === "F2" ? "rename" : "delete", selected);
+    } else return;
+    event.preventDefault();
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
-    // Solo tarjetas y filas: los botones y las casillas conservan su teclado.
+    if (event.target instanceof HTMLInputElement) {
+      onCheckboxKeyDown(event);
+      return;
+    }
+    // Solo tarjetas y filas: los botones conservan su teclado.
     if (!(event.target instanceof HTMLElement) || !event.target.hasAttribute("data-index")) return;
     if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
       if (openContextMenu(Number(event.target.dataset.index), event.target)) {
@@ -240,15 +269,14 @@ export function useEntryList({
         // El elemento que recibe la tecla (aunque el estado del foco aún no se haya actualizado).
         const entry = entries[Number(event.target.dataset.index)];
         if (!onKeyCommand || !entry) return;
-        onKeyCommand(event.key === "F2" ? "rename" : "delete", entry);
+        // Mantener pulsada Supr no va eliminando los siguientes.
+        if (!event.repeat) onKeyCommand(event.key === "F2" ? "rename" : "delete", entry);
         break;
       }
       case "a":
       case "A":
         if (!(event.ctrlKey || event.metaKey)) return;
-        onSelectionChange(
-          new Set(entries.filter((entry) => !entry.disabled).map((entry) => entry.path)),
-        );
+        selectAll();
         break;
       default:
         return;

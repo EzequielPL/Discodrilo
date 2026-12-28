@@ -795,6 +795,10 @@ async fn disks_report_their_space() {
         if cfg!(unix) || bytes != [None; 3] {
             let [total, used, free] = bytes.map(|value| value.expect("bytes"));
             assert!(total > 0 && used + free <= total, "{disk}");
+            let low = free < 50 * 1024 * 1024 * 1024 && free * 10 < total;
+            assert_eq!(disk["low_space"], low, "{disk}");
+        } else {
+            assert_eq!(disk["low_space"], false, "{disk}");
         }
     }
 }

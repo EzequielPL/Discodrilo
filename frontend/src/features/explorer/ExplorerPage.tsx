@@ -10,7 +10,6 @@ import { useLocation, useNavigate, useParams } from "react-router";
 import { Alert } from "@/components/ui/Alert";
 import { errorMessage } from "@/components/ui/QueryState";
 import { useToast } from "@/components/ui/Toast";
-import { useCurrentUser } from "@/features/auth/session";
 import { SearchButton } from "@/features/search/SearchButton";
 import { canEditShare } from "@/features/shares/access";
 import { PermissionBadge } from "@/features/shares/PermissionBadge";
@@ -22,11 +21,10 @@ import { Viewer } from "@/features/viewer/Viewer";
 import { api, ApiError } from "@/lib/api";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { BATCH_LIMIT_MESSAGE, MAX_BATCH_PATHS } from "@/lib/validation";
-import type { Entry, Share, SortKey, SortOrder } from "@/types/api";
+import type { Entry, Share, SortKey } from "@/types/api";
 import { countText } from "./BatchSummary";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { ContextMenu, EntryContextMenu, menuOffset, type MenuItem, type MenuPoint } from "./ContextMenu";
-import { DeleteDialog } from "./DeleteDialog";
 import { EntryListing } from "./EntryListing";
 import { EntryMenu, type EntryAction } from "./EntryMenu";
 import { useFolderView, type FolderViewMode } from "./folderView";
@@ -35,8 +33,10 @@ import { NameDialog } from "./NameDialog";
 import { EmptyFolder, ExplorerError, ListingSkeleton } from "./ExplorerStates";
 import { useCompactLayout } from "./hooks";
 import { arrivalFocus, explorerHref, pathFromPathname, splitPath, type Arrival } from "./paths";
+import { SortMenu, type Sort } from "./SortMenu";
 import { SelectionBar, Toolbar, type EditHandlers } from "./Toolbar";
 import { useDownloads } from "./useDownloads";
+import { useTrashEntries } from "./useTrashEntries";
 import { ViewSwitch } from "./ViewSwitch";
 
 /** `/s/:shareId/*`: la ruta dentro del share sale del pathname, segmento a segmento. */
@@ -48,13 +48,6 @@ export function ExplorerRoute() {
   return <ExplorerPage key={shareId} shareId={shareId} path={path} />;
 }
 
-const SORT_LABELS: Record<SortKey, string> = {
-  name: "Nombre",
-  kind: "Tipo",
-  size: "Tamaño",
-  modified: "Modificado",
-};
-
 function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
   const navigate = useNavigate();
   const compact = useCompactLayout();
@@ -64,10 +57,11 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
   const shareGone = shares.isSuccess && !share;
   const shareName = share?.name ?? (shareGone ? "Carpeta no disponible" : shareId);
 
-  const [sort, setSort] = useState<{ key: SortKey; order: SortOrder }>({
+  const [sort, setSort] = useState<Sort>({
     key: "name",
     order: "asc",
   });
+  /** Desde una cabecera de columna: repetir invierte el sentido. */
   const onSort = useCallback((key: SortKey) => {
     setSort((current) =>
       current.key === key
@@ -94,9 +88,10 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
   });
   if (arrival.path !== path) setArrival({ path, focus: arrivalFocus(arrival.path, path) });
 
-  // Recuento de la carpeta (lo da el listado).
-  const [count, setCount] = useState<{ path: string; total: number } | null>(null);
-  const onTotal = useCallback((total: number) => setCount({ path, total }), [path]);
+  // Recuento de la carpeta (lo da el listado); null si no existe.
+  const [count, setCount] = useState<{ path: string; total: number | null } | null>(null);
+  const onTotal = useCallback((total: number | null) => setCount({ path, total }), [path]);
+  const total = count?.path === path ? count.total : undefined;
 
   return (
     <div className="flex flex-1 flex-col gap-4 pb-20 sm:pb-0">
@@ -116,9 +111,10 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
             <h1 className="min-w-0 max-w-full truncate text-2xl font-semibold" title={folderName}>
               {folderName}
             </h1>
-            {share && <PermissionBadge share={share} />}
-            {count?.path === path && (
-              <span className="text-sm text-muted">{countText(count.total)}</span>
+            {/* De una carpeta que no existe no hay permiso que decir. */}
+            {share && total !== null && <PermissionBadge share={share} />}
+            {typeof total === "number" && (
+              <span className="text-sm text-muted">{countText(total)}</span>
             )}
           </div>
         </div>
@@ -144,9 +140,9 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
         shareGone={shareGone}
         path={path}
         folderName={folderName}
-        sort={sort.key}
-        order={sort.order}
+        sort={sort}
         onSort={onSort}
+        onSortChange={setSort}
         view={view}
         onViewChange={setView}
         compact={compact}
@@ -167,9 +163,9 @@ interface FolderViewProps {
   shareGone: boolean;
   path: string;
   folderName: string;
-  sort: SortKey;
-  order: SortOrder;
+  sort: Sort;
   onSort: (key: SortKey) => void;
+  onSortChange: (sort: Sort) => void;
   view: FolderViewMode;
   onViewChange: (view: FolderViewMode) => void;
   compact: boolean;
@@ -177,7 +173,8 @@ interface FolderViewProps {
   onOpenFolder: (path: string) => void;
   /** A dónde va el foco al llegar desde otra carpeta (ver `arrivalFocus`). */
   arrival: Arrival;
-  onTotal: (total: number) => void;
+  /** Elementos de la carpeta, o null si no existe. */
+  onTotal: (total: number | null) => void;
 }
 
 /** Tiempo que una fila queda resaltada tras crearla o renombrarla en móvil. */
@@ -187,8 +184,7 @@ const HIGHLIGHT_MS = 2000;
 type DialogState =
   | { type: "new-folder" }
   | { type: "rename"; entry: Entry }
-  | { type: "move"; entries: Entry[] }
-  | { type: "delete"; entries: Entry[] };
+  | { type: "move"; entries: Entry[] };
 
 function FolderView({
   shareId,
@@ -197,9 +193,9 @@ function FolderView({
   shareGone,
   path,
   folderName,
-  sort,
-  order,
+  sort: { key: sort, order },
   onSort,
+  onSortChange,
   view,
   onViewChange,
   compact,
@@ -226,15 +222,10 @@ function FolderView({
   const folders = listing.data?.pages[0]?.folders ?? 0;
   const loaded = listing.data !== undefined;
 
-  useEffect(() => {
-    if (loaded) onTotal(total);
-  }, [loaded, total, onTotal]);
-
   const [selection, setSelection] = useState<Set<string>>(() => new Set());
   const selectable = entries.filter((entry) => !entry.disabled);
   const selectedEntries = selectable.filter((entry) => selection.has(entry.path));
   const canEdit = share !== undefined && canEditShare(share);
-  const isAdmin = useCurrentUser().role === "admin";
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -244,6 +235,10 @@ function FolderView({
   useEffect(() => {
     if (missing) void queryClient.invalidateQueries({ queryKey: ["shares"] });
   }, [missing, queryClient]);
+  useEffect(() => {
+    if (missing) onTotal(null);
+    else if (loaded) onTotal(total);
+  }, [missing, loaded, total, onTotal]);
 
   const uploadFlow = useUploadFlow({ shareId, shareName, folder: path });
 
@@ -332,15 +327,18 @@ function FolderView({
     void queryClient.invalidateQueries({ queryKey: ["folder-picker", shareId] });
   }
 
+  function deselect(paths: string[]) {
+    if (paths.length === 0) return;
+    setSelection((current) => {
+      const next = new Set(current);
+      for (const item of paths) next.delete(item);
+      return next;
+    });
+  }
+
   /** Quita de la selección lo que ya no está en esta carpeta y recarga. */
   function afterBatch(removed: string[]) {
-    if (removed.length > 0) {
-      setSelection((current) => {
-        const next = new Set(current);
-        for (const item of removed) next.delete(item);
-        return next;
-      });
-    }
+    deselect(removed);
     refreshListings();
   }
 
@@ -358,6 +356,20 @@ function FolderView({
     setFocusPath(entry.path);
     refreshListings();
   }
+
+  const { trash, dialog: trashResult } = useTrashEntries({
+    shareId,
+    entries,
+    onRemoved: deselect,
+    onRestored: ([first, ...rest]) => {
+      if (first === undefined) return;
+      if (compact) setHighlightPath(first);
+      else setSelection(new Set([first, ...rest]));
+      setFocusPath(first);
+    },
+    onFocusPath: setFocusPath,
+    emptyHeadingRef,
+  });
 
   function activeRow() {
     return listRef.current?.querySelector<HTMLElement>('[role="row"][data-active]') ?? null;
@@ -383,7 +395,7 @@ function FolderView({
 
   function startDelete(targets: Entry[]) {
     if (targets.length === 0 || !withinLimit(targets.length)) return;
-    setDialog({ type: "delete", entries: targets });
+    void trash(targets);
   }
 
   function startRename(target: Entry | undefined) {
@@ -556,12 +568,19 @@ function FolderView({
             pending={uploadFlow.pending}
           />
         }
-        viewSwitch={total > 0 && <ViewSwitch view={view} onChange={onViewChange} />}
+        listOptions={
+          total > 0 && (
+            <>
+              <SortMenu
+                sort={{ key: sort, order }}
+                hasFiles={total > folders}
+                onChange={onSortChange}
+              />
+              <ViewSwitch view={view} onChange={onViewChange} />
+            </>
+          )
+        }
       />
-      {/* También en escritorio si solo hay tarjetas: no hay cabeceras de columna. */}
-      {entries.length > 0 && (compact || (view === "cuadricula" && folders === total)) && (
-        <CompactSort sort={sort} order={order} onSort={onSort} />
-      )}
       {listing.isFetchNextPageError && (
         <Alert tone="error">
           No se pudieron cargar más elementos: {errorMessage(listing.error)}{" "}
@@ -717,56 +736,7 @@ function FolderView({
           onDone={afterBatch}
         />
       )}
-      {dialog?.type === "delete" && (
-        <DeleteDialog
-          shareId={shareId}
-          entries={dialog.entries}
-          isAdmin={isAdmin}
-          onClose={() => setDialog(null)}
-          onDone={(removed) => {
-            afterBatch(removed);
-            void queryClient.invalidateQueries({ queryKey: ["trash"] });
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-/** Ordenación donde no hay cabeceras de columna: en móvil y con solo tarjetas. */
-function CompactSort({
-  sort,
-  order,
-  onSort,
-}: {
-  sort: SortKey;
-  order: SortOrder;
-  onSort: (key: SortKey) => void;
-}) {
-  return (
-    <div className="flex items-center gap-2 text-sm">
-      <label htmlFor="orden-carpeta" className="text-muted">
-        Ordenar por
-      </label>
-      <select
-        id="orden-carpeta"
-        value={sort}
-        onChange={(event) => onSort(event.target.value as SortKey)}
-        className="min-h-11 rounded-sm border border-control bg-surface px-2 sm:min-h-10 text-fg"
-      >
-        {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
-          <option key={key} value={key}>
-            {SORT_LABELS[key]}
-          </option>
-        ))}
-      </select>
-      <button
-        type="button"
-        onClick={() => onSort(sort)}
-        className="min-h-11 rounded-sm border border-line bg-surface px-3 text-fg sm:min-h-10"
-      >
-        {order === "asc" ? "Ascendente" : "Descendente"}
-      </button>
+      {trashResult}
     </div>
   );
 }

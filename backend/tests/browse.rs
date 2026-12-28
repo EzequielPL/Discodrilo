@@ -271,7 +271,7 @@ async fn listing_shape_sort_and_hidden() {
     let (_, body) = list(&fx, "sort=size&order=desc").await;
     assert_eq!(
         names(&body),
-        ["Carpeta", "Árbol", "a.mp4", "b.txt", "c.TXT"]
+        ["Árbol", "Carpeta", "a.mp4", "b.txt", "c.TXT"]
     );
     let (_, body) = list(&fx, "sort=size").await;
     assert_eq!(

@@ -10,6 +10,7 @@ function share(overrides: Partial<Share> & Pick<Share, "id" | "name">): Share {
     access: "edit",
     read_only: false,
     free_bytes: null,
+    low_space: false,
     total_bytes: null,
     disk: null,
     inside: null,
@@ -43,9 +44,10 @@ describe("Inicio", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Carpetas" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 2, name: "Discos" })).not.toBeInTheDocument();
     const [first, second, third] = within(list).getAllByRole("listitem");
-    // Texto visible corto; el completo, en `title` y para lectores de pantalla (§77).
-    expect(first).toHaveTextContent("Edición");
-    expect(within(first!).getByText("Permiso: Editar")).toHaveClass("sr-only");
+    // Lo normal (poder editar) no lleva insignia; las demás, con el texto completo en
+    // `title` y para lectores de pantalla (§77 y §115).
+    expect(within(first!).queryByTitle(/^Permiso/)).not.toBeInTheDocument();
+    expect(within(second!).getByText("Permiso: Ver (montaje de solo lectura)")).toHaveClass("sr-only");
     expect(first).toHaveTextContent("1,5 GB libres");
     expect(within(second!).getByTitle("Permiso: Ver (montaje de solo lectura)")).toHaveTextContent(
       "Solo lectura",
@@ -53,7 +55,6 @@ describe("Inicio", () => {
     // Editar sobre un montaje `ro`: «Solo lectura» en tono de aviso.
     const badge = within(third!).getByTitle("Permiso: Editar (montaje de solo lectura)");
     expect(badge).toHaveClass("text-warning");
-    expect(within(first!).getByTitle("Permiso: Editar")).toHaveClass("text-accent");
     expect(within(second!).getByTitle(/Permiso: Ver/)).toHaveClass("text-muted");
     expect(second).not.toHaveTextContent("libres");
     // Cada tarjeta es un enlace (h3) al share.
@@ -133,6 +134,7 @@ describe("Inicio", () => {
           kind: "disk",
           access: "view",
           free_bytes: 9 * GB,
+          low_space: true,
           total_bytes: 100 * GB,
         }),
         share({ id: "d3", name: "NAS", kind: "disk" }),
@@ -142,7 +144,8 @@ describe("Inicio", () => {
       const [d, e, nas] = cards("Discos compartidos");
       expect(within(d!).getByRole("heading", { level: 3, name: "Disco D" })).toBeInTheDocument();
       expect(within(d!).getByRole("link", { name: "Disco D" })).toHaveAttribute("href", "/s/d1/");
-      expect(within(d!).getByTitle("Permiso: Editar")).toBeInTheDocument();
+      expect(within(d!).queryByTitle(/^Permiso/)).not.toBeInTheDocument();
+      expect(within(e!).getByTitle("Permiso: Ver")).toBeInTheDocument();
       expect(d!.querySelector("[data-icon='disk']")).toHaveClass("text-muted");
       expect(d).toHaveTextContent("500 GB libres de 2 TB");
       expect(d).not.toHaveTextContent("Casi lleno");
@@ -163,9 +166,11 @@ describe("Inicio", () => {
       expect(screen.queryByRole("list", { name: "Carpetas compartidas" })).toBeNull();
     });
 
-    test("con el 10 % libre todavía no está casi lleno", async () => {
-      await home([{ ...discoD, free_bytes: 200 * GB }]);
-      expect(cards("Discos compartidos")[0]).not.toHaveTextContent("Casi lleno");
+    test("si queda poco lo decide el servidor, no las cifras", async () => {
+      await home([{ ...discoD, free_bytes: 5 * GB }]);
+      const [d] = cards("Discos compartidos");
+      expect(d).not.toHaveTextContent("Casi lleno");
+      expect(within(d!).getByTestId("barra-disco").firstElementChild).toHaveClass("bg-accent");
     });
 
     test("una carpeta dice su disco, y el espacio solo si no se ve ya en él", async () => {
@@ -178,12 +183,19 @@ describe("Inicio", () => {
           free_bytes: 500 * GB,
           inside: { share_id: "d1", path: "peliculas" },
         }),
-        share({ id: "s2", name: "fotos", disk: "Disco E", free_bytes: 5 * GB }),
+        share({ id: "s2", name: "fotos", disk: "Disco E", free_bytes: 5 * GB, low_space: true }),
+        share({ id: "s3", name: "musica", disk: "Disco F", free_bytes: 30 * GB }),
+        share({ id: "s4", name: "NAS", free_bytes: 80 * GB }),
       ]);
-      const [peliculas, fotos] = cards("Carpetas compartidas");
+      const [peliculas, fotos, musica, nas] = cards("Carpetas compartidas");
       expect(peliculas).toHaveTextContent("En Disco D");
       expect(peliculas).not.toHaveTextContent("libres");
-      expect(fotos).toHaveTextContent("En Disco E · 5 GB libres");
+      // Con poco, se avisa con texto, no solo con el color (ADR 0027 §104).
+      expect(fotos).toHaveTextContent("En Disco E · Poco espacio: 5 GB libres");
+      expect(within(fotos!).getByText("Poco espacio: 5 GB libres")).toHaveClass("text-danger");
+      expect(musica).toHaveTextContent("En Disco F · 30 GB libres");
+      expect(nas).toHaveTextContent(/80 GB libres$/);
+      expect(nas).not.toHaveTextContent("·");
     });
   });
 
@@ -197,6 +209,7 @@ describe("Inicio", () => {
     total_bytes: null,
     used_bytes: null,
     free_bytes: null,
+    low_space: false,
     ...extra,
   });
   const folder = (mount: string, extra: Partial<Disk> = {}) => disk(mount, { kind: "folder", ...extra });

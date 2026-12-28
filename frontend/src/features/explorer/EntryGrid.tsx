@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, type MouseEvent, type RefObject } from "rea
 import type { Entry, SortKey, SortOrder } from "@/types/api";
 import { dateText, kindLabel, sizeText } from "./describe";
 import { EntryIcon } from "./EntryIcon";
+import { HEADING_REM } from "./FolderCards";
 import { RowMenuButton } from "./RowMenuButton";
 import { stop, type EntryList, type Scrollers } from "./useEntryList";
 import { useListVirtualizer } from "./useListVirtualizer";
@@ -34,19 +35,28 @@ export function rowPx(rem: number, compact: boolean): number {
   return Math.round((compact ? COMPACT_ROW_REM : ROW_REM) * rem);
 }
 
-const COLUMNS_CLASS =
-  "grid grid-cols-[3rem_minmax(12rem,1fr)_10rem_6rem_10rem] items-center min-w-[41rem]";
+/**
+ * Ancho mínimo de la tabla: la suma de sus columnas. Si la caja (`@container`) es más
+ * estrecha se oculta «Tipo», que ya lo dicen el icono y la extensión (ADR 0027 §107).
+ */
+export const TABLE_MIN_WIDTH = "min-w-[41rem] @max-[41rem]:min-w-[29rem]";
+const NARROW_HIDDEN = "@max-[41rem]:hidden";
+const FILE_TRACKS = `${TABLE_MIN_WIDTH} grid-cols-[3rem_minmax(12rem,1fr)_10rem_6rem_10rem] @max-[41rem]:grid-cols-[3rem_minmax(10rem,1fr)_6rem_10rem]`;
+/** «Modificado» mide lo mismo que en la de archivos: queda una debajo de la otra. */
+const FOLDER_TRACKS = "grid-cols-[minmax(0,1fr)_10rem]";
 
 const column = createColumnHelper<Entry>();
 
-const columns = [
+const fileColumns = [
   column.accessor("name", {
     id: "name",
     header: "Nombre",
     cell: (info) => (
       <span className="flex min-w-0 items-center gap-3">
         <EntryIcon entry={info.row.original} selected={info.row.getIsSelected()} />
-        <span className="truncate">{info.getValue()}</span>
+        <span className="truncate" title={info.getValue()}>
+          {info.getValue()}
+        </span>
       </span>
     ),
   }),
@@ -66,10 +76,14 @@ const columns = [
     cell: (info) => <span className="text-muted">{dateText(info.row.original)}</span>,
   }),
 ];
+/** El tipo de una carpeta ya lo dice la tabla, y no tiene tamaño (ADR 0027 §109). */
+const folderColumns = fileColumns.filter(({ id }) => id === "name" || id === "modified");
 
 interface EntryGridProps {
   label: string;
-  /** Entradas del listado que van en la tabla: todas o, bajo las tarjetas, los archivos. */
+  /** De qué es la tabla: la de carpetas no lleva casillas, tipo ni tamaño. */
+  content: "folders" | "files";
+  /** Entradas del listado que van en la tabla. */
   entries: Entry[];
   /** Posición en el listado de la primera fila. */
   first: number;
@@ -96,13 +110,14 @@ interface EntryGridProps {
 }
 
 /**
- * Tabla virtualizada de un listado, con semántica de rejilla (role="grid"). La
- * selección y el teclado son los de useEntryList. Los archivos se marcan además
+ * Tabla virtualizada de carpetas o de archivos, con semántica de rejilla (role="grid").
+ * La selección y el teclado son los de useEntryList. Los archivos se marcan además
  * con su casilla (vale toda la celda), alternativa accesible a la pulsación larga;
  * las carpetas no la tienen: seleccionadas, cambian su icono por la Marca.
  */
 export function EntryGrid({
   label,
+  content,
   entries,
   first,
   total,
@@ -123,6 +138,9 @@ export function EntryGrid({
   onRowMenu,
   onHeaderContextMenu,
 }: EntryGridProps) {
+  const checkboxes = content === "files";
+  const zone = checkboxes ? "rows" : "cards";
+  const active = checkboxes ? list.activeRow : list.activeCard;
   const bodyRef = useRef<HTMLDivElement>(null);
   const virtualizer = useListVirtualizer({
     compact,
@@ -130,16 +148,17 @@ export function EntryGrid({
     bodyRef,
     count: entries.length,
     size: rowPx(rem, compact),
-    active: list.activeRow - first,
-    paddingStart: headerPx(rem),
+    active: active - first,
+    // Sobre la de carpetas, además, su encabezado.
+    paddingStart: headerPx(rem) + (checkboxes ? 0 : Math.round(HEADING_REM * rem)),
   });
   useEffect(() => {
     const target = scrollers.current;
-    target.rows = (index) => virtualizer.scrollToIndex(index - first);
+    target[zone] = (index) => virtualizer.scrollToIndex(index - first);
     return () => {
-      target.rows = undefined;
+      target[zone] = undefined;
     };
-  }, [scrollers, virtualizer, first]);
+  }, [scrollers, virtualizer, first, zone]);
   useEffect(() => list.settleFocus());
 
   const items = virtualizer.getVirtualItems();
@@ -162,7 +181,7 @@ export function EntryGrid({
   );
   const table = useReactTable({
     data: entries,
-    columns,
+    columns: checkboxes ? fileColumns : folderColumns,
     getCoreRowModel: getCoreRowModel(),
     getRowId: (entry) => entry.path,
     manualSorting: true,
@@ -170,11 +189,8 @@ export function EntryGrid({
   });
   const rows = table.getRowModel().rows;
 
-  // La casilla de la cabecera marca lo que tiene casilla: los archivos.
-  const files = useMemo(
-    () => entries.filter((entry) => entry.kind !== "dir" && !entry.disabled),
-    [entries],
-  );
+  // Lo que marca la casilla de la cabecera de los archivos.
+  const files = useMemo(() => entries.filter((entry) => !entry.disabled), [entries]);
   const selectedCount = files.filter((entry) => selection.has(entry.path)).length;
   const allSelected = files.length > 0 && selectedCount === files.length;
 
@@ -197,44 +213,49 @@ export function EntryGrid({
 
   const headers = table.getHeaderGroups()[0]?.headers ?? [];
   const rowCount = total + (compact ? 0 : 1);
+  const columnCount = (compact ? (onRowMenu ? 2 : 1) : headers.length) + (checkboxes ? 1 : 0);
+  const columnsClass = `grid items-center ${checkboxes ? FILE_TRACKS : FOLDER_TRACKS}`;
 
   return (
     <div
       role="grid"
       aria-label={label}
       aria-rowcount={rowCount}
-      aria-colcount={compact ? (onRowMenu ? 3 : 2) : 5}
+      aria-colcount={columnCount}
       aria-multiselectable="true"
       onKeyDown={list.onKeyDown}
-      className={compact ? "" : "min-w-[41rem]"}
+      className={compact || !checkboxes ? "" : TABLE_MIN_WIDTH}
     >
       {!compact && (
-        <div role="rowgroup" className="sticky top-0 z-10 bg-surface">
+        // Un píxel por encima: con la pantalla al 125 o 150 % asomaba la fila de debajo.
+        <div role="rowgroup" className="sticky -top-px z-10 bg-surface">
           <div
             role="row"
             aria-rowindex={1}
             onContextMenu={onHeaderContextMenu}
-            className={`${COLUMNS_CLASS} h-row border-b border-line text-sm font-medium`}
+            className={`${columnsClass} h-row border-b border-line text-sm font-medium`}
           >
-            <div role="columnheader" className="flex self-stretch">
-              <label
-                className={`flex flex-1 items-center justify-center ${
-                  files.length === 0 ? "cursor-not-allowed" : "cursor-pointer"
-                }`}
-              >
-                <input
-                  ref={selectAllRef}
-                  type="checkbox"
-                  className="size-4 accent-accent"
-                  aria-label={
-                    hasNextPage ? "Seleccionar los archivos cargados" : "Seleccionar todos los archivos"
-                  }
-                  checked={allSelected}
-                  disabled={files.length === 0}
-                  onChange={(event) => selectFiles(event.target.checked)}
-                />
-              </label>
-            </div>
+            {checkboxes && (
+              <div role="columnheader" className="flex self-stretch">
+                <label
+                  className={`flex flex-1 items-center justify-center ${
+                    files.length === 0 ? "cursor-not-allowed" : "cursor-pointer"
+                  }`}
+                >
+                  <input
+                    ref={selectAllRef}
+                    type="checkbox"
+                    className="size-4 accent-accent"
+                    aria-label={
+                      hasNextPage ? "Seleccionar los archivos cargados" : "Seleccionar todos los archivos"
+                    }
+                    checked={allSelected}
+                    disabled={files.length === 0}
+                    onChange={(event) => selectFiles(event.target.checked)}
+                  />
+                </label>
+              </div>
+            )}
             {headers.map((header) => {
               const key = header.column.id as SortKey;
               const active = sort === key;
@@ -244,7 +265,9 @@ export function EntryGrid({
                   key={header.id}
                   role="columnheader"
                   aria-sort={active ? (order === "asc" ? "ascending" : "descending") : "none"}
-                  className="px-2"
+                  className={`px-2 ${checkboxes ? "" : "first:pl-3"} ${
+                    key === "kind" ? NARROW_HIDDEN : ""
+                  }`}
                 >
                   <button
                     type="button"
@@ -282,8 +305,8 @@ export function EntryGrid({
               {...list.rowProps(index, entry)}
               data-highlighted={highlighted || undefined}
               aria-rowindex={item.index + (compact ? 1 : 2)}
-              className={`absolute left-0 top-0 w-full select-none border-b border-line text-sm outline-offset-[-2px] transition-colors duration-150 ${
-                compact ? "flex items-center" : COLUMNS_CLASS
+              className={`absolute left-0 top-0 w-full select-none border-b border-line text-sm outline-offset-[-2px]! transition-colors duration-150 ${
+                compact ? "flex items-center" : columnsClass
               } ${
                 // Selección: fondo y barra de acento a la izquierda (el fondo solo
                 // no se distinguía, 1.1:1); el paso del ratón, un tono neutro (§74).
@@ -298,10 +321,9 @@ export function EntryGrid({
                 transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
               }}
             >
-              <div role="gridcell" className="flex w-12 shrink-0 self-stretch">
-                {/* Toda la celda marca la casilla (área táctil de 48 px). Las carpetas no la
-                    tienen: en su sitio, un clic normal. */}
-                {entry.kind !== "dir" && (
+              {checkboxes && (
+                <div role="gridcell" className="flex w-12 shrink-0 self-stretch">
+                  {/* Toda la celda marca la casilla (área táctil de 48 px). */}
                   <label
                     onClick={stop}
                     onDoubleClick={stop}
@@ -328,25 +350,34 @@ export function EntryGrid({
                       }}
                     />
                   </label>
-                )}
-              </div>
+                </div>
+              )}
               {compact ? (
-                <div role="gridcell" className="flex min-w-0 flex-1 items-center gap-3 pr-3">
+                <div
+                  role="gridcell"
+                  className={`flex min-w-0 flex-1 items-center gap-3 pr-3 ${checkboxes ? "" : "pl-4"}`}
+                >
                   <EntryIcon entry={entry} selected={selected} />
                   <div className="min-w-0">
                     <p className="truncate font-medium">{entry.name}</p>
                     <p className="truncate text-xs text-muted">
                       {entry.disabled
                         ? "Enlace no disponible"
-                        : entry.kind === "dir"
-                          ? `Carpeta · ${dateText(entry)}`
-                          : `${sizeText(entry)} · ${dateText(entry)}`}
+                        : checkboxes
+                          ? `${sizeText(entry)} · ${dateText(entry)}`
+                          : dateText(entry)}
                     </p>
                   </div>
                 </div>
               ) : (
                 row.getVisibleCells().map((cell) => (
-                  <div key={cell.id} role="gridcell" className="min-w-0 truncate px-3">
+                  <div
+                    key={cell.id}
+                    role="gridcell"
+                    className={`min-w-0 truncate px-3 ${checkboxes ? "" : "first:pl-4"} ${
+                      cell.column.id === "kind" ? NARROW_HIDDEN : ""
+                    }`}
+                  >
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </div>
                 ))
@@ -355,7 +386,7 @@ export function EntryGrid({
                 <div role="gridcell" className="flex shrink-0 items-center pr-1">
                   <RowMenuButton
                     entry={entry}
-                    tabIndex={index === list.activeRow ? 0 : -1}
+                    tabIndex={index === active ? 0 : -1}
                     onOpen={(button) => {
                       list.setFocusIndex(index);
                       onRowMenu(entry, button);

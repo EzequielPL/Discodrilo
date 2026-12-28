@@ -3,8 +3,8 @@
 // foco al navegar en escritorio; un solo scroll, migas compactas, casilla
 // táctil, sin selección al crear y aviso sin solapar la barra en móvil.
 // Detalles (precisiones de 2026-12-11, §37–43): áreas de 44 px, insignias de
-// permiso, borrado múltiple con nombres, «Renombrar» y Papelera según acceso.
-// Bloque 10 (§64): franja móvil de iconos y «Cerrar sesión» como icono.
+// permiso, borrado múltiple con «Deshacer» (§113), «Renombrar» y Papelera según acceso.
+// Barra móvil al pie (§114) y sesión en la cabecera (§115).
 // Menú lateral (§67, §101): con muchos discos y carpetas solo se desplaza su lista; filtro.
 // Usuario al pie del menú (§89).
 
@@ -241,9 +241,6 @@ test.describe("Inicio", () => {
       // Mosaico alineado a la izquierda, con tarjetas de ancho limitado.
       expect(Math.abs(card!.x - list!.x)).toBeLessThanOrEqual(1);
       expect(card!.width).toBeLessThan(list!.width / 2);
-      // La insignia no se estira a todo el ancho de la tarjeta.
-      const badge = (await cards.getByRole("listitem").first().getByTitle(/^Permiso:/).boundingBox())!;
-      expect(badge.width).toBeLessThan(card!.width * 0.8);
       // Sin scroll horizontal.
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
@@ -269,6 +266,7 @@ test.describe("menú lateral", () => {
       read_only: false,
       free_bytes: null,
       total_bytes: null,
+      low_space: false,
       disk: null,
       inside: null,
     }));
@@ -280,12 +278,12 @@ test.describe("menú lateral", () => {
     await expect(folders.getByRole("link")).toHaveCount(20);
     // Lo que se desplaza es la caja común de los discos y las carpetas (§101).
     const scroller = folders.locator("../..");
-    const account = nav.getByRole("link", { name: "Mi cuenta" });
+    const trash = nav.getByRole("link", { name: "Papelera" });
 
     expect(await scroller.evaluate((box) => box.scrollHeight > box.clientHeight)).toBe(true);
     const fade = nav.getByTestId("carpetas-degradado");
     await expect(fade).toBeVisible();
-    const bottom = (await account.boundingBox())!;
+    const bottom = (await trash.boundingBox())!;
     const user = (await nav.getByRole("button", { name: /^Usuario: / }).boundingBox())!;
     expect(bottom.y + bottom.height).toBeLessThanOrEqual(user.y);
     expect(user.y + user.height).toBeLessThanOrEqual(600);
@@ -300,7 +298,7 @@ test.describe("menú lateral", () => {
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     if (await page.evaluate(() => window.scrollY > 0)) {
       const home = (await nav.getByRole("link", { name: "Inicio" }).boundingBox())!;
-      const again = (await account.boundingBox())!;
+      const again = (await trash.boundingBox())!;
       expect(home.y).toBeGreaterThanOrEqual(0);
       expect(again.y + again.height).toBeLessThanOrEqual(user.y);
     }
@@ -353,7 +351,7 @@ test.describe("menú lateral", () => {
 
   // §89: el usuario, al pie de la ventana; su menú, entero a la vista en ambos estados.
   for (const colorScheme of ["light", "dark"] as const) {
-    test(`usuario al pie: nombre o inicial, y menú con «Cerrar sesión» (${colorScheme})`, async ({ page }) => {
+    test(`usuario al pie: nombre o inicial, y menú con «Mi cuenta» y «Cerrar sesión» (${colorScheme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await page.setViewportSize({ width: 1280, height: 720 });
       await page.goto(explorerUrl(await shareId()));
@@ -361,6 +359,7 @@ test.describe("menú lateral", () => {
       const nav = page.getByRole("navigation", { name: "Principal" });
       const user = nav.getByRole("button", { name: "Usuario: editora", exact: true });
       const initial = user.getByText("E", { exact: true });
+      const items = nav.getByRole("menu", { name: "Usuario: editora" }).getByRole("menuitem");
       const item = nav.getByRole("menuitem", { name: "Cerrar sesión" });
       const name = user.getByText("editora", { exact: true });
       await expect(name).toBeVisible();
@@ -370,7 +369,8 @@ test.describe("menú lateral", () => {
       expect(box.y + box.height).toBeLessThanOrEqual(720);
 
       await user.click();
-      await expect(item).toBeFocused();
+      await expect(items).toHaveText(["Mi cuenta", "Cerrar sesión"]);
+      await expect(items.first()).toBeFocused();
       const above = (await nav.getByRole("menu").boundingBox())!;
       expect(above.y + above.height).toBeLessThanOrEqual(box.y);
       await expectNoSeriousViolations(page, `menú del usuario (${colorScheme})`);
@@ -384,7 +384,7 @@ test.describe("menú lateral", () => {
       expect(after.x).toBeCloseTo(at.x, 0);
       expect(after.y).toBeCloseTo(at.y, 0);
       await user.click();
-      await expect(item).toBeFocused();
+      await expect(items.first()).toBeFocused();
       const beside = (await nav.getByRole("menu").boundingBox())!;
       expect(beside.x).toBeGreaterThanOrEqual(72);
       expect(beside.y + beside.height).toBeLessThanOrEqual(720);
@@ -406,7 +406,7 @@ test.describe("menú lateral", () => {
     await page.goto("/cuenta");
     const nav = page.getByRole("navigation", { name: "Principal" });
     await expect(nav.getByText("Todavía no tienes acceso a ninguna carpeta.")).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Mi cuenta" })).toBeVisible();
+    await expect(nav.getByRole("button", { name: "Usuario: editora", exact: true })).toBeVisible();
   });
 });
 
@@ -493,11 +493,11 @@ test.describe("móvil", () => {
     // Un aviso mientras la barra sigue visible: no se solapan.
     await page.getByRole("button", { name: "Acciones de borrar.txt" }).click();
     await page.getByRole("menuitem", { name: "Eliminar" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Mover a la papelera" }).click();
     const toast = page.getByText("«borrar.txt» se movió a la papelera.");
     await expect(toast).toBeVisible();
     await expect(bar).toBeVisible();
     expect(await overlaps(toast, bar)).toBe(false);
+    expect(await overlaps(page.getByRole("button", { name: "Deshacer" }), bar)).toBe(false);
 
     // Crear una carpeta no deja nada seleccionado: se resalta y enfoca.
     await bar.getByRole("button", { name: "Quitar selección" }).click();
@@ -544,9 +544,9 @@ test.describe("detalles", () => {
     // En escritorio las medidas van en rem y crecen con la escala (§50): 40 y 32 px a escala 1.
     const rem = await remPx(page);
     const download = page.getByRole("button", { name: "Descargar carpeta" });
-    // «Cerrar sesión» solo es un botón a la vista en móvil (§89).
-    const logout = page.getByRole("button", { name: "Cerrar sesión" });
-    for (const size of await sizes(mobile ? download.or(logout) : download)) {
+    // En móvil el usuario está en la cabecera (§115).
+    const user = page.getByRole("button", { name: /^Usuario: / });
+    for (const size of await sizes(mobile ? download.or(user) : download)) {
       if (mobile) expect(size.height).toBeGreaterThanOrEqual(44);
       else expect(size.height).toBeCloseTo(2.5 * rem, 0);
     }
@@ -560,7 +560,7 @@ test.describe("detalles", () => {
     await page.keyboard.press("Escape");
     await expect(row(page, "doc-1.txt")).toBeVisible();
 
-    // Borrado múltiple: los 5 primeros nombres y «y 2 elementos más».
+    // Borrado múltiple: sin preguntar, y «Deshacer» los devuelve todos (§113).
     if (mobile) {
       for (const name of names) await page.getByRole("checkbox", { name: `Seleccionar ${name}` }).tap();
       await page.getByRole("region", { name: "Selección" }).getByRole("button", { name: "Eliminar" }).tap();
@@ -572,18 +572,18 @@ test.describe("detalles", () => {
         .getByRole("button", { name: "Eliminar", exact: true })
         .click();
     }
-    const confirm = page.getByRole("dialog", { name: "Eliminar 7 elementos" });
-    await expect(confirm.getByRole("list", { name: "Elementos que se eliminarán" }).getByRole("listitem")).toHaveText([
-      ...names.slice(0, 5),
-      "y 2 elementos más",
-    ]);
-    await expectNoSeriousViolations(page, "borrado múltiple");
-    await confirm.getByRole("button", { name: "Cancelar" }).click();
-    await expect(confirm).toBeHidden();
+    await expect(page.getByText("Se movieron 7 elementos a la papelera.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Esta carpeta está vacía" })).toBeVisible();
+    const undo = page.getByRole("button", { name: "Deshacer" });
+    // Con el aviso aún entrando, la medida puede quedarse en 43,99….
+    if (mobile) expect((await undo.boundingBox())!.height).toBeCloseTo(44, 1);
+    await undo.click();
+    await expect(page.getByText("Se restauraron 7 elementos.")).toBeVisible();
+    await expect(row(page, "doc-1.txt")).toBeVisible();
 
     // Renombrar: título corto; el nombre está en el campo.
     if (mobile) {
-      for (const name of names.slice(1)) await page.getByRole("checkbox", { name: `Seleccionar ${name}` }).tap();
+      await page.getByRole("checkbox", { name: "Seleccionar doc-1.txt" }).tap();
       await page.getByRole("region", { name: "Selección" }).getByRole("button", { name: "Renombrar" }).tap();
     } else {
       await row(page, "doc-1.txt").click();
@@ -602,8 +602,13 @@ test.describe("detalles", () => {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await page.goto("/");
       const cards = page.getByRole("list", { name: "Carpetas compartidas" });
-      await expect(cards.getByTitle("Permiso: Editar", { exact: true })).toHaveCount(2);
-      await expectNoSeriousViolations(page, `insignias (${colorScheme})`);
+      await expect(cards.getByRole("listitem")).toHaveCount(2);
+      // Poder editar es lo normal y no se dice; solo se señala lo que no se puede (§115).
+      await expect(page.getByTitle(/^Permiso:/)).toHaveCount(0);
+      await expectNoSeriousViolations(page, `inicio (${colorScheme})`);
+      await page.goto(explorerUrl(await shareId()));
+      await expect(page.getByTitle("Permiso: Editar", { exact: true })).toBeVisible();
+      await expectNoSeriousViolations(page, `insignia (${colorScheme})`);
     });
   }
 
@@ -614,11 +619,14 @@ test.describe("detalles", () => {
       await page.goto("/");
       const badge = page.getByTitle("Permiso: Ver", { exact: true });
       await expect(badge).toBeVisible();
+      // No se estira a todo el ancho de la tarjeta.
+      const card = page.getByRole("list", { name: "Carpetas compartidas" }).getByRole("listitem").first();
+      expect((await badge.boundingBox())!.width).toBeLessThan((await card.boundingBox())!.width * 0.8);
       const nav = page.getByRole("navigation", { name: "Principal" });
-      // En móvil la franja no lista carpetas (§64).
+      // En móvil la barra no lista carpetas (§114).
       await expect(nav.getByRole("link", { name: SHARES.documentos })).toHaveCount(isMobile(info) ? 0 : 1);
       await expect(nav.getByRole("link", { name: "Papelera" })).toHaveCount(0);
-      await expect(nav.getByRole("link", { name: "Mi cuenta" })).toBeVisible();
+      await expect(nav.getByRole("link", { name: "Transferencias" })).toBeVisible();
       // Tono neutro (texto `muted`), distinto del acento de «Editar».
       await expect(badge).toHaveClass(/text-muted/);
       await expectNoSeriousViolations(page, "inicio del lector");
@@ -631,72 +639,76 @@ test.describe("detalles", () => {
     await expect(nav.getByRole("link", { name: "Papelera" })).toHaveAttribute("href", "/papelera");
   });
 
-  test("móvil: sin ser admin, el activo muestra su texto a 360 px", async ({ page }, info) => {
+  test("móvil: sin ser admin, tres secciones con su texto a 360 px", async ({ page }, info) => {
     test.skip(!isMobile(info), "Solo en el proyecto «móvil»");
     await page.setViewportSize({ width: 360, height: 740 });
     await page.goto("/transferencias");
     const nav = page.getByRole("navigation", { name: "Principal" });
-    await expect(nav.getByRole("listitem")).toHaveCount(4);
-    const active = nav.getByRole("link", { name: "Transferencias" });
-    await expect(active.getByText("Transferencias")).not.toHaveCSS("position", "absolute");
+    await expect(nav.getByRole("listitem")).toHaveText(["Inicio", "Transferencias", "Papelera"]);
+    await expect(nav.getByRole("link", { name: "Transferencias" })).toHaveAttribute("aria-current", "page");
     expect(await nav.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   });
 
   test.describe("admin", () => {
     test.use({ storageState: authFile("admin") });
 
-    // §64: secciones como iconos en una fila (sin carpetas ni degradado), el
-    // activo con su texto, 44 px y «Cerrar sesión» como icono; a 360 y 390 px.
+    // §114: al pie de la ventana, cada sección con su icono y su nombre a la vista, en una
+    // fila de 44 px o más; la sesión, en la cabecera (§115). A 360 y 390 px.
     for (const width of [360, 390]) {
-      test(`móvil: franja de iconos en una fila a ${width} px`, async ({ page }, info) => {
+      test(`móvil: barra al pie con cinco secciones a ${width} px`, async ({ page }, info) => {
         test.skip(!isMobile(info), "Solo en el proyecto «móvil»");
         await page.setViewportSize({ width, height: 740 });
         await page.goto("/papelera");
         await expect(page.getByRole("heading", { name: "Papelera", level: 1 })).toBeVisible();
         const nav = page.getByRole("navigation", { name: "Principal" });
-        const items = nav.getByRole("listitem");
-        await expect(items).toHaveCount(6);
+        const labels = ["Inicio", "Transferencias", "Papelera", "Usuarios", "Ajustes"];
+        await expect(nav.getByRole("listitem")).toHaveText(labels);
         await expect(nav.getByRole("list", { name: "Carpetas" })).toHaveCount(0);
-        await expect(page.locator("[data-fade]")).toHaveCount(0);
-        // Una sola fila, sin desplazamiento ni desbordar la página.
-        const boxes = await nav.locator("li > a, li > button").evaluateAll((elements) =>
-          elements.map((el) => {
-            const { x, y, width, height } = el.getBoundingClientRect();
+        const bar = (await nav.boundingBox())!;
+        expect(Math.round(bar.y + bar.height)).toBe(740);
+        // Una sola fila, sin cruzarse, sin desplazamiento ni desbordar la página.
+        const boxes = await nav.getByRole("link").evaluateAll((links) =>
+          links.map((link) => {
+            const { x, y, width, height } = link.getBoundingClientRect();
             return { x, y, width, height };
           }),
         );
-        expect(boxes).toHaveLength(6);
-        const tops = boxes.map((box) => Math.round(box.y));
-        expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+        let right = 0;
         for (const box of boxes) {
+          expect(Math.abs(box.y - boxes[0]!.y)).toBeLessThanOrEqual(1);
           expect(box.height).toBeGreaterThanOrEqual(44);
           expect(box.width).toBeGreaterThanOrEqual(44);
-          expect(box.x + box.width).toBeLessThanOrEqual(width);
+          expect(box.x).toBeGreaterThanOrEqual(right);
+          right = box.x + box.width;
         }
+        expect(right).toBeLessThanOrEqual(width);
         expect(await nav.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-        // Activo: Papelera. Con los seis del admin su texto no cabe y tampoco se ve (ADR 0031).
-        const trash = nav.getByRole("link", { name: "Papelera" });
-        await expect(trash).toHaveAttribute("aria-current", "page");
-        await expect(trash.getByText("Papelera")).toHaveCSS("position", "absolute");
+        await expect(nav.getByRole("link", { name: "Papelera" })).toHaveAttribute("aria-current", "page");
         await expect(nav.getByRole("link", { name: "Inicio" })).not.toHaveAttribute("aria-current");
-        for (const name of ["Inicio", "Transferencias", "Usuarios", "Ajustes", "Mi cuenta"]) {
-          await expect(nav.getByRole("link", { name }).getByText(name)).toHaveClass(/sr-only/);
-        }
-        // Cerrar sesión: icono de 44 × 44 px con nombre accesible.
-        const logout = page.getByRole("button", { name: "Cerrar sesión" });
-        const [box] = await sizes(logout);
-        expect(Math.round(box!.width)).toBe(44);
-        expect(Math.round(box!.height)).toBe(44);
-        await expect(logout).toHaveText("");
         for (const colorScheme of ["light", "dark"] as const) {
           await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-          await expectNoSeriousViolations(page, `franja móvil ${width} (${colorScheme})`);
+          await expectNoSeriousViolations(page, `barra móvil ${width} (${colorScheme})`);
         }
-        // Tocar un icono navega.
-        await nav.getByRole("link", { name: "Mi cuenta" }).tap();
+        await nav.getByRole("link", { name: "Ajustes" }).tap();
+        await expect(page.getByRole("heading", { name: "Ajustes", level: 1 })).toBeVisible();
+
+        // La sesión: arriba, con un menú que cabe en la ventana.
+        const user = page.getByRole("banner").getByRole("button", { name: "Usuario: admin, Administrador" });
+        const [size] = await sizes(user);
+        expect(Math.min(size!.width, size!.height)).toBeGreaterThanOrEqual(44);
+        await user.tap();
+        const menu = page.getByRole("menu", { name: "Usuario: admin" });
+        await expect(menu.getByRole("menuitem")).toHaveText(["Mi cuenta", "Cerrar sesión"]);
+        const open = (await menu.boundingBox())!;
+        expect(open.x).toBeGreaterThanOrEqual(0);
+        expect(open.x + open.width).toBeLessThanOrEqual(width);
+        for (const { height } of await sizes(menu.getByRole("menuitem"))) {
+          expect(height).toBeGreaterThanOrEqual(44);
+        }
+        await expectNoSeriousViolations(page, `menú del usuario en móvil a ${width} px`);
+        await menu.getByRole("menuitem", { name: "Mi cuenta" }).tap();
         await expect(page.getByRole("heading", { name: "Mi cuenta", level: 1 })).toBeVisible();
-        await expect(nav.getByRole("link", { name: "Mi cuenta" })).toHaveAttribute("aria-current", "page");
       });
     }
   });

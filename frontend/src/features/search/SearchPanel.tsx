@@ -123,6 +123,8 @@ export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
   }
 
   return (
+    // `max-h-none`: el tope del navegador es menor que el del contenido y en móvil
+    // cortaba los últimos resultados.
     <dialog
       ref={dialogRef}
       aria-label="Buscar"
@@ -138,7 +140,7 @@ export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
       onClick={(event) => {
         if (pressedOutside.current && event.target === event.currentTarget) onClose();
       }}
-      className="mx-auto mb-auto mt-2 w-[calc(100%-1rem)] max-w-2xl overflow-hidden rounded-[1.75rem] bg-surface/95 p-0 text-fg shadow-2xl backdrop-blur-xl transition-[opacity,translate] duration-150 ease-out backdrop:bg-black/40 starting:-translate-y-2 starting:opacity-0 sm:mt-[12vh]"
+      className="mx-auto mb-auto mt-2 max-h-none w-[calc(100%-1rem)] max-w-2xl overflow-hidden rounded-[1.75rem] bg-surface/95 p-0 text-fg shadow-2xl backdrop-blur-xl transition-[opacity,translate] duration-150 ease-out backdrop:bg-black/40 starting:-translate-y-2 starting:opacity-0 sm:mt-[12vh]"
     >
       <div className="flex max-h-[calc(100dvh-1rem)] flex-col sm:max-h-[70vh]">
         <form

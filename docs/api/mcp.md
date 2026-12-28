@@ -53,7 +53,7 @@ share, separadas por `/`; `""` es la raíz.
 
 | Herramienta | Entrada | Resultado |
 |---|---|---|
-| `list_shares` | `{}` | Como `GET /shares`: `{shares: [{id, name, kind: disk \| folder, access, read_only, free_bytes, total_bytes, disk, inside: {share_id, path} \| null}]}`. |
+| `list_shares` | `{}` | Como `GET /shares`: `{shares: [{id, name, kind: disk \| folder, access, read_only, free_bytes, total_bytes, low_space, disk, inside: {share_id, path} \| null}]}`. |
 | `list_dir` | `{share_id, path?, sort?, order?, limit?, cursor?}` (`limit` es un entero) | Como `GET /shares/{id}/entries`: `{path, entries, next_cursor, total, folders}`. |
 | `search` | `{share_id, query}` | Como `GET /shares/{id}/search`: `{query, results (máx. 200), truncated, limit_reason: count \| timeout \| null}`. |
 | `get_info` | `{share_id, path?}` | Como `GET /shares/{id}/info`: la entrada. |

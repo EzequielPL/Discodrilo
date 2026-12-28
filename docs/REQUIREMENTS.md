@@ -108,8 +108,8 @@ ADR 0033). Debe funcionar con carpetas de miles de elementos.
 - Escritura en `<share>/.discodrilo/uploads` y `rename` atómico al destino al
   completar. Subidas abandonadas se eliminan a las 24 h.
 - Conflictos de nombre detectados antes de transferir: reemplazar, renombrar
-  (`archivo (1).ext`) u omitir, con "aplicar a todos". Carpetas existentes se
-  fusionan.
+  (`archivo (1).ext`) u omitir, con "aplicar a todos", comparando tamaño y fecha de los
+  dos archivos (a petición el 2026-12-28). Carpetas existentes se fusionan.
 - Se excluyen `.DS_Store`, `Thumbs.db`, `desktop.ini` y `._*`.
 - Panel de progreso con velocidad, tiempo restante, pausa, reintento y motivo
   de error (disco lleno, sin permiso, solo lectura).
@@ -123,11 +123,12 @@ Crear carpeta, renombrar y mover (dentro de la misma carpeta compartida).
 Nombres que empiecen por `.` no permitidos.
 
 ### RF-8 Papelera
-- Borrar mueve a `<share>/.discodrilo/trash`. Purga automática a los 30 días,
+- Borrar mueve a `<share>/.discodrilo/trash` sin preguntar, y el aviso permite deshacerlo
+  (a petición el 2026-12-28, ADR 0027 §113). Purga automática a los 30 días,
   salvo en las carpetas quitadas (RF-13).
 - Usuarios con `editar` ven la papelera y restauran (a la ruta original; si
   existe, como `nombre (restaurado)`).
-- Solo un admin puede borrar definitivamente o vaciar.
+- Solo un admin puede borrar definitivamente o vaciar, siempre con confirmación.
 
 ### RF-9 Previsualización
 PDF, texto (hasta 1 MB) e imágenes soportadas por el navegador (SVG sin
@@ -205,21 +206,21 @@ Añadido a petición el 2026-12-25 (ADR 0034). Solo para el admin; nada nuevo en
 | Bienvenida | Crear admin; errores de validación |
 | Elige tus carpetas | Segundo paso de la bienvenida, solo admin: disco o carpeta que se comparte; «Ahora no» (añadida a petición el 2026-12-25) |
 | Login | Error de credenciales; bloqueo con cuenta atrás; sesión caducada |
-| Inicio | Discos (permiso, uso, espacio libre y total, casi lleno) y carpetas (permiso, solo lectura, disco, espacio libre); vacío sin carpetas asignadas; vacío sin carpetas añadidas (admin); discos y carpetas montadas sin añadir (admin) |
-| Navegador | Listado con las carpetas en cuadrícula o en lista, acciones según permiso, menú Subir (archivos/carpeta), aviso de solo lectura, vacío, cargando, error |
-| Navegador (móvil) | Lista compacta, menú por elemento, selección por pulsación larga, botón flotante de subida |
+| Inicio | Buscador; discos (permiso, uso, espacio libre y total, casi lleno) y carpetas (permiso, solo lectura, disco, espacio libre); vacío sin carpetas asignadas; vacío sin carpetas añadidas (admin); discos y carpetas montadas sin añadir (admin) |
+| Navegador | Listado con las carpetas en cuadrícula o en lista, plegadas si son muchas, y los archivos siempre en lista; ordenar, acciones según permiso, menú Subir (archivos/carpeta), aviso de solo lectura, vacío, cargando, error |
+| Navegador (móvil) | Barra de secciones al pie (a petición el 2026-12-28), lista compacta, menú por elemento, selección por pulsación larga, botón flotante de subida |
 | Overlay de arrastre | Solo con permiso `editar` |
 | Panel de subidas | Progreso, pausa, error con motivo, conflicto pendiente, completado, minimizado, oculto; aviso al cerrar la pestaña |
-| Transferencias | Subidas en curso; historial de las subidas propias; vacío (añadida a petición el 2026-12-23) |
-| Diálogo de conflicto | Reemplazar / renombrar / omitir, aplicar a todos |
+| Transferencias | Subidas en curso; subidas a medias, para seguirlas o cancelarlas (a petición el 2026-12-27); historial de las subidas propias; vacío (añadida a petición el 2026-12-23) |
+| Diálogo de conflicto | Tamaño y fecha de los dos archivos; guardar los dos (renombrar) / no subirlo (omitir) / reemplazar, aplicar a todos |
 | Nueva carpeta / Renombrar | Validación de nombre |
 | Mover a… | Selector de carpeta, crear carpeta, destinos inválidos deshabilitados |
-| Confirmar borrado | A papelera; variante definitiva para admin |
+| Borrado | A la papelera sin diálogo, con «Deshacer»; resultado si algo no se pudo eliminar (a petición el 2026-12-28; antes, confirmación con variante definitiva para admin). El borrado definitivo, con confirmación, en Papelera |
 | Visor | PDF, texto, imagen; anterior/siguiente; no previsualizable |
 | Búsqueda | Buscando, resultados con ruta, sin resultados, límite alcanzado |
 | Papelera | Ruta original, autor, días restantes; restaurar; vaciar (admin); vacía |
-| Admin › Usuarios | Lista con rol y resumen de permisos |
-| Admin › Usuario | Datos, rol, matriz de permisos (oculta para admin) con el aviso de lo que incluye un disco, errores |
+| Admin › Usuarios | Lista con rol y qué carpetas edita y cuáles solo ve; menú de acciones |
+| Admin › Usuario | Datos, rol, matriz de permisos (oculta para admin) con el aviso de lo que incluye un disco, cambios sin guardar y aviso al salir, al cerrar sesión y al pasar a administrador (a petición el 2026-12-28), errores |
 | Mi cuenta | Cambio de contraseña; tokens MCP (crear, copiar una vez, revocar) |
 | Notificaciones | Panel del admin: versión nueva con «Cómo actualizar»; vacío; avisos desactivados (añadida a petición el 2026-12-24) |
 | Ajustes | Admin: carpetas compartidas (añadir, quitar, no disponible), discos con su espacio (a petición el 2026-12-25), versión instalada y última, buscar ahora, avisos (añadida a petición el 2026-12-24) |

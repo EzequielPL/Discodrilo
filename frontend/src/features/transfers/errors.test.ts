@@ -32,7 +32,7 @@ describe("motivo legible de los errores de subida", () => {
 
   test("409 al crear: destino ocupado; cupo de subidas lleno", () => {
     expect(uploadErrorMessage(infoFromTusError(tusError(409, "CONFLICT", "POST")))).toBe(
-      "Ya hay otra subida en curso hacia este destino",
+      "Ya hay otra subida en curso hacia este destino; si es tuya, está en Transferencias",
     );
     expect(uploadErrorMessage(infoFromTusError(tusError(409, "TOO_MANY_UPLOADS", "POST")))).toBe(
       "Tienes demasiadas subidas sin terminar; cancela alguna y reinténtalo",

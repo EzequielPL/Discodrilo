@@ -42,6 +42,18 @@ describe("teclado del listado", () => {
     expect(move("End", 0, only)).toBe(5);
   });
 
+  test("carpetas en lista: arriba y abajo pasan a los archivos; izquierda y derecha, nada", () => {
+    const list: ListLayout = { cards: 10, columns: 1, first: 10, end: 30 };
+    const page = { lines: 4, rows: 4 };
+    expect(moveTarget("ArrowDown", 3, list, page)).toBe(4);
+    expect(moveTarget("ArrowDown", 9, list, page)).toBe(10);
+    expect(moveTarget("ArrowUp", 10, list, page)).toBe(9);
+    expect(moveTarget("PageDown", 7, list, page)).toBe(9);
+    expect(moveTarget("PageUp", 2, list, page)).toBe(0);
+    expect(moveTarget("ArrowRight", 3, list, page)).toBeNull();
+    expect(moveTarget("ArrowLeft", 3, list, page)).toBeNull();
+  });
+
   test("solo tabla: como una lista; izquierda y derecha no hacen nada", () => {
     expect(move("ArrowDown", 0, TABLE)).toBe(1);
     expect(move("ArrowUp", 0, TABLE)).toBe(0);

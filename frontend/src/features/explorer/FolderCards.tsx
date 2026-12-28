@@ -12,7 +12,7 @@ const GAP_REM = 0.75;
 const MIN_CARD_REM = 11;
 const MAX_COLUMNS = 4;
 /** El encabezado «Carpetas» y su margen: se ve al subir a la primera línea. */
-const HEADING_REM = 1.75;
+export const HEADING_REM = 1.75;
 /** Líneas que faltan por ver cuando se pide la página siguiente. */
 const PREFETCH_LINES = 5;
 

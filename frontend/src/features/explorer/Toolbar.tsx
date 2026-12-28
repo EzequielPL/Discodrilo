@@ -16,14 +16,16 @@ import { Button } from "@/components/ui/Button";
  * escritorio (ADR 0027 §81): si creciera al seleccionar, la lista bajaría entre
  * los dos clics de un doble clic y el segundo caería en otra fila. Según el ancho
  * de la barra, las etiquetas pasan a ser solo del lector de pantalla: primero la
- * de «Descargar carpeta» y después las de la selección.
+ * de «Descargar carpeta» y después las de la selección. Sin selección tampoco puede
+ * partirse en dos líneas, o encogería: la siguiente en ceder es la de «Nueva carpeta».
  */
 const FOLDER_LABEL = "@max-[61.5rem]:sr-only";
 const FOLDER_BUTTON = "@max-[61.5rem]:px-3! @max-[34rem]:px-2!";
-/** Sin selección cede el sitio a la vista: en móvil, al borde; en ventanas estrechas, la etiqueta. */
-const IDLE_FOLDER_LABEL = "truncate sm:@max-[39rem]:sr-only";
-const IDLE_FOLDER_BUTTON =
-  "min-w-0 max-sm:px-3! @max-[20rem]:gap-1.5 @max-[20rem]:px-2.5! sm:@max-[39rem]:px-3!";
+/** Sin selección cede el sitio al orden y la vista: en móvil dice «Descargar» y, si no cabe, nada. */
+const IDLE_FOLDER_LABEL = "@max-[20rem]:sr-only sm:@max-[44rem]:sr-only";
+const IDLE_FOLDER_BUTTON = "max-sm:px-3! sm:@max-[44rem]:px-3!";
+const NEW_FOLDER_LABEL = "@max-[36rem]:sr-only";
+const NEW_FOLDER_BUTTON = "@max-[36rem]:px-3!";
 const ACTION_LABEL = "@max-[52.5rem]:sr-only";
 const ACTION_BUTTON = "@max-[52.5rem]:px-3! @max-[34rem]:px-2!";
 
@@ -53,16 +55,16 @@ interface ToolbarProps {
   edit: EditHandlers;
   /** Menú «Subir» (solo con editar; en móvil es el botón flotante). */
   upload?: ReactNode;
-  /** Vista de las carpetas (falta si no hay nada que ver). */
-  viewSwitch?: ReactNode;
+  /** Orden y vista (faltan si no hay nada que ver). */
+  listOptions?: ReactNode;
 }
 
 /**
  * Barra del explorador: «Subir» (único botón primario), «Nueva carpeta» (solo
  * con editar; en móvil sigue dentro del botón flotante «Subir», ADR 0027 §62) y
- * «Descargar carpeta»; a la derecha, la vista.
+ * «Descargar carpeta»; a la derecha, el orden y la vista.
  * Las acciones sobre la selección solo aparecen cuando hay algo seleccionado:
- * en escritorio, como barra contextual en el sitio de la vista; en móvil, en la barra
+ * en escritorio, como barra contextual en el sitio de esos dos; en móvil, en la barra
  * inferior (SelectionBar). El recuento se anuncia desde una región viva que
  * existe siempre, para que los lectores de pantalla lo lean al cambiar.
  */
@@ -77,7 +79,7 @@ export function Toolbar({
   onClear,
   edit,
   upload,
-  viewSwitch,
+  listOptions,
 }: ToolbarProps) {
   const inline = !compact && selected > 0;
   return (
@@ -94,9 +96,14 @@ export function Toolbar({
             {upload}
             {/* Con selección se oculta: deja sitio a la barra contextual (§22, §62). */}
             {selected === 0 && (
-              <Button variant="secondary" onClick={edit.onNewFolder}>
-                <FolderPlus aria-hidden="true" className="size-4" />
-                Nueva carpeta
+              <Button
+                variant="secondary"
+                onClick={edit.onNewFolder}
+                title="Nueva carpeta"
+                className={NEW_FOLDER_BUTTON}
+              >
+                <FolderPlus aria-hidden="true" className="size-4 shrink-0" />
+                <span className={NEW_FOLDER_LABEL}>Nueva carpeta</span>
               </Button>
             )}
           </>
@@ -109,7 +116,9 @@ export function Toolbar({
           className={inline ? FOLDER_BUTTON : IDLE_FOLDER_BUTTON}
         >
           <FolderDown aria-hidden="true" className="size-4 shrink-0" />
-          <span className={inline ? FOLDER_LABEL : IDLE_FOLDER_LABEL}>Descargar carpeta</span>
+          <span className={inline ? FOLDER_LABEL : IDLE_FOLDER_LABEL}>
+            Descargar<span className="max-sm:sr-only"> carpeta</span>
+          </span>
         </Button>
         {/* Siempre montado (vacío sin selección): contiene la región viva del recuento. */}
         <div
@@ -142,7 +151,9 @@ export function Toolbar({
             />
           )}
         </div>
-        {!inline && viewSwitch}
+        {!inline && listOptions && (
+          <div className="ml-auto flex shrink-0 items-center gap-2">{listOptions}</div>
+        )}
       </div>
     </div>
   );
@@ -253,7 +264,7 @@ export function SelectionBar({
       aria-label="Selección"
       data-selection-bar=""
       // Sobre el panel de subidas; con el cocodrilo, abajo, y es él quien sube (§95).
-      className="fixed inset-x-0 bottom-[var(--upload-panel-space,0px)] [html:has([data-upload-panel=croc])_&]:bottom-0 z-20 flex items-center gap-1 border-t border-line bg-surface px-2 py-1"
+      className="fixed inset-x-0 bottom-[max(var(--upload-panel-space,0px),var(--nav-space))] [html:has([data-upload-panel=croc])_&]:bottom-(--nav-space) z-20 flex items-center gap-1 border-t border-line bg-surface px-2 py-1"
     >
       <button
         type="button"

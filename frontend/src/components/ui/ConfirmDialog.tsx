@@ -7,6 +7,8 @@ interface ConfirmDialogProps {
   title: string;
   children: ReactNode;
   confirmLabel: string;
+  /** Otro texto para no confirmar, si lo que se confirma ya es «cancelar» algo. */
+  cancelLabel?: string;
   /** `primary` si lo que se confirma no borra nada. */
   variant?: "danger" | "primary";
   pending?: boolean;
@@ -19,6 +21,7 @@ export function ConfirmDialog({
   title,
   children,
   confirmLabel,
+  cancelLabel = "Cancelar",
   variant = "danger",
   pending = false,
   error,
@@ -31,7 +34,7 @@ export function ConfirmDialog({
       {error && <Alert tone="error">{error}</Alert>}
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="secondary" onClick={onCancel} autoFocus>
-          Cancelar
+          {cancelLabel}
         </Button>
         <Button variant={variant} onClick={onConfirm} pending={pending} pendingLabel="Procesando…">
           {confirmLabel}

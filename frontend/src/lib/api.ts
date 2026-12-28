@@ -25,6 +25,7 @@ import type {
   SortOrder,
   TrashItemResult,
   TrashPage,
+  UnfinishedUpload,
   UpdateStatus,
   UploadHistoryPage,
   UploadInfo,
@@ -297,10 +298,6 @@ export const api = {
     request<BatchResult<TrashItemResult>>("POST", `/shares/${id(shareId)}/trash`, {
       body: { paths },
     }),
-  purge: (shareId: string, paths: string[]) =>
-    request<BatchResult<TrashItemResult>>("POST", `/shares/${id(shareId)}/purge`, {
-      body: { paths },
-    }),
   allTrash: (params: { cursor?: string | null; limit?: number } = {}, signal?: AbortSignal) =>
     request<AllTrashPage>("GET", `/trash${query({ ...params })}`, { signal }),
   trashEntries: (
@@ -327,6 +324,9 @@ export const api = {
     request<void>("DELETE", `/uploads/${id(uploadId)}`, {
       headers: { "Tus-Resumable": "1.0.0" },
     }),
+  /** Subidas del usuario sin terminar, desde cualquier navegador. */
+  unfinishedUploads: (signal?: AbortSignal) =>
+    request<{ uploads: UnfinishedUpload[] }>("GET", "/me/uploads", { signal }),
   /** Subidas terminadas del usuario, de la más reciente a la más antigua. */
   uploadHistory: (params: { cursor?: string | null; limit?: number } = {}, signal?: AbortSignal) =>
     request<UploadHistoryPage>("GET", `/me/upload-history${query({ ...params })}`, { signal }),

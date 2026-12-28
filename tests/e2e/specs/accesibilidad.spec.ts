@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type TestInfo, expect, test } from "@playwright/test";
-import { API, apiAs, explorerUrl, openSearch, row, shareId, testFolder } from "../support/api";
+import { API, actOn, apiAs, explorerUrl, openSearch, row, shareId, testFolder } from "../support/api";
 import { expectNoSeriousViolations } from "../support/axe";
 import { USERS, authFile } from "../support/entorno";
 
@@ -119,23 +119,17 @@ for (const colorScheme of ["light", "dark"] as const) {
     test.describe("editora", () => {
       test.use({ storageState: authFile("editora") });
 
-      test("diálogo de borrado", async ({ page }, info) => {
+      test("aviso con «Deshacer» al eliminar", async ({ page }, info) => {
         await page.goto(explorerUrl(await shareId(), notesFolder(info, `borrado-${colorScheme}`)));
         await expect(row(page, "notas.txt")).toBeVisible();
-        if (await page.getByRole("button", { name: "Acciones de notas.txt" }).count()) {
-          await page.getByRole("button", { name: "Acciones de notas.txt" }).click();
-          await page.getByRole("menuitem", { name: "Eliminar" }).click();
-        } else {
-          await row(page, "notas.txt").click();
-          await page.getByRole("toolbar", { name: "Acciones" }).getByRole("button", { name: "Eliminar" }).click();
-        }
-        const dialog = page.getByRole("dialog", { name: "Eliminar «notas.txt»" });
-        await expect(dialog).toBeVisible();
-        // Foco atrapado dentro del diálogo y devuelto al cerrar.
-        await expect(dialog.getByRole("button", { name: "Cancelar" })).toBeFocused();
-        await expectNoSeriousViolations(page, "diálogo de borrado");
-        await page.keyboard.press("Escape");
-        await expect(dialog).toBeHidden();
+        await actOn(page, info, "notas.txt", "Eliminar");
+        await expect(row(page, "notas.txt")).toHaveCount(0);
+        // Con el foco en el botón, el aviso no se va mientras se analiza.
+        await page.getByRole("button", { name: "Deshacer" }).focus();
+        await expectNoSeriousViolations(page, "aviso al eliminar");
+        await page.keyboard.press("Enter");
+        await expect(page.getByText("Se restauró «notas.txt».")).toBeVisible();
+        await expect(row(page, "notas.txt")).toBeVisible();
       });
 
       test("menú contextual", async ({ page }, info) => {

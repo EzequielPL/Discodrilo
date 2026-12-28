@@ -1,14 +1,7 @@
 import { ChevronDown, FileUp, FolderPlus, FolderUp, Upload } from "lucide-react";
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, type ChangeEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
+import { useMenuButton } from "@/components/ui/menu";
 import { fromFileList, type Picked } from "./files";
 
 interface UploadMenuProps {
@@ -37,10 +30,7 @@ export function UploadMenu({
   variant = "toolbar",
   onNewFolder,
 }: UploadMenuProps) {
-  const [open, setOpen] = useState(false);
-  const menuId = useId();
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const { open, close, buttonRef, menuRef, buttonProps, menuProps } = useMenuButton();
   const filesRef = useRef<HTMLInputElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
 
@@ -48,24 +38,6 @@ export function UploadMenu({
   useEffect(() => {
     folderRef.current?.setAttribute("webkitdirectory", "");
   }, []);
-
-  useEffect(() => {
-    if (!open) return;
-    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    function onPointerDown(event: PointerEvent) {
-      const target = event.target as Node;
-      if (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target)) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [open]);
-
-  function close() {
-    setOpen(false);
-    buttonRef.current?.focus();
-  }
 
   function pick(input: HTMLInputElement | null) {
     close();
@@ -86,37 +58,8 @@ export function UploadMenu({
     if (picked.files.length > 0 || picked.excluded > 0) onPicked(picked);
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const items = [...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
-    const index = items.indexOf(document.activeElement as HTMLElement);
-    if (event.key === "Escape" || event.key === "Tab") {
-      event.preventDefault();
-      close();
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      items[(index + step + items.length) % items.length]?.focus();
-    } else if (event.key === "Home" || event.key === "End") {
-      event.preventDefault();
-      items[event.key === "Home" ? 0 : items.length - 1]?.focus();
-    }
-  }
-
   const fab = variant === "fab";
   const link = variant === "link";
-  const trigger = {
-    ref: buttonRef,
-    "aria-haspopup": "menu" as const,
-    "aria-expanded": open,
-    "aria-controls": open ? menuId : undefined,
-    onClick: () => setOpen((value) => !value),
-    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        event.preventDefault();
-        setOpen(true);
-      }
-    },
-  };
 
   return (
     <div
@@ -124,7 +67,7 @@ export function UploadMenu({
         fab
           ? // Encima del panel de subidas, con transform (no anima `bottom`: evita
             // recalcular el diseño).
-            "fixed right-4 bottom-4 z-20 translate-y-[calc(-1*var(--upload-panel-space,0px))] transition-transform duration-150"
+            "fixed right-4 bottom-4 z-20 translate-y-[calc(-1*max(var(--upload-panel-space,0px),var(--nav-space)))] transition-transform duration-150"
           : link
             ? "relative inline-block"
             : "relative"
@@ -133,7 +76,8 @@ export function UploadMenu({
       {link ? (
         <button
           type="button"
-          {...trigger}
+          ref={buttonRef}
+          {...buttonProps}
           disabled={pending}
           aria-busy={pending || undefined}
           // El nombre empieza por el texto visible (WCAG 2.5.3) y dice qué abre.
@@ -146,7 +90,8 @@ export function UploadMenu({
       ) : fab ? (
         <button
           type="button"
-          {...trigger}
+          ref={buttonRef}
+          {...buttonProps}
           disabled={pending}
           aria-busy={pending || undefined}
           aria-label={pending ? "Preparando la subida…" : "Subir"}
@@ -155,7 +100,7 @@ export function UploadMenu({
           <Upload aria-hidden="true" className="size-6" />
         </button>
       ) : (
-        <Button {...trigger} pending={pending} pendingLabel="Preparando…">
+        <Button ref={buttonRef} {...buttonProps} pending={pending} pendingLabel="Preparando…">
           <Upload aria-hidden="true" className="size-4" />
           Subir
         </Button>
@@ -163,10 +108,8 @@ export function UploadMenu({
       {open && (
         <div
           ref={menuRef}
-          id={menuId}
-          role="menu"
+          {...menuProps}
           aria-label="Subir"
-          onKeyDown={onKeyDown}
           className={`absolute z-30 flex min-w-44 flex-col rounded-md border border-line bg-surface p-1 shadow-lg ${
             fab ? "bottom-full right-0 mb-2" : "left-0 top-full mt-1 text-left"
           }`}

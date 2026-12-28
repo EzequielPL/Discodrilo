@@ -209,8 +209,12 @@ impl SortItem {
             SortOrder::Asc => o,
             SortOrder::Desc => o.reverse(),
         };
+        let by_name = self
+            .folded
+            .cmp(&other.folded)
+            .then_with(|| self.name.cmp(&other.name));
         let primary = match sort {
-            SortKey::Name => Ordering::Equal,
+            SortKey::Name => directed(by_name),
             SortKey::Size => nulls_last(self.size, other.size, directed),
             SortKey::Modified => nulls_last(self.modified, other.modified, directed),
             SortKey::Kind => directed(
@@ -219,13 +223,8 @@ impl SortItem {
                     .then_with(|| self.ext.cmp(&other.ext)),
             ),
         };
-        primary.then_with(|| {
-            directed(
-                self.folded
-                    .cmp(&other.folded)
-                    .then_with(|| self.name.cmp(&other.name)),
-            )
-        })
+        // El desempate es siempre A–Z: las carpetas, sin tamaño, no salen al revés.
+        primary.then(by_name)
     }
 }
 
@@ -407,7 +406,7 @@ mod tests {
         );
         assert_eq!(
             names(SortKey::Size, SortOrder::Desc),
-            ["zeta", "Árbol", "b.txt", "C.txt", "arbol", "a.mkv", "enlace"]
+            ["Árbol", "zeta", "b.txt", "arbol", "C.txt", "a.mkv", "enlace"]
         );
         assert_eq!(
             names(SortKey::Modified, SortOrder::Asc),
@@ -415,7 +414,7 @@ mod tests {
         );
         assert_eq!(
             names(SortKey::Modified, SortOrder::Desc),
-            ["Árbol", "zeta", "b.txt", "C.txt", "arbol", "enlace", "a.mkv"]
+            ["Árbol", "zeta", "b.txt", "C.txt", "arbol", "a.mkv", "enlace"]
         );
     }
 
@@ -424,6 +423,10 @@ mod tests {
         assert_eq!(
             names(SortKey::Kind, SortOrder::Asc),
             ["Árbol", "zeta", "arbol", "a.mkv", "b.txt", "C.txt", "enlace"]
+        );
+        assert_eq!(
+            names(SortKey::Kind, SortOrder::Desc),
+            ["Árbol", "zeta", "enlace", "b.txt", "C.txt", "a.mkv", "arbol"]
         );
     }
 

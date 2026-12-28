@@ -13,8 +13,15 @@ import {
 } from "react";
 import { meKey } from "@/features/auth/session";
 import { ApiError, api, getCsrfToken } from "@/lib/api";
-import type { UploadInfo, UploadPolicy } from "@/types/api";
-import { fingerprintOf, forgetAllStored, forgetStored, storedUploadUrls } from "./resume";
+import type { UnfinishedUpload, UploadInfo, UploadPolicy } from "@/types/api";
+import {
+  fingerprintOf,
+  forgetAllStored,
+  forgetStored,
+  forgetStoredUpload,
+  storedUploadIds,
+  uploadIdFromUrl,
+} from "./resume";
 import { infoFromApiError, infoFromTusError, uploadErrorMessage } from "./errors";
 import {
   initialUploadsState,
@@ -31,6 +38,8 @@ export const MAX_CONCURRENT_UPLOADS = 3;
 export const CHUNK_SIZE = 8 * 1024 * 1024;
 export const UPLOADS_ENDPOINT = "/api/v1/uploads";
 export const uploadHistoryKey = ["upload-history"] as const;
+/** Subidas propias sin terminar, también las de otros navegadores (ADR 0026 §30). */
+export const unfinishedUploadsKey = ["unfinished-uploads"] as const;
 /**
  * Esperas entre reintentos automáticos. Suman más que el plazo sin datos del
  * servidor (20 s): tras un corte de red, el PATCH viejo retiene la subida (423)
@@ -49,6 +58,8 @@ export interface FileToUpload {
   /** Ruta de destino relativa al share. */
   path: string;
   policy: UploadPolicy;
+  /** Subida del servidor que se continúa con este archivo. */
+  uploadId?: string;
 }
 
 export interface UploadsApi {
@@ -59,6 +70,13 @@ export interface UploadsApi {
   retry: (id: string) => void;
   cancel: (id: string) => Promise<void>;
   resolveConflict: (id: string, policy: UploadPolicy) => Promise<void>;
+  /**
+   * Publica con `policy` una subida sin terminar que ya tiene todos sus bytes en el
+   * servidor, aunque se empezara en otro navegador (ADR 0026 §30).
+   */
+  finishUnfinished: (upload: UploadInfo, policy: UploadPolicy) => Promise<void>;
+  /** Cancela una subida sin terminar que no lleva esta pestaña. Falla si el servidor no puede. */
+  cancelUnfinished: (uploadId: string) => Promise<void>;
   clearCompleted: () => void;
   setMinimized: (minimized: boolean) => void;
   /**
@@ -86,10 +104,19 @@ interface Runtime {
   lastProgressAt: number;
 }
 
-/** Id de la subida a partir de su URL (`…/api/v1/uploads/{id}`). */
-export function uploadIdFromUrl(url: string | null): string | null {
-  const match = url?.match(/\/uploads\/([^/?#]+)/);
-  return match?.[1] ? decodeURIComponent(match[1]) : null;
+/**
+ * Si la subida que recuerda este navegador ya se publicó: pudo terminarse en otro. El
+ * servidor la conserva 24 h y respondería «completada» sin guardar nada.
+ */
+async function alreadyPublished(uploadUrl: string | null): Promise<boolean> {
+  const uploadId = uploadIdFromUrl(uploadUrl);
+  if (!uploadId) return false;
+  try {
+    return (await api.upload(uploadId)).state === "completed";
+  } catch {
+    // Si ya no existe o no hay conexión, lo resuelve tus al reanudar.
+    return false;
+  }
 }
 
 /** Carpetas cuyo listado cambia al publicar `path`: su padre y todos los ancestros. */
@@ -145,6 +172,7 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
         // El espacio libre de las tarjetas de Inicio.
         if (pending.size > 0) void queryClient.invalidateQueries({ queryKey: ["shares"] });
         void queryClient.invalidateQueries({ queryKey: uploadHistoryKey });
+        void queryClient.invalidateQueries({ queryKey: unfinishedUploadsKey });
       }, REFRESH_DELAY_MS);
     },
     [queryClient],
@@ -200,6 +228,7 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
         case "completed":
           dispatch({ type: "complete", id, finalPath: info.final_path });
           forgetStored(runtimes.current.get(id)?.fingerprint);
+          forgetStoredUpload(uploadId);
           scheduleRefresh({ shareId: item.shareId, path: info.final_path ?? item.path });
           return;
         case "conflict":
@@ -338,13 +367,13 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
   /** Arranca (o continúa) la transferencia de una subida en cola. */
   const begin = useCallback(
     async (item: UploadItem) => {
+      if (item.transferred) {
+        void verify(item.id);
+        return;
+      }
       const runtime = runtimes.current.get(item.id);
       if (!runtime) {
         dispatch({ type: "fail", id: item.id, error: "Vuelve a elegir el archivo para subirlo" });
-        return;
-      }
-      if (item.transferred) {
-        void verify(item.id);
         return;
       }
       transferring.current.add(item.id);
@@ -352,19 +381,27 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
       if (!runtime.upload) {
         const upload = createUpload(item, runtime);
         runtime.upload = upload;
-        // Reanuda una subida anterior del mismo archivo y destino si el navegador la recuerda.
-        try {
-          const previous = await upload.findPreviousUploads();
-          const match = previous.find(
-            (candidate) =>
-              candidate.metadata.share_id === item.shareId && candidate.metadata.path === item.path,
-          );
-          if (match) {
-            upload.resumeFromPreviousUpload(match);
-            upload.options.uploadUrl = match.uploadUrl;
+        if (item.uploadId) {
+          // Elegida en «Transferencias»: se sabe cuál es aunque se empezara en otro navegador.
+          upload.options.uploadUrl = `${upload.options.endpoint}/${encodeURIComponent(item.uploadId)}`;
+        } else {
+          // Reanuda una subida anterior del mismo archivo y destino si el navegador la recuerda.
+          try {
+            const previous = await upload.findPreviousUploads();
+            const match = previous.find(
+              (candidate) =>
+                candidate.metadata.share_id === item.shareId &&
+                candidate.metadata.path === item.path,
+            );
+            if (match && (await alreadyPublished(match.uploadUrl))) {
+              forgetStored(runtime.fingerprint);
+            } else if (match) {
+              upload.resumeFromPreviousUpload(match);
+              upload.options.uploadUrl = match.uploadUrl;
+            }
+          } catch {
+            // Sin almacenamiento local se empieza de cero.
           }
-        } catch {
-          // Sin almacenamiento local se empieza de cero.
         }
       }
       // Pudo pausarse o cancelarse mientras se buscaba la subida anterior.
@@ -401,7 +438,7 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
   }, [hasActive]);
 
   const enqueue = useCallback((shareId: string, files: FileToUpload[]) => {
-    const uploads: NewUpload[] = files.map(({ file, path, policy }) => {
+    const uploads: NewUpload[] = files.map(({ file, path, policy, uploadId }) => {
       const id = `subida-${nextId.current++}`;
       runtimes.current.set(id, {
         file,
@@ -409,7 +446,7 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
         upload: null,
         lastProgressAt: 0,
       });
-      return { id, shareId, path, size: file.size, policy };
+      return { id, shareId, path, size: file.size, policy, uploadId };
     });
     if (uploads.length > 0) dispatch({ type: "add", uploads });
   }, []);
@@ -431,6 +468,25 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
   const resume = useCallback((id: string) => dispatch({ type: "resume", id }), []);
   const retry = useCallback((id: string) => dispatch({ type: "retry", id }), []);
 
+  const cancelOnServer = useCallback(
+    async (uploadId: string) => {
+      // Fuera de la lista ya: si no, reaparecería como «a medias» hasta la siguiente consulta.
+      await queryClient.cancelQueries({ queryKey: unfinishedUploadsKey });
+      queryClient.setQueryData<{ uploads: UnfinishedUpload[] }>(
+        unfinishedUploadsKey,
+        (data) => data && { uploads: data.uploads.filter((upload) => upload.id !== uploadId) },
+      );
+      try {
+        await api.cancelUpload(uploadId);
+        forgetStoredUpload(uploadId);
+      } finally {
+        // Si falló, la consulta la devuelve a la lista.
+        scheduleRefresh();
+      }
+    },
+    [queryClient, scheduleRefresh],
+  );
+
   const cancel = useCallback(
     async (id: string) => {
       const item = findItem(id);
@@ -442,13 +498,25 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
       const uploadId = item?.uploadId ?? uploadIdFromUrl(runtime?.upload?.url ?? null);
       if (!uploadId || item?.status === "completed") return;
       try {
-        await api.cancelUpload(uploadId);
-        scheduleRefresh();
+        await cancelOnServer(uploadId);
       } catch {
-        // Si ya no existe o falla, el servidor limpia el staging a las 24 h.
+        // Si ya no existe, nada; si falla, sigue en «A medias» y el servidor la limpia a las 24 h.
       }
     },
-    [findItem, scheduleRefresh, stop],
+    [cancelOnServer, findItem, stop],
+  );
+
+  const cancelUnfinished = useCallback(
+    async (uploadId: string) => {
+      try {
+        await cancelOnServer(uploadId);
+      } catch (error) {
+        // Caducó, se publicó o se canceló en otro sitio: ya no está a medias.
+        if (!(error instanceof ApiError && error.status === 404)) throw error;
+        forgetStoredUpload(uploadId);
+      }
+    },
+    [cancelOnServer],
   );
 
   const resolveConflict = useCallback(
@@ -459,6 +527,16 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
       await settle(id, uploadId, "finish", () => api.finishUpload(uploadId, policy));
     },
     [findItem, settle],
+  );
+
+  const finishUnfinished = useCallback(
+    async (upload: UploadInfo, policy: UploadPolicy) => {
+      const id = `subida-${nextId.current++}`;
+      const { share_id: shareId, path, length: size, id: uploadId, conflict } = upload;
+      dispatch({ type: "adopt", upload: { id, shareId, path, size, policy, uploadId }, conflict });
+      await settle(id, uploadId, "finish", () => api.finishUpload(uploadId, policy));
+    },
+    [settle],
   );
 
   const clearCompleted = useCallback(() => {
@@ -484,11 +562,8 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
     for (const item of stateRef.current.items) {
       if (item.status !== "completed" && item.uploadId) ids.add(item.uploadId);
     }
-    // También las de pestañas ya cerradas, que nadie más podrá reanudar.
-    for (const url of storedUploadUrls()) {
-      const uploadId = uploadIdFromUrl(url);
-      if (uploadId) ids.add(uploadId);
-    }
+    // También las de pestañas ya cerradas.
+    for (const uploadId of storedUploadIds()) ids.add(uploadId);
     if (ids.size === 0) return;
     let timer = 0;
     await Promise.race([
@@ -518,6 +593,8 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
       retry,
       cancel,
       resolveConflict,
+      finishUnfinished,
+      cancelUnfinished,
       clearCompleted,
       setMinimized,
       hidePanel,
@@ -532,6 +609,8 @@ export function UploadsProvider({ children }: { children: ReactNode }) {
       retry,
       cancel,
       resolveConflict,
+      finishUnfinished,
+      cancelUnfinished,
       clearCompleted,
       setMinimized,
       hidePanel,

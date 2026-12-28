@@ -126,13 +126,14 @@ async function mockDisks(page: Page, added = true) {
         json: { [key]: items.map((item) => ({ ...item, ...change(item) })) },
       });
     });
+  const low = (free: number, total: number) => free < 50 * 1024 ** 3 && free < total / 10;
   const place = (whole: boolean, inside: boolean) => ({
     kind: whole ? "disk" : "folder",
     disk: inside ? DISK : null,
   });
   await patch("/shares", "shares", ({ name }) => {
     const [total, free] = space[name === DISK_FOLDER ? DISK : name]!;
-    return { ...place(name === DISK, name === DISK_FOLDER), total_bytes: total, free_bytes: free };
+    return { ...place(name === DISK, name === DISK_FOLDER), total_bytes: total, free_bytes: free, low_space: low(free, total) };
   });
   await patch("/admin/shares", "shares", ({ mount, path }) =>
     place(mount === DISK && path === "", mount === DISK && path !== ""),
@@ -145,6 +146,7 @@ async function mockDisks(page: Page, added = true) {
       total_bytes: total,
       used_bytes: total - free,
       free_bytes: free,
+      low_space: low(free, total),
     };
   });
 }

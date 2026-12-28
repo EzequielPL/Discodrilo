@@ -1,5 +1,5 @@
-// Vistas de las carpetas y selección sin casillas (ADR 0027 §103): tarjetas o lista,
-// con los archivos siempre en tabla.
+// Vistas de las carpetas y selección sin casillas (ADR 0027 §103 y §109): tarjetas o
+// tabla propia, con los archivos siempre en la suya.
 
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { mkdirSync } from "node:fs";
@@ -86,20 +86,38 @@ test("cuadrícula al empezar, «Ver las N carpetas» y la vista elegida se recue
   await expect(cards.getByRole("row")).toHaveCount(limit);
   await expect(all).toBeInViewport();
 
-  // Lista: una sola tabla, las carpetas primero.
+  // Lista: las carpetas en su propia tabla, plegadas igual (§111); la de archivos no cambia.
   await view(page).getByTitle("Lista").click();
-  const list = grid(page, `Contenido de ${folder.name}`);
-  await expect(page.getByRole("grid")).toHaveCount(1);
-  await expect(list.locator('[data-index="0"]')).toContainText(names[0]);
-  await expect(list.getByText(names[9], { exact: true })).toBeAttached();
-  await expect(page.getByRole("button", { name: /^Ver las/ })).toHaveCount(0);
+  await expect(page.getByRole("grid")).toHaveCount(2);
+  await expect(cards.locator('[data-index="0"]')).toContainText(names[0]);
+  const rows = cards.locator("[data-index]");
+  await expect(rows).toHaveCount(8);
+  await all.click();
+  await expect(cards.getByText(names[9], { exact: true })).toBeAttached();
+  await expect(row(page, names[8])).toBeFocused();
+  await less.click();
+  await expect(rows).toHaveCount(8);
+  await expect(cards.getByRole("columnheader")).toHaveCount(isMobile(info) ? 0 : 2);
+  await expect(cards.getByRole("checkbox")).toHaveCount(0);
+  await files.scrollIntoViewIfNeeded();
+  await expect(files.getByRole("checkbox", { name: /\.txt$/ })).toHaveCount(2);
+  await expect(files.getByRole("columnheader")).toHaveCount(isMobile(info) ? 0 : 5);
+  await expect(files.getByText(/^carpeta/)).toHaveCount(0);
+  if (!isMobile(info)) {
+    // «Modificado», una debajo de la otra.
+    const left = async (table: Locator) =>
+      (await table.getByRole("columnheader", { name: "Modificado" }).boundingBox())!.x;
+    expect(Math.abs((await left(cards)) - (await left(files)))).toBeLessThan(1);
+  }
 
   await page.reload();
-  await expect(list.locator('[data-index="0"]')).toBeVisible();
+  await expect(cards.locator('[data-index="0"]')).toBeVisible();
   await expect(view(page).getByRole("radio", { name: "Lista" })).toBeChecked();
   await page.goto(explorerUrl(id, other.path));
-  await expect(grid(page, `Contenido de ${other.name}`)).toBeVisible();
+  await expect(grid(page, `Carpetas de ${other.name}`)).toBeVisible();
+  await expect(view(page).getByRole("radio", { name: "Lista" })).toBeChecked();
   await view(page).getByTitle("Cuadrícula").click();
+  await expect(view(page).getByRole("radio", { name: "Cuadrícula" })).toBeChecked();
   await expect(grid(page, `Carpetas de ${other.name}`)).toBeVisible();
 
   // En una carpeta vacía no hay nada que cambiar.

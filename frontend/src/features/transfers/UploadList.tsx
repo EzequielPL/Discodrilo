@@ -17,22 +17,26 @@ import { remainingSeconds, summarize, type ItemStatus, type UploadItem } from ".
 import { useUploads } from "./UploadsProvider";
 
 /** Elementos que se pintan a la vez; el resto se resume (una carpeta puede traer miles). */
-const MAX_VISIBLE = 100;
+export const MAX_VISIBLE = 100;
 
-/** Orden de la lista: primero lo que pide atención, al final lo completado. */
+/**
+ * Orden de la lista: primero lo que pide atención, al final lo completado. Lo que está en
+ * marcha, en pausa o en cola no cambia de sitio (ADR 0027 §105): el botón que se acaba de
+ * pulsar para pausar sigue ahí para reanudar.
+ */
 const PRIORITY: Record<ItemStatus, number> = {
   conflict: 0,
   error: 1,
   uploading: 2,
-  verifying: 3,
-  resolving: 3,
-  paused: 4,
-  queued: 5,
-  completed: 6,
+  verifying: 2,
+  resolving: 2,
+  paused: 2,
+  queued: 2,
+  completed: 3,
 };
 
 /** Acciones posibles ante cada tipo de conflicto al publicar. */
-const CONFLICT_ACTIONS: Record<UploadConflict, UploadPolicy[]> = {
+export const CONFLICT_ACTIONS: Record<UploadConflict, UploadPolicy[]> = {
   exists: ["replace", "rename"],
   is_directory: ["rename"],
   name_too_long: ["replace"],
@@ -40,9 +44,9 @@ const CONFLICT_ACTIONS: Record<UploadConflict, UploadPolicy[]> = {
   parent_occupied: ["fail"],
 };
 
-const POLICY_LABELS: Record<UploadPolicy, string> = {
+export const POLICY_LABELS: Record<UploadPolicy, string> = {
   replace: "Reemplazar",
-  rename: "Renombrar",
+  rename: "Guardar los dos",
   fail: "Reintentar",
 };
 

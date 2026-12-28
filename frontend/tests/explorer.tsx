@@ -13,6 +13,7 @@ export function share(id: string, name: string, extra: Partial<Share> = {}): Sha
     read_only: false,
     free_bytes: null,
     total_bytes: null,
+    low_space: false,
     disk: null,
     inside: null,
     ...extra,
@@ -110,6 +111,13 @@ export async function row(name: string) {
   const found = rows.find((item) => within(item).queryByText(name, { exact: true }));
   if (!found) throw new Error(`Sin fila ${name}`);
   return found;
+}
+
+/** Rutas de cada petición de mover a la papelera. */
+export function trashRequests(calls: { method: string; path: string; body: unknown }[]) {
+  return calls
+    .filter((call) => call.method === "POST" && call.path.endsWith("/trash"))
+    .map((call) => (call.body as { paths: string[] }).paths);
 }
 
 /** Región viva de avisos de éxito (polite) o de error (assertive). */

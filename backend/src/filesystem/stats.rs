@@ -13,6 +13,16 @@ pub struct Space {
     pub free: u64,
 }
 
+/// Poco espacio (ADR 0027 §104): menos del 10 % libre y, además, menos de 50 GB. En un
+/// disco grande, el 10 % son cientos de GB.
+const LOW_BYTES: u64 = 50 * 1024 * 1024 * 1024;
+
+impl Space {
+    pub fn is_low(&self) -> bool {
+        self.free < LOW_BYTES && self.free < self.total.div_ceil(10)
+    }
+}
+
 #[cfg(unix)]
 pub(super) use unix::{read_only, space};
 
@@ -50,4 +60,32 @@ pub(super) fn read_only(dir: &Dir) -> bool {
 #[cfg(not(unix))]
 pub(super) fn space(_dir: &Dir) -> Option<Space> {
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn low_space_needs_a_small_share_and_few_bytes() {
+        const GB: u64 = 1024 * 1024 * 1024;
+        for (free, total, low) in [
+            (9 * GB, 100 * GB, true),
+            (0, 100 * GB, true),
+            // Poca parte, pero muchos GB.
+            (190 * GB, 2000 * GB, false),
+            // Pocos GB, pero buena parte.
+            (40 * GB, 64 * GB, false),
+            (10 * GB, 100 * GB, false),
+            (50 * GB, 2000 * GB, false),
+            (0, 0, false),
+        ] {
+            let space = Space {
+                total,
+                used: total - free,
+                free,
+            };
+            assert_eq!(space.is_low(), low, "{free} de {total}");
+        }
+    }
 }

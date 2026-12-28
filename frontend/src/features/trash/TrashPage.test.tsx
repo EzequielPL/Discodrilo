@@ -114,6 +114,29 @@ test("aviso al restaurar, con el nombre final si se renombró", () => {
   );
 });
 
+test("cada elemento lleva el icono de su tipo, como en el explorador", async () => {
+  const names: [string, Partial<TrashEntry>, string][] = [
+    ["Playa.JPG", {}, "image"],
+    ["boda.mkv", {}, "video"],
+    ["tema.mp3", {}, "audio"],
+    ["informe.pdf", {}, "pdf"],
+    ["cuentas.xlsx", {}, "sheet"],
+    ["carta.docx", {}, "text"],
+    ["copia.tar.gz", {}, "archive"],
+    ["datos.json", {}, "code"],
+    ["instalador.exe", {}, "file"],
+    ["LEEME", {}, "file"],
+    [".png", {}, "file"],
+    ["fotos.zip", { kind: "dir" }, "folder"],
+    ["atajo.pdf", { kind: "symlink" }, "link"],
+  ];
+  const entries = names.map(([name, extra], index) => trashEntry(`i${index}`, name, extra));
+  setup({ "GET /trash": allTrash(entries) });
+  for (const [name, , icon] of names) {
+    expect((await item(name)).querySelector("[data-icon]")).toHaveAttribute("data-icon", icon);
+  }
+});
+
 test("plurales al vaciar la papelera", () => {
   expect(emptiedText({ purged: 1, failed: 0 })).toBe("Papelera vaciada. Se eliminó 1 elemento.");
   expect(emptiedText({ purged: 3, failed: 0 })).toBe("Papelera vaciada. Se eliminaron 3 elementos.");
@@ -139,7 +162,6 @@ test("la navegación muestra Papelera entre Transferencias y Usuarios", async ()
     "Papelera",
     "Usuarios",
     "Ajustes",
-    "Mi cuenta",
   ]);
   expect(within(nav).getByRole("link", { name: "Papelera" })).toHaveAttribute(
     "aria-current",

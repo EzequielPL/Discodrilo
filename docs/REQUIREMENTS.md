@@ -220,7 +220,7 @@ Añadido a petición el 2026-12-25 (ADR 0034). Solo para el admin; nada nuevo en
 | Búsqueda | Buscando, resultados con ruta, sin resultados, límite alcanzado |
 | Papelera | Ruta original, autor, días restantes; restaurar; vaciar (admin); vacía |
 | Admin › Usuarios | Lista con rol y qué carpetas edita y cuáles solo ve; menú de acciones |
-| Admin › Usuario | Datos, rol, matriz de permisos (oculta para admin) con el aviso de lo que incluye un disco, cambios sin guardar y aviso al salir (a petición el 2026-12-28), errores |
+| Admin › Usuario | Datos, rol, matriz de permisos (oculta para admin) con el aviso de lo que incluye un disco, cambios sin guardar y aviso al salir, al cerrar sesión y al pasar a administrador (a petición el 2026-12-28), errores |
 | Mi cuenta | Cambio de contraseña; tokens MCP (crear, copiar una vez, revocar) |
 | Notificaciones | Panel del admin: versión nueva con «Cómo actualizar»; vacío; avisos desactivados (añadida a petición el 2026-12-24) |
 | Ajustes | Admin: carpetas compartidas (añadir, quitar, no disponible), discos con su espacio (a petición el 2026-12-25), versión instalada y última, buscar ahora, avisos (añadida a petición el 2026-12-24) |

@@ -1,12 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Loading, QueryError, errorMessage } from "@/components/ui/QueryState";
 import { Section } from "@/components/ui/Section";
 import { useToast } from "@/components/ui/Toast";
-import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
+import { unsavedCount, useUnsavedChanges } from "@/components/ui/UnsavedChanges";
 import { api } from "@/lib/api";
 import { publishSpace } from "@/lib/publishSpace";
 import type { UserDetail } from "@/types/api";
@@ -20,12 +20,19 @@ import {
 } from "./permissions";
 import { useAdminShares, useRefreshUser } from "./queries";
 
+interface PermissionsEditorProps {
+  user: UserDetail;
+  /** Solo lo que cambia: el resto sigue lo guardado, que puede cambiar al recargar. */
+  edited: PermissionMap;
+  onEdit: (edited: PermissionMap) => void;
+}
+
 /**
  * Permisos de un usuario. Lo que cambia se señala en su fila y, mientras no se guarde,
  * una barra al pie de la ventana dice qué pasará y deja guardarlo o descartarlo
  * (ADR 0027 §112).
  */
-export function PermissionsEditor({ user }: { user: UserDetail }) {
+export function PermissionsEditor({ user, edited, onEdit }: PermissionsEditorProps) {
   const shares = useAdminShares();
   const list = shares.data?.shares ?? [];
   const refresh = useRefreshUser(user.id);
@@ -35,11 +42,10 @@ export function PermissionsEditor({ user }: { user: UserDetail }) {
   const bar = useRef<HTMLElement>(null);
   const changedRow = useRef<Element | null>(null);
   const saved = toPermissionMap(user.permissions);
-  // Solo lo que cambia: el resto sigue lo guardado, que puede cambiar al recargar.
-  const [edited, setEdited] = useState<PermissionMap>({});
   const value = { ...saved, ...edited };
   const count = changedShares(list, saved, value).length;
-  const countText = count === 1 ? "1 cambio sin guardar" : `${count} cambios sin guardar`;
+  const countText = unsavedCount(count);
+  useUnsavedChanges(count > 0 ? `Los permisos de «${user.username}» tienen ${countText}.` : null);
 
   const save = useMutation({
     mutationFn: async (map: PermissionMap) => {
@@ -74,7 +80,7 @@ export function PermissionsEditor({ user }: { user: UserDetail }) {
   /** Ya no hay cambios: la barra desaparece y el foco vuelve a la lista. */
   function close() {
     changedRow.current = null;
-    setEdited({});
+    onEdit({});
     form.current?.focus({ preventScroll: true });
   }
 
@@ -112,7 +118,7 @@ export function PermissionsEditor({ user }: { user: UserDetail }) {
               saved={saved}
               onChange={(next) => {
                 save.reset();
-                setEdited(
+                onEdit(
                   Object.fromEntries(
                     Object.entries(next).filter(([id, level]) => level !== (saved[id] ?? "none")),
                   ),
@@ -164,9 +170,6 @@ export function PermissionsEditor({ user }: { user: UserDetail }) {
           </div>
         </section>
       )}
-      <UnsavedChangesGuard when={shown}>
-        {`Los permisos de «${user.username}» tienen ${countText}. Si sales ahora, se perderán.`}
-      </UnsavedChangesGuard>
     </>
   );
 }

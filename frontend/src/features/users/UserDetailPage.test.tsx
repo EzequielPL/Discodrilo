@@ -246,6 +246,149 @@ describe("Admin › Usuario", () => {
       choose("Ver");
       expect(leave()).toBe(false);
     });
+
+    describe("datos, administrador y cerrar sesión (§118)", () => {
+      const save = () => screen.getByRole("button", { name: "Guardar datos" });
+      const setName = (value: string) =>
+        fireEvent.change(screen.getByLabelText("Usuario"), { target: { value } });
+      const setRole = (value: string) =>
+        fireEvent.change(screen.getByLabelText("Rol"), { target: { value } });
+      const patches = (calls: { method: string }[]) =>
+        calls.filter((call) => call.method === "PATCH");
+
+      test("«Guardar datos» solo se activa si cambia el nombre o el rol", async () => {
+        const { calls } = await editor();
+        expect(save()).toBeDisabled();
+        setName("luisa");
+        expect(save()).toBeEnabled();
+        setName("luis");
+        expect(save()).toBeDisabled();
+        setRole("admin");
+        expect(save()).toBeEnabled();
+        setRole("user");
+        expect(save()).toBeDisabled();
+        // Intro en el campo tampoco guarda ni dice que se ha guardado.
+        fireEvent.submit(screen.getByLabelText("Usuario").closest("form")!);
+        expect(screen.queryByText("Cambios guardados.")).not.toBeInTheDocument();
+        expect(patches(calls)).toHaveLength(0);
+      });
+
+      test("«Cambios guardados.» se quita al volver a cambiar algo", async () => {
+        await editor({ "PATCH /admin/users/u2": { body: { ...baseUser, username: "luisa" } } });
+        setName("luisa");
+        fireEvent.click(save());
+        expect(await screen.findByText("Cambios guardados.")).toBeInTheDocument();
+        expect(save()).toBeDisabled();
+        setName("luisito");
+        expect(screen.queryByText("Cambios guardados.")).not.toBeInTheDocument();
+      });
+
+      test("salir con el nombre o el rol a medias pregunta, junto con los permisos", async () => {
+        const { choose } = await editor();
+        const link = screen.getByRole("link", { name: "← Usuarios" });
+        setName("luisa");
+        fireEvent.click(link);
+        let dialog = await screen.findByRole("dialog", { name: "¿Salir sin guardar?" });
+        expect(dialog).toHaveTextContent(
+          "Los datos de «luis» tienen 1 cambio sin guardar. Si sales ahora, se perderán.",
+        );
+        fireEvent.click(within(dialog).getByRole("button", { name: "Seguir aquí" }));
+        await waitFor(() => expect(dialog).not.toBeInTheDocument());
+
+        setRole("admin");
+        choose("Editar");
+        fireEvent.click(link);
+        dialog = await screen.findByRole("dialog", { name: "¿Salir sin guardar?" });
+        expect(dialog).toHaveTextContent("Los datos de «luis» tienen 2 cambios sin guardar.");
+        expect(dialog).toHaveTextContent("Los permisos de «luis» tienen 1 cambio sin guardar.");
+        fireEvent.click(within(dialog).getByRole("button", { name: "Salir sin guardar" }));
+        expect(await screen.findByRole("heading", { level: 1, name: "Usuarios" })).toBeInTheDocument();
+      });
+
+      test("una contraseña a medio escribir no pregunta", async () => {
+        const { router } = await editor();
+        fireEvent.change(screen.getByLabelText("Nueva contraseña"), { target: { value: "a medias" } });
+        await act(() => router.navigate("/transferencias"));
+        expect(
+          await screen.findByRole("heading", { level: 1, name: "Transferencias" }),
+        ).toBeInTheDocument();
+      });
+
+      test("pasar a administrador avisa si hay permisos sin guardar; seguir aquí no cambia nada", async () => {
+        const admin = { ...baseUser, role: "admin", permissions: [] };
+        const { choose, calls } = await editor({ "PATCH /admin/users/u2": { body: admin } });
+        choose("Editar");
+        setRole("admin");
+        fireEvent.click(save());
+        const title = { name: "¿Pasar a administrador?" };
+        const dialog = screen.getByRole("dialog", title);
+        expect(dialog).toHaveTextContent("Los permisos de «luis» que no has guardado se perderán.");
+        fireEvent.click(within(dialog).getByRole("button", { name: "Seguir aquí" }));
+        expect(screen.queryByRole("dialog", title)).not.toBeInTheDocument();
+        expect(bar()).toBeInTheDocument();
+        expect(patches(calls)).toHaveLength(0);
+
+        fireEvent.click(save());
+        fireEvent.click(screen.getByRole("button", { name: "Pasar a administrador" }));
+        expect(await screen.findByText(/la matriz de permisos no se aplica/)).toBeInTheDocument();
+        expect(patches(calls)).toEqual([expect.objectContaining({ body: { role: "admin" } })]);
+        expect(bar()).not.toBeInTheDocument();
+      });
+
+      test("si no se puede pasar a administrador, los permisos sin guardar siguen", async () => {
+        const { group, choose } = await editor({
+          "PATCH /admin/users/u2": apiError(500, "INTERNAL", "Error interno."),
+        });
+        choose("Editar");
+        setRole("admin");
+        fireEvent.click(save());
+        fireEvent.click(screen.getByRole("button", { name: "Pasar a administrador" }));
+        expect(await screen.findByText("Error interno.")).toBeInTheDocument();
+        expect(within(group).getByRole("radio", { name: "Editar" })).toBeChecked();
+        expect(bar()).toBeInTheDocument();
+      });
+
+      test("sin permisos pendientes, pasar a administrador no pregunta", async () => {
+        const admin = { ...baseUser, role: "admin", permissions: [] };
+        const { choose } = await editor({ "PATCH /admin/users/u2": { body: admin } });
+        choose("Editar");
+        choose("Ver");
+        setRole("admin");
+        fireEvent.click(save());
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+        expect(await screen.findByText("Cambios guardados.")).toBeInTheDocument();
+      });
+
+      test("cerrar sesión con cambios pregunta antes; al confirmar sale sin preguntar otra vez", async () => {
+        const { choose, calls } = await editor({ "POST /auth/logout": { status: 204 } });
+        const logouts = () => calls.filter((call) => call.path === "/auth/logout");
+        const user = screen.getByRole("button", { name: /^Usuario: / });
+        choose("Editar");
+        const logout = () => {
+          fireEvent.click(user);
+          fireEvent.click(screen.getByRole("menuitem", { name: "Cerrar sesión" }));
+          return screen.getByRole("dialog", { name: "¿Cerrar sesión sin guardar?" });
+        };
+        let dialog = logout();
+        expect(dialog).toHaveTextContent(
+          "Los permisos de «luis» tienen 1 cambio sin guardar. Si cierras la sesión ahora, se perderán.",
+        );
+        expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Seguir aquí" }));
+        expect(dialog).not.toBeInTheDocument();
+        expect(user).toHaveFocus();
+        expect(bar()).toBeInTheDocument();
+        expect(logouts()).toHaveLength(0);
+
+        dialog = logout();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Cerrar sesión" }));
+        expect(
+          await screen.findByRole("heading", { name: "Bienvenido a Discodrilo" }),
+        ).toBeInTheDocument();
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+        expect(logouts()).toHaveLength(1);
+      });
+    });
   });
 
   test("guardar los datos deja el aviso a la vista y no pierde los permisos sin guardar", async () => {

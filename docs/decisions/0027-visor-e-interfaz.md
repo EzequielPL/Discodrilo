@@ -1070,7 +1070,7 @@ archivos siguen siempre en tabla y «Vista» solo cambia las carpetas (§109).
      - Los avisos (abajo a la derecha desde `sm`) salen encima de la barra: tapaban
        «Guardar permisos».
      - Salir de la página pregunta: «Seguir aquí» o «Salir sin guardar». Al cerrar o
-       recargar pregunta el navegador. Cerrar sesión no pregunta.
+       recargar pregunta el navegador. Al cerrar sesión, ver §118.
      - Lo no cambiado sigue lo guardado, aunque se modifique desde otra sesión.
      - Para retener la navegación, la SPA usa el router de datos de react-router
        (`useBlocker`), sin dependencia nueva. Un fallo de la propia interfaz muestra
@@ -1119,3 +1119,17 @@ archivos siguen siempre en tabla y «Vista» solo cambia las carpetas (§109).
      - «Borrar usuario» pasa a un menú «⋯», detrás de «Cambiar datos y permisos»: era lo
        más llamativo de cada fila. Sigue pidiendo confirmación.
      - Mismas consultas que §53; el servidor no cambia.
+118. **Nada sin guardar se pierde sin avisar en la ficha de usuario** (corrige §112): solo se
+     vigilaban los permisos, y al cerrar sesión ni eso.
+     - «Guardar datos» se activa solo si cambia el nombre o el rol. Antes, sin cambios, decía
+       «Cambios guardados».
+     - Salir con el nombre o el rol a medias pregunta como con los permisos; si hay de los
+       dos, una sola pregunta los nombra. Una contraseña a medio escribir no cuenta.
+     - «Cerrar sesión» con cambios pregunta antes de cerrarla. Si la sesión caduca no se
+       pregunta: ya no hay con qué guardar.
+     - Pasar a administrador con permisos sin guardar pregunta antes: un administrador no
+       los usa y se descartan. Si el guardado falla, siguen ahí.
+     - El aviso es uno para toda la aplicación (`UnsavedChangesProvider`), porque
+       react-router solo admite un `useBlocker` a la vez. El servidor no cambia.
+     - Con la barra de permisos a la vista, abrir el menú del usuario ya no desplaza la
+       página: el sitio que se reserva para ella (§112) es solo del contenido.

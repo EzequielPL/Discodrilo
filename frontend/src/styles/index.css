@@ -95,9 +95,10 @@ html:has([data-mobile-nav]) {
   --nav-space: 3.75rem;
 }
 
-/* Al recorrer la página con el teclado, el foco no queda bajo la barra de guardar. */
-html:has([data-save-bar]) {
-  scroll-padding-bottom: calc(var(--nav-space) + 10rem);
+/* Al recorrer la página con el teclado, el foco no queda bajo la barra de guardar. Solo el
+   contenido: reservarlo en toda la página la movía al enfocar lo que está fijo al pie. */
+html:has([data-save-bar]) main :not([data-save-bar] *) {
+  scroll-margin-bottom: calc(var(--nav-space) + 10rem);
 }
 
 ::selection {

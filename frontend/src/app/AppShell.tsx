@@ -1,6 +1,7 @@
 import { Outlet, useMatch } from "react-router";
 import { Brand } from "@/components/ui/Brand";
 import { ToastProvider } from "@/components/ui/Toast";
+import { UnsavedChangesProvider } from "@/components/ui/UnsavedChanges";
 import { useMobileNavigation } from "@/features/explorer/hooks";
 import { SearchButton } from "@/features/search/SearchButton";
 import { SearchProvider } from "@/features/search/SearchProvider";
@@ -22,48 +23,50 @@ export function AppShell() {
 
   return (
     <ToastProvider>
-      <UpdatesProvider>
-        <SearchProvider>
-          <div className="flex min-h-dvh bg-bg text-fg">
-            <a
-              href="#contenido"
-              className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-40 focus:rounded-sm focus:bg-surface focus:px-3 focus:py-2"
-            >
-              Saltar al contenido
-            </a>
-            {/* Escritorio: el menú ocupa todo el alto de la ventana, con la marca arriba
-                (ADR 0027 §87); en móvil es una barra al pie (§114). */}
-            {!mobile && <Sidebar />}
-            {/* En columna para que el explorador pueda ocupar el alto que queda
-                (la carpeta vacía de escritorio llega al pie de la ventana, §44). */}
-            <div className="flex min-w-0 flex-1 flex-col">
-              {/* Solo en móvil: en escritorio la marca está en el menú y la lupa, en la
-                  línea del título de Inicio y del explorador (§93). */}
-              {mobile && (
-                <header className="flex h-header shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4">
-                  <Brand />
-                  <div className="flex items-center gap-1">
-                    <SearchButton />
-                    <NotificationsButton variant="header" />
-                    <UserMenu variant="header" />
-                  </div>
-                </header>
-              )}
-              <main
-                id="contenido"
-                tabIndex={-1}
-                className="flex min-w-0 flex-1 flex-col p-4 sm:p-6"
+      <UnsavedChangesProvider>
+        <UpdatesProvider>
+          <SearchProvider>
+            <div className="flex min-h-dvh bg-bg text-fg">
+              <a
+                href="#contenido"
+                className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-40 focus:rounded-sm focus:bg-surface focus:px-3 focus:py-2"
               >
-                <div className={`mx-auto w-full max-w-7xl ${fill ? "flex flex-1 flex-col" : ""}`}>
-                  <Outlet />
-                </div>
-              </main>
-              {mobile && <Sidebar />}
+                Saltar al contenido
+              </a>
+              {/* Escritorio: el menú ocupa todo el alto de la ventana, con la marca arriba
+                  (ADR 0027 §87); en móvil es una barra al pie (§114). */}
+              {!mobile && <Sidebar />}
+              {/* En columna para que el explorador pueda ocupar el alto que queda
+                  (la carpeta vacía de escritorio llega al pie de la ventana, §44). */}
+              <div className="flex min-w-0 flex-1 flex-col">
+                {/* Solo en móvil: en escritorio la marca está en el menú y la lupa, en la
+                    línea del título de Inicio y del explorador (§93). */}
+                {mobile && (
+                  <header className="flex h-header shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4">
+                    <Brand />
+                    <div className="flex items-center gap-1">
+                      <SearchButton />
+                      <NotificationsButton variant="header" />
+                      <UserMenu variant="header" />
+                    </div>
+                  </header>
+                )}
+                <main
+                  id="contenido"
+                  tabIndex={-1}
+                  className="flex min-w-0 flex-1 flex-col p-4 sm:p-6"
+                >
+                  <div className={`mx-auto w-full max-w-7xl ${fill ? "flex flex-1 flex-col" : ""}`}>
+                    <Outlet />
+                  </div>
+                </main>
+                {mobile && <Sidebar />}
+              </div>
+              <UploadsPanel />
             </div>
-            <UploadsPanel />
-          </div>
-        </SearchProvider>
-      </UpdatesProvider>
+          </SearchProvider>
+        </UpdatesProvider>
+      </UnsavedChangesProvider>
     </ToastProvider>
   );
 }

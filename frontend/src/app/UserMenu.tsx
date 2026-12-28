@@ -1,6 +1,9 @@
 import { ChevronsUpDown, LogOut, UserRound, type LucideIcon } from "lucide-react";
+import { useState } from "react";
 import { Link, useMatch } from "react-router";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useMenuButton } from "@/components/ui/menu";
+import { useUnsavedTexts } from "@/components/ui/UnsavedChanges";
 import { useCurrentUser } from "@/features/auth/session";
 import { useLogout } from "./useLogout";
 
@@ -14,11 +17,15 @@ type Props =
  * Usuario (ADR 0027 §89 y §115): un botón con su inicial que abre un menú con «Mi
  * cuenta» y «Cerrar sesión». En el menú lateral se abre encima si está desplegado y a la
  * derecha si está contraído; en la cabecera de móvil, debajo. Donde el botón no dice
- * de quién es la sesión, lo dice el menú.
+ * de quién es la sesión, lo dice el menú. Con cambios sin guardar, cerrar la sesión
+ * pregunta antes (§118).
  */
 export function UserMenu(props: Props) {
   const me = useCurrentUser();
   const { open: menuOpen, close, buttonRef, menuRef, buttonProps, menuProps } = useMenuButton();
+  const logout = useLogout();
+  const unsaved = useUnsavedTexts();
+  const [asking, setAsking] = useState(false);
   const onAccount = useMatch("/cuenta") !== null;
   const role = me.role === "admin" ? "Administrador" : null;
   const header = props.variant === "header";
@@ -93,8 +100,29 @@ export function UserMenu(props: Props) {
             <ItemIcon icon={UserRound} />
             Mi cuenta
           </Link>
-          <LogoutItem />
+          <LogoutItem
+            pending={logout.isPending}
+            onClick={() => {
+              if (unsaved.length === 0) return logout.mutate();
+              close();
+              setAsking(true);
+            }}
+          />
         </div>
+      )}
+      {asking && (
+        <ConfirmDialog
+          title="¿Cerrar sesión sin guardar?"
+          confirmLabel="Cerrar sesión"
+          cancelLabel="Seguir aquí"
+          pending={logout.isPending}
+          onConfirm={() => logout.mutate()}
+          onCancel={() => {
+            if (!logout.isPending) setAsking(false);
+          }}
+        >
+          {unsaved.join(" ")} Si cierras la sesión ahora, se perderán.
+        </ConfirmDialog>
       )}
     </div>
   );
@@ -113,23 +141,22 @@ function ItemIcon({ icon: IconComponent }: { icon: LucideIcon }) {
   );
 }
 
-function LogoutItem() {
-  const logout = useLogout();
+function LogoutItem({ pending, onClick }: { pending: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
       role="menuitem"
       tabIndex={-1}
       // `aria-disabled` y no `disabled`: mientras sale conserva el foco.
-      aria-disabled={logout.isPending || undefined}
-      aria-busy={logout.isPending || undefined}
+      aria-disabled={pending || undefined}
+      aria-busy={pending || undefined}
       onClick={() => {
-        if (!logout.isPending) logout.mutate();
+        if (!pending) onClick();
       }}
       className={ITEM}
     >
       <ItemIcon icon={LogOut} />
-      {logout.isPending ? "Saliendo…" : "Cerrar sesión"}
+      {pending ? "Saliendo…" : "Cerrar sesión"}
     </button>
   );
 }

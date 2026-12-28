@@ -1,8 +1,8 @@
-// Permisos de un usuario sin guardar (ADR 0027 §112): qué cambia, la barra al pie, que no
-// se pierda al salir y que se guarde.
+// Cambios de un usuario sin guardar (ADR 0027 §112 y §118): qué cambia, la barra al pie, que
+// no se pierda al salir, al cerrar la sesión ni al pasar a administrador, y que se guarde.
 
 import { expect, test } from "@playwright/test";
-import { API, apiAs, isMobile, shareId } from "../support/api";
+import { API, apiAs, isMobile, logout, shareId } from "../support/api";
 import { expectNoSeriousViolations } from "../support/axe";
 import { SHARES, authFile } from "../support/entorno";
 
@@ -59,6 +59,34 @@ test("permisos sin guardar: se señalan, se avisa al salir y se guardan", async 
     const rowBox = (await item.boundingBox())!;
     expect(rowBox.y + rowBox.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
 
+    if (!isMobile(info)) {
+      // Abrir el menú del usuario, fijo al pie, no mueve la página (§118).
+      const scrollY = () => page.evaluate(() => window.scrollY);
+      const before = await scrollY();
+      await page.getByRole("button", { name: /^Usuario: / }).click();
+      await expect(page.getByRole("menuitem", { name: "Mi cuenta" })).toBeFocused();
+      expect(await scrollY()).toBe(before);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      expect(await scrollY()).toBe(before);
+    }
+
+    // Con el teclado, el foco no queda detrás de la barra.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.getByLabel("Usuario", { exact: true }).focus();
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press("Tab");
+      const hidden = await page.evaluate(() => {
+        const element = document.activeElement!;
+        const bar = document.querySelector("[data-save-bar]")!;
+        if (!element.closest("main") || bar.contains(element)) return false;
+        const box = element.getBoundingClientRect();
+        const top = bar.getBoundingClientRect();
+        return box.bottom > top.top && box.top < top.bottom;
+      });
+      expect(hidden, `Tab ${i + 1}: foco tapado`).toBe(false);
+    }
+
     // Al final de la página la barra va detrás de los permisos: ninguno a medio tapar.
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     for (const colorScheme of ["light", "dark"] as const) {
@@ -98,6 +126,80 @@ test("permisos sin guardar: se señalan, se avisa al salir y se guardan", async 
     await leave.getByRole("button", { name: "Salir sin guardar" }).click();
     await expect(page.getByRole("heading", { name: "Papelera", level: 1 })).toBeVisible();
     expect(await level()).toBe("view");
+  } finally {
+    await api.delete(`${API}/admin/users/${id}`, { headers });
+    await api.dispose();
+  }
+});
+
+test("datos sin guardar: botón, cerrar sesión y pasar a administrador", async ({ page }, info) => {
+  const username = `datos-${isMobile(info) ? "movil" : "escritorio"}-${info.retry}`;
+  const { api, csrf } = await apiAs("admin");
+  const headers = { "X-CSRF-Token": csrf };
+  const documents = await shareId();
+  const created = await api.post(`${API}/admin/users`, {
+    headers,
+    data: {
+      username,
+      password: "datos-e2e-clave",
+      role: "user",
+      permissions: [{ share_id: documents, level: "view" }],
+    },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  const role = async () =>
+    ((await (await api.get(`${API}/admin/users/${id}`)).json()) as { role: string }).role;
+
+  // Confirmar el cierre cerraría la sesión que comparten las demás pruebas: solo se cancela.
+  let logouts = 0;
+  await page.route("**/api/v1/auth/logout", (route) => {
+    logouts += 1;
+    return route.abort();
+  });
+  try {
+    await page.goto(`/admin/usuarios/${id}`);
+    const save = page.getByRole("button", { name: "Guardar datos" });
+    const name = page.getByLabel("Usuario", { exact: true });
+    await expect(save).toBeDisabled();
+    await name.fill(`${username}-x`);
+    await expect(save).toBeEnabled();
+
+    await logout(page);
+    const closing = page.getByRole("dialog", { name: "¿Cerrar sesión sin guardar?" });
+    await expect(closing).toContainText(`Los datos de «${username}» tienen 1 cambio sin guardar.`);
+    await expect(closing).toBeInViewport({ ratio: 1 });
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await expectNoSeriousViolations(page, `cerrar sesión sin guardar (${colorScheme})`);
+    }
+    await closing.getByRole("button", { name: "Seguir aquí" }).click();
+    await expect(closing).toBeHidden();
+    await expect(page.getByRole("button", { name: /^Usuario: / })).toBeFocused();
+    expect(logouts).toBe(0);
+    await name.fill(username);
+    await expect(save).toBeDisabled();
+
+    const item = page
+      .getByRole("list", { name: "Permisos por carpeta" })
+      .getByRole("listitem")
+      .filter({ hasText: SHARES.documentos });
+    await item.getByText("Editar", { exact: true }).click();
+    await page.getByLabel("Rol").selectOption("admin");
+    await save.click();
+    const promote = page.getByRole("dialog", { name: "¿Pasar a administrador?" });
+    await expect(promote).toBeVisible();
+    await expectNoSeriousViolations(page, "pasar a administrador");
+    await promote.getByRole("button", { name: "Seguir aquí" }).click();
+    await expect(item.getByRole("radio", { name: "Editar" })).toBeChecked();
+    expect(await role()).toBe("user");
+
+    await save.click();
+    await promote.getByRole("button", { name: "Pasar a administrador" }).click();
+    await expect(page.getByText("Cambios guardados.")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Cambios sin guardar" })).toHaveCount(0);
+    await expect(save).toBeDisabled();
+    expect(await role()).toBe("admin");
   } finally {
     await api.delete(`${API}/admin/users/${id}`, { headers });
     await api.dispose();

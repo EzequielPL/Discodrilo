@@ -78,7 +78,7 @@ export function SortMenu({
                   close();
                   if (!checked) onChange({ key, order });
                 }}
-                className="flex min-h-11 items-center gap-2 rounded-sm px-3 text-left text-fg outline-offset-[-2px]! hover:bg-selection focus-visible:bg-selection aria-checked:bg-selection aria-checked:font-medium aria-checked:text-accent sm:min-h-9"
+                className="flex min-h-11 items-center gap-2 rounded-sm px-3 text-left text-fg outline-offset-[-2px] hover:bg-selection focus-visible:bg-selection aria-checked:bg-selection aria-checked:font-medium aria-checked:text-accent sm:min-h-9"
               >
                 <Check
                   aria-hidden="true"

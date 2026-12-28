@@ -129,7 +129,8 @@ describe("Buscador › abrir y cerrar", () => {
     await screen.findByRole("button", { name: "Buscar" });
     expect(ctrlF({ shiftKey: true })).toBe(true);
     expect(ctrlF({ altKey: true })).toBe(true);
-    fireEvent.click(await screen.findByRole("button", { name: "Nueva carpeta" }));
+    // Con la carpeta vacía hay dos: el de la barra y el de la zona de soltar.
+    fireEvent.click((await screen.findAllByRole("button", { name: "Nueva carpeta" }))[0]!);
     expect(ctrlF()).toBe(true);
     expect(screen.queryByRole("dialog", { name: "Buscar" })).not.toBeInTheDocument();
   });

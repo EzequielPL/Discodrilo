@@ -144,7 +144,7 @@ export function useTrashEntries({
 
   const undoable = partial?.results.filter((item) => item.ok && item.entry_id !== null) ?? [];
   const dialog = partial && (
-    <Dialog title="Resultado del borrado" onClose={closePartial}>
+    <Dialog title="Resultado de la eliminación" onClose={closePartial}>
       <BatchSummary results={partial.results} okLabel="Enviados a la papelera" />
       <div className="flex flex-wrap justify-end gap-2">
         {undoable.length > 0 && (

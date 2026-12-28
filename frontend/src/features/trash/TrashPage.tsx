@@ -202,7 +202,8 @@ function TrashList({ shares }: { shares: Share[] }) {
       aria-label={target ? `Papelera de ${target.name}` : "Papelera de todas las carpetas"}
       className="flex flex-col gap-3"
     >
-      {!only && (total > 0 || filtered) && (
+      {/* Con todo en una misma carpeta no hay nada que elegir (ADR 0027 §138). */}
+      {!only && folders.length > 1 && (
         <FolderFilter
           options={folders}
           total={total}

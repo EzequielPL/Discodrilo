@@ -480,6 +480,42 @@ async fn moves_with_per_item_results() {
     assert_eq!(fx.read("conflicto.txt"), b"origen");
 }
 
+/// `on_conflict: rename` guarda los dos (ADR 0025 §19); sin pedirlo, no.
+#[tokio::test]
+async fn moves_with_another_name_only_when_asked() {
+    let fx = EditFixture::new().await;
+    fx.put("a.txt", b"origen");
+    fx.put("libre.txt", b"libre");
+    fx.put("destino/a.txt", b"destino");
+    let body = |on_conflict: &str| {
+        json!({
+            "paths": ["a.txt", "libre.txt", "nada.txt"],
+            "destination": "destino",
+            "on_conflict": on_conflict,
+        })
+    };
+
+    // No se puede pedir que reemplace.
+    let resp = fx.post(&fx.editor, "move", body("replace")).await;
+    fx.app
+        .assert_error(&resp, StatusCode::BAD_REQUEST, "INVALID_INPUT");
+    assert_eq!(fx.read("a.txt"), b"origen");
+
+    let resp = fx.post(&fx.editor, "move", body("rename")).await;
+    let results = item_results(&resp);
+    assert_eq!(results[0]["new_path"], "destino/a (1).txt");
+    assert_eq!(results[1]["new_path"], "destino/libre.txt");
+    assert_eq!(results[2]["error"]["code"], "NOT_FOUND");
+    assert_eq!(fx.read("destino/a.txt"), b"destino");
+    assert_eq!(fx.read("destino/a (1).txt"), b"origen");
+    assert!(!fx.disk("a.txt").exists());
+
+    fx.put("a.txt", b"otro");
+    let resp = fx.post(&fx.editor, "move", body("fail")).await;
+    assert_eq!(item_results(&resp)[0]["error"]["code"], "CONFLICT");
+    assert_eq!(fx.read("a.txt"), b"otro");
+}
+
 /// Un disco de Windows montado entero: sus elementos del sistema no se ven, no se
 /// tocan ni se pueden suplantar en la raíz; en una subcarpeta son nombres normales.
 #[tokio::test]

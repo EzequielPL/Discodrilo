@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 
 use cap_fs_ext::DirExt;
 use cap_std::fs::Dir;
+use serde::Deserialize;
 
 use super::path::{validate_new_name, PathError, SharePath};
 use super::root::{entry_from, is_system_in, Entry, FsError, FsResult, ShareRoot};
@@ -29,6 +30,19 @@ pub const INTERNAL_DIR: &str = ".discodrilo";
 pub const TRASH_DIR: &str = "trash";
 /// Intentos máximos de nombre libre al restaurar con conflicto.
 const MAX_RESTORE_ATTEMPTS: u32 = 1000;
+/// Intentos máximos de nombre libre al mover con [`MoveConflict::Rename`].
+const MAX_MOVE_ATTEMPTS: u32 = 1000;
+
+/// Qué hacer al mover si el nombre ya está ocupado en el destino (ADR 0025 §19).
+/// Reemplazar no es una opción: el que está se perdería.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MoveConflict {
+    #[default]
+    Fail,
+    /// `archivo (1).ext`, `archivo (2).ext`…, el primero libre.
+    Rename,
+}
 
 /// Carpeta padre ya abierta y nombre del elemento, sin seguir el último componente.
 struct Located {
@@ -114,8 +128,14 @@ impl ShareRoot {
         Ok(parent_path.child(new_name)?)
     }
 
-    /// Mueve un elemento a otra carpeta del mismo share conservando su nombre.
-    pub fn move_to(&self, path: &SharePath, destination: &SharePath) -> FsResult<SharePath> {
+    /// Mueve un elemento a otra carpeta del mismo share conservando su nombre o, si está
+    /// ocupado y se pide, con el primero libre. Devuelve la ruta final.
+    pub fn move_to(
+        &self,
+        path: &SharePath,
+        destination: &SharePath,
+        on_conflict: MoveConflict,
+    ) -> FsResult<SharePath> {
         let located = self.locate(path)?;
         let (target, target_real) = self.open_target_dir(destination)?;
         check_not_reserved(&target_real, &located.name)?;
@@ -129,14 +149,29 @@ impl ShareRoot {
         if target_real == normalized(&located.parent_real) {
             return Ok(path.clone());
         }
-        rename_noreplace(
-            &located.parent,
-            OsStr::new(&located.name),
-            &target,
-            OsStr::new(&located.name),
-            false,
-        )?;
-        Ok(destination.child(&located.name)?)
+        let attempts = match on_conflict {
+            MoveConflict::Fail => 1,
+            MoveConflict::Rename => MAX_MOVE_ATTEMPTS,
+        };
+        for attempt in 0..attempts {
+            let candidate = moved_name(&located.name, attempt, is_dir);
+            // Sin nombre libre que quepa: 409 claro en vez de un error del sistema.
+            if candidate.len() > super::path::MAX_COMPONENT_BYTES {
+                break;
+            }
+            match rename_noreplace(
+                &located.parent,
+                OsStr::new(&located.name),
+                &target,
+                OsStr::new(&candidate),
+                false,
+            ) {
+                Ok(()) => return Ok(destination.child(&candidate)?),
+                Err(FsError::AlreadyExists) => continue,
+                Err(error) => return Err(error),
+            }
+        }
+        Err(FsError::AlreadyExists)
     }
 
     /// Abre (creándola si hace falta) la papelera del share, sin seguir symlinks.
@@ -319,6 +354,15 @@ pub fn numbered_name(name: &str, attempt: u32) -> String {
         Some(dot) if dot > 0 => format!("{}{suffix}{}", &name[..dot], &name[dot..]),
         _ => format!("{name}{suffix}"),
     }
+}
+
+/// Nombre del intento `attempt` al mover: como al subir, pero en una carpeta el número va
+/// al final (`Fotos 2024.06 (1)`), porque no tiene extensión.
+fn moved_name(name: &str, attempt: u32, is_dir: bool) -> String {
+    if is_dir && attempt > 0 {
+        return format!("{name} ({attempt})");
+    }
+    numbered_name(name, attempt)
 }
 
 /// Rechaza un nombre nuevo que el sistema de Windows usa en la carpeta `real`, ya
@@ -516,31 +560,82 @@ mod tests {
         ));
     }
 
+    /// Mover sin aceptar otro nombre, que es lo normal.
+    fn move_to(root: &ShareRoot, from: &str, destination: &str) -> FsResult<SharePath> {
+        root.move_to(&path(from), &path(destination), MoveConflict::Fail)
+    }
+
     #[test]
     fn moves_within_the_share() {
         let (tmp, root) = fixture();
-        let moved = root
-            .move_to(&path("docs/a.txt"), &path("otra"))
-            .expect("mueve");
+        let moved = move_to(&root, "docs/a.txt", "otra").expect("mueve");
         assert_eq!(moved.to_string(), "otra/a.txt");
         assert!(tmp.path().join("otra/a.txt").exists());
         assert!(matches!(
-            root.move_to(&path("docs"), &path("docs/sub")),
+            move_to(&root, "docs", "docs/sub"),
             Err(FsError::InvalidMove)
         ));
         assert!(matches!(
-            root.move_to(&path("docs"), &path("docs")),
+            move_to(&root, "docs", "docs"),
             Err(FsError::InvalidMove)
         ));
         std::fs::write(tmp.path().join("docs/a.txt"), b"nuevo").expect("archivo");
         assert!(matches!(
-            root.move_to(&path("docs/a.txt"), &path("otra")),
+            move_to(&root, "docs/a.txt", "otra"),
             Err(FsError::AlreadyExists)
         ));
         assert!(matches!(
-            root.move_to(&path("docs/a.txt"), &path("docs/sub/b.txt")),
+            move_to(&root, "docs/a.txt", "docs/sub/b.txt"),
             Err(FsError::NotADirectory) | Err(FsError::Io(_))
         ));
+    }
+
+    #[test]
+    fn moves_with_another_name_when_asked() {
+        let (tmp, root) = fixture();
+        let disk = |p: &str| tmp.path().join(p);
+        let read = |p: &str| std::fs::read(disk(p)).expect("lee");
+        let keep_both = |from: &str| root.move_to(&path(from), &path("otra"), MoveConflict::Rename);
+
+        // Con el nombre libre lo conserva; ocupado, el primero libre, sin tocar los que hay.
+        for (content, expected) in [
+            ("uno", "otra/a.txt"),
+            ("dos", "otra/a (1).txt"),
+            ("tres", "otra/a (2).txt"),
+        ] {
+            std::fs::write(disk("docs/a.txt"), content).expect("archivo");
+            let moved = keep_both("docs/a.txt").expect("mueve");
+            assert_eq!(moved.to_string(), expected);
+            assert!(!disk("docs/a.txt").exists());
+        }
+        assert_eq!(read("otra/a.txt"), b"uno");
+        assert_eq!(read("otra/a (1).txt"), b"dos");
+        assert_eq!(read("otra/a (2).txt"), b"tres");
+
+        // En una carpeta el número va al final: no tiene extensión.
+        for folder in ["docs/Fotos 2024.06", "otra/Fotos 2024.06"] {
+            std::fs::create_dir(disk(folder)).expect("carpeta");
+        }
+        let moved = keep_both("docs/Fotos 2024.06").expect("mueve");
+        assert_eq!(moved.to_string(), "otra/Fotos 2024.06 (1)");
+
+        // Sin nombre libre que quepa, falla y no se mueve.
+        let long = "x".repeat(super::super::path::MAX_COMPONENT_BYTES);
+        std::fs::create_dir(disk("otra").join(&long)).expect("carpeta");
+        std::fs::write(disk("docs").join(&long), b"x").expect("archivo");
+        assert!(matches!(
+            keep_both(&format!("docs/{long}")),
+            Err(FsError::AlreadyExists)
+        ));
+        assert!(disk("docs").join(&long).exists());
+
+        // Ni dentro de sí misma ni otro nombre si ya está en esa carpeta.
+        assert!(matches!(
+            root.move_to(&path("docs"), &path("docs/sub"), MoveConflict::Rename),
+            Err(FsError::InvalidMove)
+        ));
+        let same = keep_both("otra/a.txt").expect("sin cambios");
+        assert_eq!(same.to_string(), "otra/a.txt");
     }
 
     /// En `folder`, que es la raíz del share, no se puede crear nada con un nombre del
@@ -555,7 +650,10 @@ mod tests {
         let suelto = folder.child("suelto.txt").expect("ruta");
         reserved(root.create_dir(folder, "$recycle.bin").map(drop));
         reserved(root.rename(&suelto, "PageFile.sys").map(drop));
-        reserved(root.move_to(&path("docs/Config.Msi"), folder).map(drop));
+        reserved(
+            root.move_to(&path("docs/Config.Msi"), folder, MoveConflict::Rename)
+                .map(drop),
+        );
         let mut names: Vec<_> = std::fs::read_dir(tmp.path())
             .expect("lee")
             .map(|e| e.expect("e").file_name().into_string().expect("utf-8"))
@@ -575,8 +673,7 @@ mod tests {
         // En una subcarpeta son nombres normales, también al restaurar.
         root.rename(&path("docs/a.txt"), "pagefile.sys")
             .expect("renombra");
-        root.move_to(&path("docs/pagefile.sys"), &path("otra"))
-            .expect("mueve");
+        move_to(&root, "docs/pagefile.sys", "otra").expect("mueve");
         root.move_to_trash(&path("otra/pagefile.sys"), "t1")
             .expect("papelera");
         let restored = root
@@ -753,7 +850,8 @@ mod tests {
             let system = path("docs/raiz/pagefile.sys");
             for result in [
                 root.rename(&system, "x").map(drop),
-                root.move_to(&system, &path("otra")).map(drop),
+                root.move_to(&system, &path("otra"), MoveConflict::Fail)
+                    .map(drop),
                 root.move_to_trash(&system, "t1"),
                 root.delete_permanently(&system),
             ] {

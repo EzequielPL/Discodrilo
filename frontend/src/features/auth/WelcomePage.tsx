@@ -3,7 +3,7 @@ import { useState, type ChangeEvent, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { TextField } from "@/components/ui/Field";
+import { PasswordField, TextField } from "@/components/ui/Field";
 import { Loading, QueryError, errorMessage } from "@/components/ui/QueryState";
 import { api } from "@/lib/api";
 import {
@@ -92,10 +92,9 @@ function WelcomeForm() {
           hint="Letras sin acentos, números, punto, guion bajo o guion."
           error={errors.username}
         />
-        <TextField
+        <PasswordField
           label="Contraseña"
           name="password"
-          type="password"
           autoComplete="new-password"
           value={values.password}
           onChange={update("password")}
@@ -103,10 +102,9 @@ function WelcomeForm() {
           hint="Al menos 8 caracteres."
           error={errors.password}
         />
-        <TextField
+        <PasswordField
           label="Repite la contraseña"
           name="confirm"
-          type="password"
           autoComplete="new-password"
           value={values.confirm}
           onChange={update("confirm")}

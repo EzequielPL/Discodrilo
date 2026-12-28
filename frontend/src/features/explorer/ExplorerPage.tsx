@@ -357,16 +357,19 @@ function FolderView({
     refreshListings();
   }
 
+  /** Lo que ha vuelto con «Deshacer», igual: seleccionado o, en móvil, resaltado. */
+  function showRestored([first, ...rest]: string[]) {
+    if (first === undefined) return;
+    if (compact) setHighlightPath(first);
+    else setSelection(new Set([first, ...rest]));
+    setFocusPath(first);
+  }
+
   const { trash, dialog: trashResult } = useTrashEntries({
     shareId,
     entries,
     onRemoved: deselect,
-    onRestored: ([first, ...rest]) => {
-      if (first === undefined) return;
-      if (compact) setHighlightPath(first);
-      else setSelection(new Set([first, ...rest]));
-      setFocusPath(first);
-    },
+    onRestored: showRestored,
     onFocusPath: setFocusPath,
     emptyHeadingRef,
   });
@@ -431,7 +434,7 @@ function FolderView({
     anchor.focus();
     if (action === "open") open(entry);
     else if (action === "select") toggleSelected(entry);
-    else if (action === "download") downloads.downloadFile(entry.path);
+    else if (action === "download") download([entry]);
     else if (action === "rename") startRename(entry);
     else if (action === "move") startMove([entry]);
     else startDelete([entry]);
@@ -576,7 +579,8 @@ function FolderView({
                 hasFiles={total > folders}
                 onChange={onSortChange}
               />
-              <ViewSwitch view={view} onChange={onViewChange} />
+              {/* Solo cambia las carpetas: sin ninguna, no haría nada (ADR 0027 §131). */}
+              {folders > 0 && <ViewSwitch view={view} onChange={onViewChange} />}
             </>
           )
         }
@@ -734,6 +738,7 @@ function FolderView({
           entries={dialog.entries}
           onClose={() => setDialog(null)}
           onDone={afterBatch}
+          onRestored={showRestored}
         />
       )}
       {trashResult}

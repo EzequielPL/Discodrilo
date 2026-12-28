@@ -187,7 +187,7 @@ function ShareResults({
                 onClick={() => open(entry)}
                 aria-disabled={entry.disabled || undefined}
                 title={entry.disabled ? "Enlace no disponible" : undefined}
-                className={`flex min-h-row w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm -outline-offset-2! ${
+                className={`flex min-h-row w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm -outline-offset-2 ${
                   entry.disabled ? "cursor-not-allowed opacity-50" : "hover:bg-selection focus-visible:bg-selection"
                 }`}
               >
@@ -217,7 +217,7 @@ function ShareResults({
           type="button"
           data-search-item
           onClick={() => onNarrow(share.id)}
-          className="inline-flex min-h-11 max-w-full items-center self-start rounded-full px-3 text-left text-sm font-medium text-accent -outline-offset-2! hover:bg-selection sm:min-h-9"
+          className="inline-flex min-h-11 max-w-full items-center self-start rounded-full px-3 text-left text-sm font-medium text-accent -outline-offset-2 hover:bg-selection sm:min-h-9"
         >
           <span className="truncate">
             {/* Los que se verán allí: también los que aquí salen en otra. */}

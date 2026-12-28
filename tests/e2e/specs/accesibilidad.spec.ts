@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type TestInfo, expect, test } from "@playwright/test";
-import { API, actOn, apiAs, explorerUrl, openSearch, row, shareId, testFolder } from "../support/api";
+import { API, actOn, apiAs, explorerUrl, openSearch, row, shareId, testFolder, trashPhoto } from "../support/api";
 import { expectNoSeriousViolations } from "../support/axe";
 import { USERS, authFile } from "../support/entorno";
 
@@ -77,7 +77,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       });
 
       test("papelera, mi cuenta, usuarios, usuario y 404", async ({ page }, info) => {
-        // Con algo dentro: vacía no hay filtro ni lista.
+        // Con algo de dos carpetas: si no, no hay filtro.
         const session = await apiAs("admin");
         const folder = notesFolder(info, `papelera-${colorScheme}`);
         const moved = await session.api.post(`${API}/shares/${await shareId()}/trash`, {
@@ -86,6 +86,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         });
         expect(moved.ok()).toBe(true);
         await session.api.dispose();
+        await trashPhoto(info);
         await page.goto("/papelera");
         await expect(page.getByRole("heading", { name: "Papelera", level: 1 })).toBeVisible();
         await expect(page.getByRole("radiogroup", { name: "Filtrar por carpeta" })).toBeVisible();

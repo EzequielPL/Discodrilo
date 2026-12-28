@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { TextField } from "@/components/ui/Field";
+import { PasswordField, TextField } from "@/components/ui/Field";
 import { errorMessage } from "@/components/ui/QueryState";
 import { api, ApiError } from "@/lib/api";
 import { safeNext } from "@/lib/safeNext";
@@ -85,10 +85,9 @@ export function LoginPage() {
           onChange={(e) => setUsername(e.target.value)}
           error={missing && username.trim() === "" ? "Escribe tu nombre de usuario." : null}
         />
-        <TextField
+        <PasswordField
           label="Contraseña"
           name="password"
-          type="password"
           autoComplete="current-password"
           required
           className="min-h-11"

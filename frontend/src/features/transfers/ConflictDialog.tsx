@@ -131,7 +131,6 @@ export function ConflictDialog({ conflicts, shareName, onDone, onCancel }: Confl
             type="checkbox"
             checked={applyAll}
             onChange={(event) => setApplyAll(event.target.checked)}
-            className="size-4 accent-accent"
           />
           Aplicar a todos ({remaining} conflictos)
         </label>

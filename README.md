@@ -39,7 +39,7 @@ y oscuro según el sistema y usable en el móvil.
   generado al vuelo (sin compresión).
 - Crear carpetas, renombrar, mover dentro de la misma carpeta compartida y borrar
   a la papelera.
-- Previsualización de PDF, texto (hasta 1 MiB) e imágenes, con anterior/siguiente y zoom
+- Previsualización de PDF, texto (hasta 1 MB) e imágenes, con anterior/siguiente y zoom
   (botones, Ctrl + rueda, pellizco o doble clic) en PDF e imágenes.
 - Búsqueda por nombre sin distinguir mayúsculas ni acentos.
 - Usuarios y permisos por carpeta (`ninguno`, `ver`, `editar`) gestionados desde
@@ -138,7 +138,7 @@ datos). No hay más volúmenes ni puertos.
   cuentan los directorios; los que empiezan por `.`, los archivos y los symlinks del
   primer nivel se ignoran. Se detectan **al arrancar**: tras añadir o quitar un montaje,
   recrea el contenedor ([paso a paso](#añadir-una-carpeta-compartida)).
-- **Nada se comparte solo**: el admin añade en **Ajustes › Carpetas** un disco entero o
+- **Nada se comparte solo**: el admin añade en **Ajustes › Discos y carpetas** un disco entero o
   algunas de sus carpetas («shares»), sin reiniciar. Si dos se llaman igual, el nombre
   lleva también el disco: «Fotos (Disco E)».
 - **Un disco y carpetas suyas se pueden compartir a la vez**, cada uno con sus permisos y
@@ -231,7 +231,7 @@ docker run -d --name discodrilo `
 Con Compose, añade la línea en `volumes` (`- /srv/fotos:/shares/fotos`, o
 `- 'D:\fotos:/shares/fotos'` en Windows) y ejecuta `docker compose up -d`.
 
-**3. Añádela en la web.** Como admin, entra en «Ajustes» › «Carpetas», pulsa «Añadir
+**3. Añádela en la web.** Como admin, entra en «Ajustes» › «Discos y carpetas», pulsa «Añadir
 carpeta», abre «fotos» y añádela, entera o solo una de sus carpetas.
 
 **4. Da acceso.** El admin ya la ve en Inicio. Para los demás, entra en «Usuarios»,
@@ -529,7 +529,7 @@ primer admin). Si hace falta más detalle, mira `docker logs discodrilo`.
   sistema de archivos del host es de solo lectura); se aplica a todos, también
   al admin.
 - **Una carpeta nueva no aparece**: si está en «Ajustes» › «Discos», añádela en
-  «Carpetas». Si no, reiniciar no añade montajes: recrea el contenedor con su `-v`
+  «Discos y carpetas». Si no, reiniciar no añade montajes: recrea el contenedor con su `-v`
   ([paso a paso](#añadir-una-carpeta-compartida)).
 - **«No montada» o «No encontrada» en Ajustes**: falta el disco o la carpeta se borró o
   cambió de nombre fuera de Discodrilo. Vuelve a montar el disco y recrea el contenedor,
@@ -605,10 +605,10 @@ la última actualización: bórrala cuando la versión nueva te funcione.
 
 **Al pasar a la 1.2.0.** No te saltes la copia de `/data`: la base de datos cambia y, sin
 ella, no puedes volver a la 1.1.2. Lo que ya compartías sigue igual. Lo que montes a partir
-de ahora no se comparte solo: añádelo en «Ajustes» › «Carpetas».
+de ahora no se comparte solo: añádelo en «Ajustes» › «Discos y carpetas».
 
-**Al pasar de la 1.2.0 a la 1.2.1.** La base de datos no cambia y no hay que tocar los
-montajes.
+**Al pasar de la 1.2.0 a la 1.2.1, o de la 1.2.1 a la 1.2.2.** La base de datos no cambia y no
+hay que tocar los montajes.
 
 ## Copia de seguridad
 

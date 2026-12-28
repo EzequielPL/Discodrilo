@@ -23,16 +23,16 @@ function emptyFolder(info: TestInfo, name: string): string {
 test.describe("con `editar`", () => {
   test.use({ storageState: authFile("editora") });
 
-  test("carpeta vacía: dice cómo añadir archivos y ofrece «Crear carpeta»", async ({ page }, info) => {
+  test("carpeta vacía: dice cómo añadir archivos y ofrece «Nueva carpeta»", async ({ page }, info) => {
     await page.goto(explorerUrl(await shareId(), emptyFolder(info, "vacia")));
     await expect(page.getByRole("heading", { name: "Esta carpeta está vacía" })).toBeVisible();
     const zone = page.getByTestId("carpeta-vacia");
     await expect(
       isMobile(info)
         ? zone.getByText("Usa «Subir» para añadir archivos")
-        : zone.getByText("Suelta archivos aquí para"),
+        : zone.getByText("Suelta archivos aquí o pulsa"),
     ).toBeVisible();
-    await zone.getByRole("button", { name: "Crear carpeta" }).click();
+    await zone.getByRole("button", { name: "Nueva carpeta" }).click();
     await expect(page.getByRole("dialog", { name: "Nueva carpeta" })).toBeVisible();
   });
 
@@ -97,7 +97,7 @@ test.describe("con `ver`", () => {
     await expect(page.getByText("Aquí todavía no hay archivos ni carpetas.")).toBeVisible();
     await expect(page.getByText(/Suelta archivos|Usa «Subir»/)).toHaveCount(0);
     await expect(page.getByTestId("carpeta-vacia")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Crear carpeta" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Nueva carpeta" })).toHaveCount(0);
   });
 });
 

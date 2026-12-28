@@ -45,9 +45,8 @@ export function EntryMenu({ entry, selected, canEdit, onAction, onClose }: Entry
     entry.kind === "dir"
       ? { action: "open", label: "Abrir", icon: FolderOpen }
       : { action: "open", label: "Abrir", icon: Eye },
-    ...(entry.kind === "file"
-      ? [{ action: "download", label: "Descargar", icon: Download } as Item]
-      : []),
+    // Una carpeta se descarga como ZIP, igual que en el menú contextual (ADR 0027 §129).
+    { action: "download", label: "Descargar", icon: Download },
     selected
       ? { action: "select", label: "Quitar de la selección", icon: CircleMinus }
       : { action: "select", label: "Seleccionar", icon: CircleCheck },

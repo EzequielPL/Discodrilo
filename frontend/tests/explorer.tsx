@@ -124,3 +124,14 @@ export function trashRequests(calls: { method: string; path: string; body: unkno
 export function toasts(kind: "polite" | "assertive" = "polite") {
   return within(screen.getByTestId(`toasts-${kind}`));
 }
+
+/** Captura las descargas nativas (clic en un enlace temporal). */
+export function captureDownloads() {
+  const urls: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    urls.push(this.getAttribute("href") ?? "");
+  });
+  return urls;
+}

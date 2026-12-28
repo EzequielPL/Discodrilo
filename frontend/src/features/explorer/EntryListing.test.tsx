@@ -101,6 +101,13 @@ describe("Explorador › control de vista", () => {
     expect(await row("C01")).toHaveFocus();
   });
 
+  test("sin subcarpetas no está: no cambiaría nada; el orden sí (ADR 0027 §131)", async () => {
+    setup(FILES);
+    await dataRows();
+    expect(screen.queryByRole("radiogroup", { name: "Vista" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Orden:/ })).toBeInTheDocument();
+  });
+
   test("en una carpeta vacía no está", async () => {
     setup([]);
     await screen.findByText("Esta carpeta está vacía");

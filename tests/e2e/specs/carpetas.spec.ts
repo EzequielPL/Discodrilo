@@ -43,7 +43,7 @@ async function signIn(browser: Browser, username: string): Promise<Page> {
   const page = await context.newPage();
   await page.goto("/login");
   await page.getByLabel("Usuario").fill(username);
-  await page.getByLabel("Contraseña").fill(PASSWORD);
+  await page.getByLabel("Contraseña", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("heading", { name: "Inicio", level: 1 })).toBeVisible();
   return page;
@@ -71,7 +71,7 @@ test.describe("admin", () => {
     await expect(page.getByText(/^Hay \d carpetas? montadas? sin añadir\./)).toBeVisible();
     await page.getByRole("main").getByRole("link", { name: "Ajustes" }).click();
 
-    const added = region(page, "Carpetas").getByRole("list", { name: "Carpetas añadidas" });
+    const added = region(page, "Discos y carpetas").getByRole("list", { name: "Carpetas añadidas" });
     const mounted = region(page, "Discos").getByRole("listitem").filter({ hasText: disk });
     // En las pruebas todo lo montado son carpetas; los discos, en `discos.spec.ts`.
     await expect(added.getByText("Carpeta montada").first()).toBeVisible();
@@ -125,7 +125,7 @@ test.describe("admin", () => {
     await page.getByRole("main").getByRole("link", { name: "Ajustes" }).click();
     await item.getByRole("button", { name: /^Quitar/ }).click();
     const confirm = page.getByRole("dialog", { name: `Quitar «${folder}»` });
-    await expect(confirm.getByText(/^No se borra nada/)).toBeVisible();
+    await expect(confirm.getByText(/^No se elimina nada/)).toBeVisible();
     await confirm.getByRole("button", { name: "Quitar carpeta" }).click();
     await expect(page.getByText(`Se quitó «${folder}».`)).toBeVisible();
     await expect(item).toBeHidden();
@@ -208,7 +208,7 @@ test.describe("admin", () => {
       await expect.soft(rename.getByText(/también se comparte por separado/)).toBeVisible();
       await rename.getByRole("button", { name: "Cancelar" }).click();
       await act("Eliminar");
-      const result = all.getByRole("dialog", { name: "Resultado del borrado" });
+      const result = all.getByRole("dialog", { name: "Resultado de la eliminación" });
       await expect(result.getByText(/también se comparte por separado/)).toBeVisible();
       await all.reload();
       await expect(target).toBeVisible();
@@ -216,7 +216,7 @@ test.describe("admin", () => {
       await all.context().close();
 
       // Al quitar la carpeta se avisa de que lo montado la sigue enseñando.
-      const item = region(page, "Carpetas")
+      const item = region(page, "Discos y carpetas")
         .getByRole("listitem")
         .filter({ hasText: `${mount} › ${folder}` });
       await item.getByRole("button", { name: /^Quitar/ }).click();

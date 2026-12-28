@@ -70,8 +70,8 @@ export function HowToDialog({ version, onClose }: { version: string; onClose: ()
             label="Consultar el contenedor anterior"
             text="docker inspect discodrilo-anterior"
           />
-          <p>Cuando compruebes que todo funciona, borra el contenedor anterior:</p>
-          <Command label="Borrar el contenedor anterior" text="docker rm discodrilo-anterior" />
+          <p>Cuando compruebes que todo funciona, elimina el contenedor anterior:</p>
+          <Command label="Eliminar el contenedor anterior" text="docker rm discodrilo-anterior" />
         </Option>
       </section>
 

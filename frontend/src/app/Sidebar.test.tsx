@@ -60,8 +60,8 @@ describe("discos y carpetas en el menú (ADR 0034 §11)", () => {
       expect(names("Discos")).toEqual(["Disco D"]);
       expect(names("Carpetas")).toEqual(["fotos"]);
       const icon = (name: string) => within(nav).getByRole("link", { name }).querySelector("svg");
-      expect(icon("Disco D")).toHaveClass("lucide-hard-drive");
-      expect(icon("fotos")).toHaveClass("lucide-folder");
+      expect(icon("Disco D")).toHaveAttribute("data-icon", "disk");
+      expect(icon("fotos")).toHaveAttribute("data-icon", "folder");
     };
     check();
     expect(within(nav).getByText("Discos")).not.toHaveClass("sr-only");

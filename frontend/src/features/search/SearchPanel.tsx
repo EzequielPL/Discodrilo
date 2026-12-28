@@ -160,7 +160,7 @@ export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
             enterKeyHint="search"
             value={text}
             onChange={(event) => setText(event.target.value)}
-            className="h-full min-w-0 flex-1 bg-transparent text-base text-fg outline-none! placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
+            className="h-full min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
           />
           <button
             type="button"
@@ -201,7 +201,7 @@ export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
                     type="button"
                     data-search-item
                     onClick={() => repeat(item)}
-                    className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-full pl-3 text-left text-sm -outline-offset-2!"
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-full pl-3 text-left text-sm -outline-offset-2"
                   >
                     <History aria-hidden="true" className="size-5 shrink-0 text-muted" />
                     <span className="truncate">{item.query}</span>
@@ -220,7 +220,7 @@ export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
                     }}
                     aria-label={`Quitar «${item.query}» del historial`}
                     title="Quitar del historial"
-                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted -outline-offset-2! hover:text-fg sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted -outline-offset-2 hover:text-fg sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
                   >
                     <X aria-hidden="true" className="size-4" />
                   </button>
@@ -233,7 +233,7 @@ export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
                 history.clear(current?.id);
                 inputRef.current?.focus();
               }}
-              className="ml-1 mt-1 inline-flex min-h-11 items-center rounded-full px-3 text-xs text-muted -outline-offset-2! hover:text-fg sm:min-h-9"
+              className="ml-1 mt-1 inline-flex min-h-11 items-center rounded-full px-3 text-xs text-muted -outline-offset-2 hover:text-fg sm:min-h-9"
             >
               Borrar historial
             </button>

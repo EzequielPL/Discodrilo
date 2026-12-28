@@ -534,9 +534,11 @@ describe("Subir › conflicto al publicar", () => {
     expect(calls.find((call) => call.path === "/uploads/up1/finish")?.body).toEqual({ policy: "replace" });
   });
 
-  test("Cancelar borra la subida en el servidor con tus", async () => {
+  test("Cancelar pregunta y borra la subida en el servidor con tus", async () => {
     const { calls } = await toConflict({ "DELETE /uploads/up1": { status: 204 } });
     fireEvent.click(panel().getByRole("button", { name: "Cancelar nuevo.pdf" }));
+    const dialog = screen.getByRole("dialog", { name: "Cancelar subida" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar subida" }));
     await waitFor(() =>
       expect(calls.find((call) => call.method === "DELETE")?.path).toBe("/uploads/up1"),
     );
@@ -589,7 +591,50 @@ describe("Subir › panel", () => {
     expect(names()[0]).toBe("Reanudar a.pdf");
   });
 
-  test("cancelar durante la transferencia aborta y borra en el servidor", async () => {
+  test("cancelar con una parte ya subida pregunta antes; Volver la deja seguir", async () => {
+    const { calls } = setup({
+      "POST /shares/s1/upload-plan": plan({}),
+      "DELETE /uploads/up1": { status: 204 },
+    });
+    await pickFiles([makeFile("nuevo.pdf")]);
+    const upload = await startedUpload();
+    create(upload, "up1");
+    act(() => upload.options.onProgress(2, 5));
+    const cancel = panel().getByRole("button", { name: "Cancelar nuevo.pdf" });
+    cancel.focus();
+    fireEvent.click(cancel);
+    const dialog = screen.getByRole("dialog", { name: "Cancelar subida" });
+    expect(dialog).toHaveTextContent(
+      "Se eliminará del servidor lo que ya se ha subido de «nuevo.pdf» (2 B de 5 B). El archivo de tu dispositivo no se toca.",
+    );
+    const back = within(dialog).getByRole("button", { name: "Volver" });
+    expect(back).toHaveFocus();
+    fireEvent.click(back);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(cancel).toHaveFocus();
+    expect(upload.aborts).toEqual([]);
+
+    fireEvent.click(cancel);
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar subida" }),
+    );
+    expect(upload.aborts).toEqual([false]);
+    await waitFor(() => expect(calls.some((call) => call.method === "DELETE")).toBe(true));
+  });
+
+  test("si termina con la pregunta abierta, la pregunta se cierra", async () => {
+    setup({ "POST /shares/s1/upload-plan": plan({}) });
+    await pickFiles([makeFile("nuevo.pdf")]);
+    const upload = await startedUpload();
+    create(upload, "up1");
+    act(() => upload.options.onProgress(2, 5));
+    fireEvent.click(panel().getByRole("button", { name: "Cancelar nuevo.pdf" }));
+    expect(screen.getByRole("dialog", { name: "Cancelar subida" })).toBeInTheDocument();
+    succeed(upload);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  test("cancelar sin nada subido aún no pregunta: aborta y borra en el servidor", async () => {
     const { calls } = setup({
       "POST /shares/s1/upload-plan": plan({}),
       "DELETE /uploads/up1": { status: 204 },

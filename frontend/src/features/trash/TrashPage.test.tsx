@@ -254,6 +254,13 @@ test("con una sola carpeta no hay filtro y se puede vaciar", async () => {
   expect(screen.getByRole("button", { name: "Vaciar papelera" })).toBeInTheDocument();
 });
 
+test("con varias carpetas y todo en una misma no hay filtro (ADR 0027 §138)", async () => {
+  setup({ "GET /trash": allTrash(ENTRIES) }, adminMe);
+  expect(await item("informe.pdf")).toBeInTheDocument();
+  expect(screen.getByText("3 elementos")).toBeInTheDocument();
+  expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+});
+
 test("restaurar muestra la ruta final y avisa si se renombró", async () => {
   const { calls } = setup({
     "POST /shares/s1/trash/t1/restore": { body: { path: "Documentos/informe (restaurado).pdf", renamed: true } },

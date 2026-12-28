@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { SelectField, TextField } from "@/components/ui/Field";
+import { PasswordField, SelectField, TextField } from "@/components/ui/Field";
 import { Loading, QueryError, errorMessage } from "@/components/ui/QueryState";
 import { Section } from "@/components/ui/Section";
 import { api } from "@/lib/api";
@@ -38,15 +39,21 @@ export function CreateUserForm({ onCreated }: { onCreated: (username: string) =>
     },
   });
 
-  function onSubmit(event: FormEvent) {
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const found = collectErrors<Field>({
       username: validateUsername(username),
       password: validatePassword(password),
       confirm: validateConfirmation(password, confirm),
     });
-    setErrors(found ?? {});
-    if (found) return;
+    // El botón está bajo los permisos: el foco va al primer error, que puede no verse
+    // (ADR 0027 §139).
+    const form = event.currentTarget;
+    flushSync(() => setErrors(found ?? {}));
+    if (found) {
+      form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      return;
+    }
     create.mutate({
       username,
       password,
@@ -78,18 +85,16 @@ export function CreateUserForm({ onCreated }: { onCreated: (username: string) =>
             <option value="user">{ROLE_LABELS.user}</option>
             <option value="admin">{ROLE_LABELS.admin}</option>
           </SelectField>
-          <TextField
+          <PasswordField
             label="Contraseña"
-            type="password"
             autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             hint="Al menos 8 caracteres."
             error={errors.password}
           />
-          <TextField
+          <PasswordField
             label="Repite la contraseña"
-            type="password"
             autoComplete="new-password"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}

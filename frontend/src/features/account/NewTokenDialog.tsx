@@ -49,10 +49,10 @@ export function NewTokenDialog({
         )}
       </div>
       <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="secondary" onClick={() => void copySecret()}>
-          Copiar
+        <Button variant="secondary" onClick={onClose}>
+          Ya lo he copiado
         </Button>
-        <Button onClick={onClose}>Ya lo he copiado</Button>
+        <Button onClick={() => void copySecret()}>Copiar</Button>
       </div>
     </Dialog>
   );

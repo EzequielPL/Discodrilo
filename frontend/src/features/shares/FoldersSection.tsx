@@ -17,7 +17,7 @@ import { locationText, placeText, quotedList } from "./place";
 import { useAddShare, useDisks, useRemoveShare } from "./queries";
 import { ShareIcon } from "./ShareIcon";
 
-/** «Carpetas» en Ajustes (RF-13): lo que se comparte, con añadir y quitar sin reiniciar. */
+/** «Discos y carpetas» en Ajustes (RF-13): lo que se comparte, con añadir y quitar sin reiniciar. */
 export function FoldersSection() {
   const shares = useAdminShares();
   const [adding, setAdding] = useState(false);
@@ -34,8 +34,8 @@ export function FoldersSection() {
 
   return (
     <Section
-      title="Carpetas"
-      description="Solo los administradores ven una carpeta nueva hasta que des permiso en «Usuarios»."
+      title="Discos y carpetas"
+      description="Solo los administradores ven lo que añadas hasta que des permiso en «Usuarios»."
       actions={
         <Button ref={addButton} onClick={() => setAdding(true)}>
           <Plus aria-hidden="true" className="size-4" />
@@ -209,7 +209,7 @@ function RemoveDialog({
           </p>
         )}
         <p>
-          No se borra nada: se conservan los archivos, los permisos y la papelera. Para{" "}
+          No se elimina nada: se conservan los archivos, los permisos y la papelera. Para{" "}
           {disk ? "recuperarlo, vuelve a añadirlo" : "recuperarla, vuelve a añadirla"}.
         </p>
         <p>Las subidas en curso a {disk ? "este disco" : "esta carpeta"} no terminarán.</p>

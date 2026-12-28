@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { TextField } from "@/components/ui/Field";
+import { PasswordField } from "@/components/ui/Field";
 import { errorMessage } from "@/components/ui/QueryState";
 import { Section } from "@/components/ui/Section";
 import { api } from "@/lib/api";
@@ -46,26 +46,23 @@ export function ChangePasswordForm() {
       description="Al cambiarla se cierran tus otras sesiones abiertas. Los tokens MCP siguen activos."
     >
       <form noValidate onSubmit={onSubmit} className="flex max-w-sm flex-col gap-4">
-        <TextField
+        <PasswordField
           label="Contraseña actual"
-          type="password"
           autoComplete="current-password"
           value={values.current}
           onChange={update("current")}
           error={errors.current}
         />
-        <TextField
+        <PasswordField
           label="Nueva contraseña"
-          type="password"
           autoComplete="new-password"
           value={values.next}
           onChange={update("next")}
           hint="Al menos 8 caracteres."
           error={errors.next}
         />
-        <TextField
+        <PasswordField
           label="Repite la nueva contraseña"
-          type="password"
           autoComplete="new-password"
           value={values.confirm}
           onChange={update("confirm")}

@@ -103,7 +103,7 @@ export function HalfwayUploads({ uploads, onCancel }: ListProps) {
       </h2>
       <p className="mb-3 max-w-prose text-sm text-muted">
         Subidas que se cortaron o se quedaron en pausa, aquí o en otro dispositivo. Elige otra vez
-        el mismo archivo y seguirán donde se quedaron. Se borran tras 24 horas sin actividad.
+        el mismo archivo y seguirán donde se quedaron. Se eliminan tras 24 horas sin actividad.
       </p>
       <input
         ref={input}
@@ -376,7 +376,7 @@ export function CancelUnfinishedDialog({
       onCancel={onClose}
     >
       <p className="break-words">
-        Se borrará del servidor lo que ya se había subido de «{nameOf(upload)}». El archivo de tu
+        Se eliminará del servidor lo que ya se había subido de «{nameOf(upload)}». El archivo de tu
         dispositivo no se toca.
       </p>
       {/* Siempre: en pausa o recién cortada, otra pestaña puede seguir con ella. */}

@@ -521,8 +521,8 @@ async fn simultaneous_additions_do_not_repeat_a_folder() {
 /// aparte, ni otra que la contenga: quien la tiene la perdería.
 #[tokio::test]
 async fn a_shared_folder_is_protected_from_its_disk() {
-    const SAME: &str = "Esta carpeta también se comparte por separado. Antes, un administrador tiene que quitarla en Ajustes › Carpetas.";
-    const CONTAINS: &str = "Contiene «2024», que también se comparte por separado. Antes, un administrador tiene que quitar esa carpeta en Ajustes › Carpetas.";
+    const SAME: &str = "Esta carpeta también se comparte por separado. Antes, un administrador tiene que quitarla en Ajustes › Discos y carpetas.";
+    const CONTAINS: &str = "Contiene «2024», que también se comparte por separado. Antes, un administrador tiene que quitar esa carpeta en Ajustes › Discos y carpetas.";
     let (app, admin) = setup().await;
     let disk = add(&app, &admin, DISK, "").await;
     let shared = add(&app, &admin, DISK, "Fotos/2024").await;

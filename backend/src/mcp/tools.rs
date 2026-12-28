@@ -22,6 +22,7 @@ use crate::api::files::{EntryBody, ListBody, SearchBody};
 use crate::api::shares::ShareList;
 use crate::auth::Principal;
 use crate::error::{AppError, AppResult};
+use crate::filesystem::MoveConflict;
 use crate::shares::browse::{self, ListOptions};
 use crate::shares::manage;
 use crate::text;
@@ -439,6 +440,7 @@ impl McpServer {
             &input.share_id,
             &paths,
             &input.destination_path,
+            MoveConflict::Fail,
         )
         .await
         .and_then(single);

@@ -110,7 +110,8 @@ export function PermissionMatrix({ shares, value, saved, onChange, disabled }: P
                       checked={current === level.value}
                       disabled={disabled}
                       onChange={() => onChange({ ...value, [share.id]: level.value })}
-                      className="accent-accent"
+                      // El foco se ve en toda la opción.
+                      className="outline-none"
                     />
                     {level.label}
                   </label>

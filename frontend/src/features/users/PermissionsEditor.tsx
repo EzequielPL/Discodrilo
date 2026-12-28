@@ -88,7 +88,7 @@ export function PermissionsEditor({ user, edited, onEdit }: PermissionsEditorPro
     <>
       <Section
         title="Permisos"
-        description="Ninguno: no ve la carpeta. Ver: navegar, buscar, descargar y previsualizar. Editar: además subir, crear, renombrar, mover y borrar."
+        description="Ninguno: no ve el disco o la carpeta. Ver: navegar, buscar, descargar y previsualizar. Editar: además subir, crear, renombrar, mover y eliminar."
       >
         {shares.isPending && <Loading label="Cargando carpetas…" />}
         {shares.isError && <QueryError error={shares.error} onRetry={() => void shares.refetch()} />}

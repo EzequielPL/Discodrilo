@@ -56,7 +56,8 @@ texto normal; 3:1 para componentes (bordes de campo, anillo de foco, barras).
 | `accent` / `line` (barra de progreso) | 3.62 | 4.40 | 5.74 |
 
 Además: foco visible con `:focus-visible` (contorno `accent`) en todo control, hacia
-dentro (`-outline-offset-2`) donde un contenedor lo recortaría (ADR 0027 §133);
+dentro (`-outline-offset-2`) donde un contenedor lo recortaría (ADR 0027 §133), y con margen
+hasta el borde de la ventana y la barra móvil (`scroll-margin-block` en `index.css`, §140);
 diálogos sobre `<dialog>` nativo (foco atrapado, Escape, foco devuelto al cerrar);
 `prefers-reduced-motion: reduce` anula animaciones y transiciones; los botones de
 icono llevan `aria-label`. Las E2E pasan axe en ambos temas sin infracciones
@@ -394,4 +395,5 @@ Sin colores nuevos.
   derecha de 44 px de ancho y todo el alto del campo (44 px en móvil): `Eye`/`EyeOff` en
   `muted`, `fg` al pasar el ratón, contorno de foco hacia dentro.
 - **Ayuda y error de un campo** (§136): debajo, uno u otro. Ayuda en `text-xs text-muted`;
-  error en `text-sm text-danger`, con el borde del campo en `danger`.
+  error en `text-sm text-danger`, con el borde del campo en `danger`. Si el campo puede quedar
+  fuera de la vista al enviar, el foco va al primero con error (§139).

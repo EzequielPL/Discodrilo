@@ -271,6 +271,27 @@ describe("Admin › Usuarios", () => {
     );
   });
 
+  test("al crear con datos que faltan, el foco va al primer error (§139)", async () => {
+    const { calls } = mockApi({
+      "GET /me": { body: adminMe },
+      "GET /admin/users": { body: users },
+      "GET /admin/shares": { body: { shares: [] } },
+    });
+    renderApp("/admin/usuarios");
+    fireEvent.click(await screen.findByRole("button", { name: "Nuevo usuario" }));
+    const submit = screen.getByRole("button", { name: "Crear usuario" });
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    expect(screen.getByLabelText("Usuario")).toHaveFocus();
+    expect(screen.getByLabelText("Usuario")).toHaveAccessibleDescription("Escribe un nombre de usuario.");
+
+    // Corregido el primero, va al siguiente.
+    fireEvent.change(screen.getByLabelText("Usuario"), { target: { value: "eva" } });
+    fireEvent.click(submit);
+    expect(screen.getByLabelText("Contraseña")).toHaveFocus();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
   test("crear usuario envía rol y matriz de permisos", async () => {
     const { calls } = mockApi({
       "GET /me": { body: adminMe },

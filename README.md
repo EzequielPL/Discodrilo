@@ -607,8 +607,8 @@ la última actualización: bórrala cuando la versión nueva te funcione.
 ella, no puedes volver a la 1.1.2. Lo que ya compartías sigue igual. Lo que montes a partir
 de ahora no se comparte solo: añádelo en «Ajustes» › «Discos y carpetas».
 
-**Al pasar de la 1.2.0 a la 1.2.1.** La base de datos no cambia y no hay que tocar los
-montajes.
+**Al pasar de la 1.2.0 a la 1.2.1, o de la 1.2.1 a la 1.2.2.** La base de datos no cambia y no
+hay que tocar los montajes.
 
 ## Copia de seguridad
 

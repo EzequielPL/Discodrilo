@@ -1236,3 +1236,10 @@ archivos siguen siempre en tabla y «Vista» solo cambia las carpetas (§109).
 138. **Papelera sin filtro si no hay nada que filtrar** (corrige §92): con lo eliminado en una
      sola carpeta, «Todas» y esa carpeta enseñaban lo mismo. Sale con dos o más, o si se ha
      elegido una carpeta vacía y hay algo en otra.
+139. **«Crear usuario» lleva al primer error** (complementa §136): el botón está al final, bajo
+     los permisos. Si faltaba el nombre o la contraseña, el error salía arriba, fuera de la
+     vista, y parecía que el botón no hacía nada. Ahora el foco va al primer campo con error y
+     la página sube hasta él.
+140. **Sitio para el contorno de foco** (complementa §133): al recorrer la página con el
+     teclado, el control quedaba pegado al borde de la ventana, con el contorno cortado, o en
+     móvil bajo la barra de secciones. Al enfocarlo, la página deja un margen a los dos lados.

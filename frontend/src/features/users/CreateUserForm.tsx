@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { PasswordField, SelectField, TextField } from "@/components/ui/Field";
@@ -38,15 +39,21 @@ export function CreateUserForm({ onCreated }: { onCreated: (username: string) =>
     },
   });
 
-  function onSubmit(event: FormEvent) {
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const found = collectErrors<Field>({
       username: validateUsername(username),
       password: validatePassword(password),
       confirm: validateConfirmation(password, confirm),
     });
-    setErrors(found ?? {});
-    if (found) return;
+    // El botón está bajo los permisos: el foco va al primer error, que puede no verse
+    // (ADR 0027 §139).
+    const form = event.currentTarget;
+    flushSync(() => setErrors(found ?? {}));
+    if (found) {
+      form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      return;
+    }
     create.mutate({
       username,
       password,

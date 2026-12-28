@@ -205,3 +205,59 @@ test("datos sin guardar: botón, cerrar sesión y pasar a administrador", async 
     await api.dispose();
   }
 });
+
+test("crear usuario: si falta algo, lleva al primer error (ADR 0027 §139)", async ({ page }) => {
+  const { width } = page.viewportSize()!;
+  await page.setViewportSize({ width, height: 500 });
+  await page.goto("/admin/usuarios");
+  await page.getByRole("button", { name: "Nuevo usuario" }).click();
+  const username = page.getByLabel("Usuario", { exact: true });
+  const submit = page.getByRole("button", { name: "Crear usuario" });
+  await submit.scrollIntoViewIfNeeded();
+  // Sin esto la prueba no diría nada: el campo tiene que quedar fuera de la vista.
+  await expect(username).not.toBeInViewport();
+  await submit.click();
+  await expect(username).toBeFocused();
+  await expect(username).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("Escribe un nombre de usuario.")).toBeInViewport({ ratio: 1 });
+});
+
+test("al recorrer la página con el teclado, el foco se ve entero (ADR 0027 §140)", async ({ page }) => {
+  await page.goto("/admin/usuarios");
+  await page.getByRole("button", { name: "Nuevo usuario" }).click();
+  await expect(page.getByRole("radiogroup", { name: SHARES.documentos })).toBeVisible();
+  await page.getByLabel("Usuario", { exact: true }).focus();
+  // Distancia del contorno del foco al borde de la ventana o a la barra móvil.
+  const room = () =>
+    page.evaluate(() => {
+      const active = document.activeElement!;
+      const host = active.classList.contains("sr-only") ? active.closest("label")! : active;
+      const box = host.getBoundingClientRect();
+      const style = getComputedStyle(host);
+      const outline = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      const nav = document.querySelector("[data-mobile-nav]");
+      const floor = nav ? nav.getBoundingClientRect().top : window.innerHeight;
+      return {
+        inMain: active.closest("main") !== null,
+        name: active.getAttribute("aria-label") ?? active.textContent ?? "",
+        top: box.top - outline,
+        bottom: floor - box.bottom - outline,
+      };
+    });
+  const { width } = page.viewportSize()!;
+  // Con varios altos de ventana, el borde cae en controles distintos. Medio píxel, por el redondeo.
+  for (const height of [420, 500, 580]) {
+    await page.setViewportSize({ width, height });
+    await page.getByLabel("Usuario", { exact: true }).focus();
+    for (const key of ["Tab", "Shift+Tab"]) {
+      for (let step = 0; step < 12; step++) {
+        await page.keyboard.press(key);
+        const at = await room();
+        if (!at.inMain) break;
+        const where = `${key} ${step} a ${height} px: ${at.name}`;
+        expect(at.top, where).toBeGreaterThan(-0.5);
+        expect(at.bottom, where).toBeGreaterThan(-0.5);
+      }
+    }
+  }
+});

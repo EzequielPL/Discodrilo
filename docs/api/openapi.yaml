@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Discodrilo API
-  version: 1.2.1
+  version: 1.2.2
   license:
     name: MIT
     identifier: MIT
@@ -3659,7 +3659,7 @@ components:
       properties:
         current_version:
           type: string
-          examples: ["1.2.1"]
+          examples: ["1.2.2"]
         enabled:
           type: boolean
           description: Consulta diaria y aviso activados.

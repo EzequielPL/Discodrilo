@@ -99,7 +99,7 @@ describe("Explorador › listado", () => {
     expect(box.style.height).toBe("");
   });
 
-  test("carpeta vacía con editar: zona de soltar que rellena el alto, «Subir ▾» y «Crear carpeta»", async () => {
+  test("carpeta vacía con editar: zona de soltar que rellena el alto, «Subir ▾» y «Nueva carpeta»", async () => {
     setup({ "GET /shares/s1/entries": page([]) });
     expect(await screen.findByRole("heading", { name: "Esta carpeta está vacía" })).toBeInTheDocument();
     expect(await screen.findByText("0 elementos")).toBeInTheDocument();
@@ -108,7 +108,7 @@ describe("Explorador › listado", () => {
     // Recuadro discontinuo que crece (flex-1) hasta el pie de la ventana.
     const zone = screen.getByTestId("carpeta-vacia");
     expect(zone).toHaveClass("border-2", "border-dashed", "border-line", "rounded-lg", "flex-1");
-    expect(zone).toHaveTextContent("Suelta archivos aquí para Subir");
+    expect(zone).toHaveTextContent("Suelta archivos aquí o pulsa Subir");
     expect(zone.querySelector("svg[aria-hidden='true']")).not.toBeNull();
     expect(within(zone).getByText("Otras formas de empezar")).toBeInTheDocument();
 
@@ -127,7 +127,7 @@ describe("Explorador › listado", () => {
     // Un solo juego de selectores con test id (el de la barra).
     expect(screen.getAllByTestId("subir-archivos")).toHaveLength(1);
 
-    fireEvent.click(within(zone).getByRole("button", { name: "Crear carpeta" }));
+    fireEvent.click(within(zone).getByRole("button", { name: "Nueva carpeta" }));
     expect(screen.getByRole("dialog", { name: "Nueva carpeta" })).toBeInTheDocument();
   });
 
@@ -137,7 +137,7 @@ describe("Explorador › listado", () => {
     expect(screen.getByText("Aquí todavía no hay archivos ni carpetas.")).toBeInTheDocument();
     expect(screen.queryByTestId("carpeta-vacia")).not.toBeInTheDocument();
     expect(screen.queryByText(/Suelta archivos/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Crear carpeta" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nueva carpeta" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Subir/ })).not.toBeInTheDocument();
   });
 

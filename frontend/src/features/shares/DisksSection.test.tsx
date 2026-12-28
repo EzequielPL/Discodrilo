@@ -149,10 +149,10 @@ describe("Ajustes › Discos", () => {
     expect(await within(section).findByText("No hay discos montados.")).toBeInTheDocument();
   });
 
-  test("un fallo no afecta a «Carpetas»", async () => {
+  test("un fallo no afecta a «Discos y carpetas»", async () => {
     const section = await setup(apiError(500, "INTERNAL", "Error interno."));
     expect(await within(section).findByRole("alert")).toHaveTextContent("Error interno.");
-    const folders = screen.getByRole("region", { name: "Carpetas" });
+    const folders = screen.getByRole("region", { name: "Discos y carpetas" });
     expect(await within(folders).findByText("Todavía no has añadido carpetas.")).toBeInTheDocument();
   });
 });

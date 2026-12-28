@@ -400,7 +400,7 @@ function PickerNewFolder({
           Cancelar
         </Button>
         <Button onClick={() => submit()} pending={create.isPending} pendingLabel="Creando…">
-          Crear carpeta
+          Crear
         </Button>
       </div>
     </div>

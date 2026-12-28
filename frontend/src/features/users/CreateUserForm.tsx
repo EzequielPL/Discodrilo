@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { SelectField, TextField } from "@/components/ui/Field";
+import { PasswordField, SelectField, TextField } from "@/components/ui/Field";
 import { Loading, QueryError, errorMessage } from "@/components/ui/QueryState";
 import { Section } from "@/components/ui/Section";
 import { api } from "@/lib/api";
@@ -78,18 +78,16 @@ export function CreateUserForm({ onCreated }: { onCreated: (username: string) =>
             <option value="user">{ROLE_LABELS.user}</option>
             <option value="admin">{ROLE_LABELS.admin}</option>
           </SelectField>
-          <TextField
+          <PasswordField
             label="Contraseña"
-            type="password"
             autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             hint="Al menos 8 caracteres."
             error={errors.password}
           />
-          <TextField
+          <PasswordField
             label="Repite la contraseña"
-            type="password"
             autoComplete="new-password"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}

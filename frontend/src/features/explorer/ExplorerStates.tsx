@@ -49,7 +49,7 @@ const EMPTY_TITLE = "Esta carpeta está vacía";
 /**
  * Carpeta sin elementos; su título recibe el foco al entrar en ella. Con
  * `editar` (ADR 0027 §44): en escritorio es una zona de soltar con borde
- * discontinuo que llega al pie de la ventana, con «Subir ▾» y «Crear carpeta»;
+ * discontinuo que llega al pie de la ventana, con «Subir ▾» y «Nueva carpeta»;
  * en móvil, lo mismo sin borde (no se arrastra). Sin `editar`, texto neutro.
  */
 export function EmptyFolder({
@@ -91,14 +91,14 @@ export function EmptyFolder({
       </h2>
       {/* No es un párrafo: el menú «Subir» lleva bloques dentro. */}
       <div className="mt-1 max-w-prose text-sm text-muted">
-        {compact ? "Usa «Subir» para añadir archivos" : <>Suelta archivos aquí para {upload}</>}
+        {compact ? "Usa «Subir» para añadir archivos" : <>Suelta archivos aquí o pulsa {upload}</>}
       </div>
       {onNewFolder && (
         <>
           <p className="mt-6 text-xs text-muted">Otras formas de empezar</p>
           <Button variant="secondary" className="mt-2" onClick={onNewFolder}>
             <FolderPlus aria-hidden="true" className="size-4" />
-            Crear carpeta
+            Nueva carpeta
           </Button>
         </>
       )}

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Folder, FolderLock, HardDrive, Plus } from "lucide-react";
+import { FolderLock, HardDrive, Plus } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { Link } from "react-router";
 import { buttonClass } from "@/components/ui/Button";
@@ -16,6 +16,7 @@ import type { Disk, Share } from "@/types/api";
 import { canEditShare } from "./access";
 import { PermissionBadge } from "./PermissionBadge";
 import { useDisks } from "./queries";
+import { ShareIcon } from "./ShareIcon";
 
 /**
  * Inicio (ADR 0027 §51, revisado en §75): los discos y las carpetas a los que se tiene
@@ -169,7 +170,6 @@ function DiskCard({ share }: { share: Share }) {
 }
 
 function FolderCard({ share }: { share: Share }) {
-  const Icon = share.read_only ? FolderLock : Folder;
   // Quien ve lo que la contiene ya tiene allí el espacio.
   const free = share.inside ? null : share.free_bytes;
   return (
@@ -179,7 +179,7 @@ function FolderCard({ share }: { share: Share }) {
         aria-hidden="true"
         className="flex size-12 shrink-0 items-center justify-center rounded-md bg-sidebar text-muted"
       >
-        <Icon className="size-6" />
+        <ShareIcon kind={share.kind} className="size-6" />
       </span>
       <div className="flex min-w-0 flex-1 flex-col self-center">
         <h3 className="break-words text-base font-semibold">

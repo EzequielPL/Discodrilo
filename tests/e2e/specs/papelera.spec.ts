@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { API, actOn, apiAs, explorerUrl, isMobile, row, shareId, testFolder } from "../support/api";
+import { API, actOn, apiAs, explorerUrl, isMobile, row, shareId, testFolder, trashPhoto } from "../support/api";
 import { SHARES, authFile } from "../support/entorno";
 
 test.use({ storageState: authFile("editora") });
@@ -106,6 +106,7 @@ test.describe("admin", () => {
     });
     expect(moved.ok()).toBe(true);
     await api.dispose();
+    await trashPhoto(info);
 
     // Abre con todas: «Vaciar papelera» las abarca. Se cancela, porque las demás
     // pruebas usan la misma papelera.

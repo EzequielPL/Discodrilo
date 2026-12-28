@@ -46,7 +46,7 @@ export function UsersPage() {
             accesibilidad y que se siga anunciando lo que aparezca. */}
         <div aria-live="polite" className="empty:absolute">
           {created && <Alert tone="success">Usuario «{created}» creado.</Alert>}
-          {deleted && <Alert tone="success">Usuario «{deleted}» borrado.</Alert>}
+          {deleted && <Alert tone="success">Usuario «{deleted}» eliminado.</Alert>}
         </div>
 
         {creating && (
@@ -176,12 +176,12 @@ const MENU_ITEM =
 
 interface UserActionsProps {
   user: UserSummary;
-  /** Es el único administrador: el servidor no deja borrarlo (RF-3). */
+  /** Es el único administrador: el servidor no deja eliminarlo (RF-3). */
   lastAdmin: boolean;
   onDelete: (user: UserSummary) => void;
 }
 
-/** Lo que se puede hacer con un usuario: borrar no compite con entrar en su ficha. */
+/** Lo que se puede hacer con un usuario: eliminar no compite con entrar en su ficha. */
 function UserActions({ user, lastAdmin, onDelete }: UserActionsProps) {
   const { open, close, buttonRef, menuRef, buttonProps, menuProps } = useMenuButton();
   const label = `Acciones de ${user.username}`;
@@ -232,7 +232,7 @@ function UserActions({ user, lastAdmin, onDelete }: UserActionsProps) {
           >
             <Trash2 aria-hidden="true" className="size-4 shrink-0" />
             <span>
-              Borrar usuario
+              Eliminar usuario
               {lastAdmin && <span className="block text-xs">Es el único administrador.</span>}
             </span>
           </button>
@@ -338,14 +338,14 @@ function DeleteUserDialog({
 
   return (
     <ConfirmDialog
-      title="Borrar usuario"
-      confirmLabel="Borrar"
+      title="Eliminar usuario"
+      confirmLabel="Eliminar"
       pending={remove.isPending}
       error={remove.isError ? errorMessage(remove.error) : null}
       onConfirm={() => remove.mutate()}
       onCancel={onCancel}
     >
-      ¿Borrar a «{user.username}»? Se cerrarán sus sesiones y se revocarán sus tokens MCP. Sus
+      ¿Eliminar a «{user.username}»? Se cerrarán sus sesiones y se revocarán sus tokens MCP. Sus
       archivos no se tocan.
     </ConfirmDialog>
   );

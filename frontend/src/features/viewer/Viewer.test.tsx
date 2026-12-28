@@ -528,7 +528,7 @@ describe("Visor › texto", () => {
     });
     const dialog = await viewer("a.txt");
     const status = await within(dialog).findByText(
-      "Demasiado grande para previsualizar (más de 1 MiB)",
+      "Demasiado grande para previsualizar (más de 1 MB)",
     );
     fireEvent.click(within(status.parentElement!).getByRole("button", { name: "Descargar" }));
     expect(downloads).toEqual(["/api/v1/shares/s1/download?path=a.txt"]);

@@ -66,13 +66,11 @@ test("móvil: lista compacta, menú por elemento, pulsación larga y botón flot
 test("móvil: una carpeta se descarga desde su menú y su nombre cabe en dos líneas (ADR 0027 §129 y §130)", async ({
   page,
 }, info) => {
-  const folder = testFolder(info, "movil-carpetas", { "uno.txt": "1
-" });
+  const folder = testFolder(info, "movil-carpetas", { "uno.txt": "1\n" });
   const names = ["Facturas 2024", "Fotos escaneadas", "presupuestos_definitivos_revisados_2024"];
   for (const name of names) {
     mkdirSync(join(folder.dir, name), { recursive: true });
-    writeFileSync(join(folder.dir, name, "dentro.txt"), "x
-");
+    writeFileSync(join(folder.dir, name, "dentro.txt"), "x\n");
   }
   await page.goto(explorerUrl(await shareId(), folder.path));
   const cut = (name: string) =>

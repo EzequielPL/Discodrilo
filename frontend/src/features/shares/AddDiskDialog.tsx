@@ -65,7 +65,7 @@ export function AddDiskDialog({ mounted, onClose }: AddDiskDialogProps) {
       />
       <Switch
         label="Solo lectura"
-        hint="Nadie podrá subir, cambiar ni borrar sus archivos desde Discodrilo."
+        hint="Nadie podrá subir, cambiar ni eliminar sus archivos desde Discodrilo."
         checked={readOnly}
         onChange={setReadOnly}
       />
@@ -117,7 +117,7 @@ function Steps({ mount }: { mount: Mount }) {
           <p>
             Para el contenedor y cámbiale el nombre. Si el tuyo no se llama <code>discodrilo</code>,
             cámbialo en las órdenes; si queda un <code>discodrilo-anterior</code> de otra vez,
-            bórralo antes con la última:
+            elimínalo antes con la última:
           </p>
           <Command
             label="Parar el contenedor y cambiarle el nombre"
@@ -133,14 +133,14 @@ function Steps({ mount }: { mount: Mount }) {
             label="Consultar el contenedor anterior"
             text="docker inspect discodrilo-anterior"
           />
-          <p>Cuando compruebes que todo funciona, borra el contenedor anterior:</p>
-          <Command label="Borrar el contenedor anterior" text="docker rm discodrilo-anterior" />
+          <p>Cuando compruebes que todo funciona, elimina el contenedor anterior:</p>
+          <Command label="Eliminar el contenedor anterior" text="docker rm discodrilo-anterior" />
         </Option>
       </section>
       <section className="flex flex-col gap-2 text-sm">
         <h3 className="text-base font-semibold">2. Añádelo en Discodrilo</h3>
         <p className="wrap-anywhere">
-          Recarga esta página y, en «Carpetas», pulsa «Añadir carpeta»: «{mount.name}» saldrá en la
+          Recarga esta página y, en «Discos y carpetas», pulsa «Añadir carpeta»: «{mount.name}» saldrá en la
           lista. Añádelo entero o elige una de sus carpetas.
         </p>
       </section>

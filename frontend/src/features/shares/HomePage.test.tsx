@@ -66,6 +66,10 @@ describe("Inicio", () => {
     expect(tile(first!)).toHaveClass("text-muted");
     expect(tile(second!)).toHaveClass("text-muted");
     expect(tile(third!)).toHaveClass("text-muted");
+    // El mismo dibujo que en el explorador, también en solo lectura (§137).
+    for (const item of [first!, second!, third!]) {
+      expect(tile(item)!.querySelector("[data-icon='folder']")).not.toBeNull();
+    }
   });
 
   test("solo ver: la tarjeta dice el espacio libre del share", async () => {

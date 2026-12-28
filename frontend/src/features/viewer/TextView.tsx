@@ -33,7 +33,7 @@ export function TextView({ shareId, path, onDownload }: TextViewProps) {
     const error = text.error;
     if (isApiError(error, "PAYLOAD_TOO_LARGE")) {
       return (
-        <Fallback title="Demasiado grande para previsualizar (más de 1 MiB)" onDownload={onDownload}>
+        <Fallback title="Demasiado grande para previsualizar (más de 1 MB)" onDownload={onDownload}>
           Descárgalo para verlo completo.
         </Fallback>
       );

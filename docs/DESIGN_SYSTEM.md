@@ -48,14 +48,15 @@ texto normal; 3:1 para componentes (bordes de campo, anillo de foco, barras).
 | `accent` / `surface` | 4.60 | 5.58 | 7.14 |
 | `accent` / `sidebar` | 4.12 ✗ | 5.00 | 7.53 |
 | `accent` / `selection` (enlace activo) | 4.09 ✗ | 4.97 | 6.13 |
-| `on-accent` / `accent` (botón primario) | 4.60 | 5.58 | 7.37 |
+| `on-accent` / `accent` (botón primario, señal de casilla) | 4.60 | 5.58 | 7.37 |
 | `on-accent` / `accent-strong` (hover) | 7.20 | 8.06 | 5.82 |
 | `danger` / `surface`, `bg`, `danger-soft` | 5.75–6.57 | igual | 6.32–7.52 |
 | `warning` / `surface`, `bg`, `warning-soft` | 5.37–5.93 | igual | 7.22–9.45 |
-| `control` / `surface`, `bg` (borde de campo) | 1.27 / 1.21 con `line` ✗ | 3.24 / 3.09 | 3.15 / 3.74 |
+| `control` / `surface`, `bg` (borde de campo y de casilla) | 1.27 / 1.21 con `line` ✗ | 3.24 / 3.09 | 3.15 / 3.74 |
 | `accent` / `line` (barra de progreso) | 3.62 | 4.40 | 5.74 |
 
-Además: foco visible con `:focus-visible` (contorno `accent`) en todo control;
+Además: foco visible con `:focus-visible` (contorno `accent`) en todo control, hacia
+dentro (`-outline-offset-2`) donde un contenedor lo recortaría (ADR 0027 §133);
 diálogos sobre `<dialog>` nativo (foco atrapado, Escape, foco devuelto al cerrar);
 `prefers-reduced-motion: reduce` anula animaciones y transiciones; los botones de
 icono llevan `aria-label`. Las E2E pasan axe en ambos temas sin infracciones
@@ -338,19 +339,21 @@ sistema, como exige §6.
 Sin colores nuevos: se usan los tokens de arriba.
 
 - **Icono de disco** (ADR 0027 §101): `HardDrive` de Lucide en `muted`, `size-5` en menú y
-  listas y `size-4` en los selectores (`ShareIcon`). La carpeta sigue con `FileIcon`.
+  listas y `size-4` en los selectores (`ShareIcon`). La carpeta usa siempre el
+  relleno de `FileIcon`, también en el menú (`size-4`) y en Inicio (`size-6`) (§137). En el
+  menú, `accent` si es la abierta.
 - **Tarjeta de disco** (§100): `surface`, borde `line`, `rounded-lg`, desde 21rem de ancho.
   `HardDrive` de 56 px con trazo 1.25 a la izquierda; nombre `font-semibold` e insignia en
   una línea; barra de 16 px (`rounded-sm`, `accent` sobre `line`); cifras `text-sm
   text-muted`. Casi lleno: barra y texto en `danger`. La barra es decorativa: lo dicen las
   cifras.
 - **Tarjeta de carpeta del explorador** (§103): 64 px de alto y al menos 11rem de ancho,
-  separadas 12 px; nombre `text-sm font-medium` en una línea, entero en el `title`, y fecha
-  `text-xs text-muted`. Seleccionada: borde `accent` sobre `selection`.
+  separadas 12 px; nombre `text-sm font-medium` en una línea (en móvil, hasta
+  dos, §130), entero en el `title`, y fecha `text-xs text-muted`. Seleccionada: borde `accent` sobre `selection`.
 - **Marca de selección** (§103): círculo `accent` de 20 px con ✓ `surface`, en el sitio del
   icono de la carpeta. A los lectores de pantalla se lo dice `aria-selected`.
 - **Control «Vista»** (§103): píldora de 44 px con dos opciones unidas, `surface` con borde
-  `line`; la activa, `selection` con texto `accent` y un ✓.
+  `line`; la activa, `selection` con texto `accent` y un ✓. Solo si hay subcarpetas (§131).
 
 ## Precisiones (2026-12-27, pulido)
 
@@ -384,3 +387,11 @@ Sin colores nuevos.
 - **Conflicto** (§116): los dos archivos en un `<dl>` y tres opciones a todo el ancho, cada
   una con su título y su efecto en `muted`; la de reemplazar, en `danger`.
 - **Usuarios** (§117): carpetas en `text-sm`, y «⋯» `ghost` al final de la fila.
+- **Casillas y botones de opción** (§132): 1rem, `surface` con borde `control`; marcados o a
+  medias, `accent` con la señal en `on-accent`. Desactivados, al 50 %. El estilo está en la capa
+  `base` de `index.css`: no hace falta ninguna clase en el componente.
+- **Campo de contraseña** (`PasswordField`, §135): como `TextField`, con un botón a la
+  derecha de 44 px de ancho y todo el alto del campo (44 px en móvil): `Eye`/`EyeOff` en
+  `muted`, `fg` al pasar el ratón, contorno de foco hacia dentro.
+- **Ayuda y error de un campo** (§136): debajo, uno u otro. Ayuda en `text-xs text-muted`;
+  error en `text-sm text-danger`, con el borde del campo en `danger`.

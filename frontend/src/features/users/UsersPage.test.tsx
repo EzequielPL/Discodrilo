@@ -75,7 +75,7 @@ describe("Admin › Usuarios", () => {
     ).toBeInTheDocument();
   });
 
-  test("las acciones van en un menú: su ficha y borrar", async () => {
+  test("las acciones van en un menú: su ficha y eliminar", async () => {
     mockApi({ "GET /me": { body: adminMe }, "GET /admin/users": { body: users } });
     renderApp("/admin/usuarios");
     const button = await screen.findByRole("button", { name: "Acciones de luis" });
@@ -85,9 +85,9 @@ describe("Admin › Usuarios", () => {
       "href",
       "/admin/usuarios/u2",
     );
-    fireEvent.click(menu.getByRole("menuitem", { name: "Borrar usuario" }));
+    fireEvent.click(menu.getByRole("menuitem", { name: "Eliminar usuario" }));
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    const dialog = screen.getByRole("dialog", { name: "Borrar usuario" });
+    const dialog = screen.getByRole("dialog", { name: "Eliminar usuario" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
     expect(button).toHaveFocus();
   });
@@ -110,8 +110,8 @@ describe("Admin › Usuarios", () => {
         "/admin/usuarios/u2",
       );
       fireEvent.click(within(luis!).getByRole("button", { name: "Acciones de luis" }));
-      fireEvent.click(within(luis!).getByRole("menuitem", { name: "Borrar usuario" }));
-      expect(screen.getByRole("dialog", { name: "Borrar usuario" })).toHaveTextContent("¿Borrar a «luis»?");
+      fireEvent.click(within(luis!).getByRole("menuitem", { name: "Eliminar usuario" }));
+      expect(screen.getByRole("dialog", { name: "Eliminar usuario" })).toHaveTextContent("¿Eliminar a «luis»?");
     });
   });
 
@@ -234,11 +234,11 @@ describe("Admin › Usuarios", () => {
     });
   });
 
-  test("al único administrador no se le puede borrar, y dice por qué", async () => {
+  test("al único administrador no se le puede eliminar, y dice por qué", async () => {
     mockApi({ "GET /me": { body: adminMe }, "GET /admin/users": { body: users } });
     renderApp("/admin/usuarios");
     fireEvent.click(await screen.findByRole("button", { name: "Acciones de ana" }));
-    const item = screen.getByRole("menuitem", { name: /^Borrar usuario\s*Es el único administrador\.$/ });
+    const item = screen.getByRole("menuitem", { name: /^Eliminar usuario\s*Es el único administrador\.$/ });
     expect(item).toHaveAttribute("aria-disabled", "true");
     // Con el teclado se llega a ella, para leer el motivo.
     fireEvent.keyDown(screen.getByRole("menu"), { key: "End" });
@@ -250,11 +250,11 @@ describe("Admin › Usuarios", () => {
     // A un usuario normal, sí.
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Acciones de luis" }));
-    const other = screen.getByRole("menuitem", { name: "Borrar usuario" });
+    const other = screen.getByRole("menuitem", { name: "Eliminar usuario" });
     expect(other).not.toHaveAttribute("aria-disabled");
   });
 
-  test("con dos administradores se puede borrar uno; si ya es el último, lo dice el servidor", async () => {
+  test("con dos administradores se puede eliminar uno; si ya es el último, lo dice el servidor", async () => {
     mockApi({
       "GET /me": { body: adminMe },
       // La lista puede estar anticuada: el otro dejó de ser administrador en otra sesión.
@@ -263,9 +263,9 @@ describe("Admin › Usuarios", () => {
     });
     renderApp("/admin/usuarios");
     fireEvent.click(await screen.findByRole("button", { name: "Acciones de ana" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Borrar usuario" }));
-    const dialog = screen.getByRole("dialog", { name: "Borrar usuario" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Borrar" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Eliminar usuario" }));
+    const dialog = screen.getByRole("dialog", { name: "Eliminar usuario" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Eliminar" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "No se puede borrar al último administrador.",
     );

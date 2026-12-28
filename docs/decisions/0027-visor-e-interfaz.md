@@ -948,7 +948,8 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
       ruta es del host. Montar sigue siendo cosa del admin (sin acceso a Docker, ADR 0032).
 103. **Dos vistas de carpetas y selección sin casillas** (corrige §22, §25 y §74 para las
     carpetas; a petición):
-    - (Lista y el plegado, corregidos por §109 y §111.)
+    - (Lista y el plegado, corregidos por §109 y §111; el nombre en móvil y cuándo sale
+      «Vista», por §130 y §131.)
     - **Cuadrícula** (inicial): las carpetas en tarjetas con nombre y fecha, 4 por línea en
       escritorio y 2 en móvil, y debajo los archivos en la tabla. Se ven 8 (4 en móvil) y
       «Ver las N carpetas» muestra el resto; plegarlas quita de la selección las que dejan
@@ -1192,3 +1193,46 @@ archivos siguen siempre en tabla y «Vista» solo cambia las carpetas (§109).
      cambia la extensión, se avisa debajo del campo. No lo impide.
      - No cuentan las mayúsculas (`.JPG`), las carpetas ni lo que no parece extensión
        («Informe 1.5»).
+129. **«Descargar» en el menú «⋯» de una carpeta** (complementa §80): en móvil solo salía en
+     los archivos. La carpeta se descarga en ZIP, igual que desde el menú contextual de
+     escritorio y con sus mismos límites.
+130. **Nombre de la carpeta en dos líneas, en móvil** (corrige §103): con dos tarjetas por
+     línea se cortaban nombres cortos («Facturas 2024»). La fecha se mantiene. En escritorio
+     sigue en una línea.
+131. **«Vista», solo si hay subcarpetas** (corrige §103): los archivos van siempre en su tabla
+     (§109), así que sin carpetas el control no cambiaba nada. El botón de orden se queda.
+132. **Casillas y botones de opción con los colores del tema**: sin marcar, en oscuro, eran del
+     gris del navegador.
+     - Borde `control` sobre `surface`; marcados, `accent` con la señal en `on-accent`.
+     - Con los colores forzados del sistema (contraste alto) se usan los del navegador.
+133. **Contorno de foco entero** (complementa §25): en el menú lateral y en la primera fila del
+     explorador se cortaba por un lado, porque la columna o la caja recortan lo que se sale.
+     - La regla general pasa a la capa `base`. Antes ganaba siempre y anulaba los ajustes de
+       cada componente.
+     - Donde algo recorta, el contorno va hacia dentro.
+134. **La misma palabra para lo mismo** (corrige los textos de §44, §62, §99, §102, §117 y
+     §119): la web alternaba «borrar» y «eliminar», y «crear» y «nueva».
+     - Usuarios y archivos se eliminan. «Borrar» queda para el historial de subidas y las
+       búsquedas.
+     - Lo que abre el diálogo dice «Nueva carpeta»; lo que la crea, «Crear».
+     - La sección «Carpetas» de Ajustes pasa a «Discos y carpetas», porque también lista
+       discos enteros. Los avisos del servidor que remiten a ella la nombran igual.
+     - Carpeta vacía: «Suelta archivos aquí o pulsa Subir». Permisos: «Ninguno: no ve el
+       disco o la carpeta».
+     - Tamaños en MB, como en el resto de la web: el visor decía «1 MiB».
+135. **Ver la contraseña**: un botón con un ojo dentro del campo la muestra y la vuelve a
+     ocultar, al entrar, al crear el administrador o un usuario, al cambiarla y al
+     restablecerla.
+     - Empieza siempre oculta y cada campo tiene su botón. Pulsarlo no quita el foco ni
+       mueve el cursor.
+     - A la vista es un campo de texto: sin corrector ortográfico, que en algunos navegadores
+       envía lo escrito a un servicio externo. El botón propio de Edge se oculta.
+136. **El error sustituye a la ayuda del campo**: salían los dos, uno debajo del otro, y casi
+     siempre decían lo mismo. Al corregirlo vuelve la ayuda.
+137. **Un solo icono de carpeta** (corrige §73 y §101): el relleno del explorador, también en
+     el menú lateral y en las tarjetas de Inicio, que usaban el de contorno. En Inicio, el
+     montaje `ro` ya no cambia el icono: lo dice la insignia. Los botones y los estados vacíos
+     siguen con iconos de contorno.
+138. **Papelera sin filtro si no hay nada que filtrar** (corrige §92): con lo eliminado en una
+     sola carpeta, «Todas» y esa carpeta enseñaban lo mismo. Sale con dos o más, o si se ha
+     elegido una carpeta vacía y hay algo en otra.

@@ -605,7 +605,7 @@ describe("Subir › panel", () => {
     fireEvent.click(cancel);
     const dialog = screen.getByRole("dialog", { name: "Cancelar subida" });
     expect(dialog).toHaveTextContent(
-      "Se borrará del servidor lo que ya se ha subido de «nuevo.pdf» (2 B de 5 B). El archivo de tu dispositivo no se toca.",
+      "Se eliminará del servidor lo que ya se ha subido de «nuevo.pdf» (2 B de 5 B). El archivo de tu dispositivo no se toca.",
     );
     const back = within(dialog).getByRole("button", { name: "Volver" });
     expect(back).toHaveFocus();

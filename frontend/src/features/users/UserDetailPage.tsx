@@ -5,7 +5,7 @@ import { Link, useParams } from "react-router";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { SelectField, TextField } from "@/components/ui/Field";
+import { PasswordField, SelectField, TextField } from "@/components/ui/Field";
 import { Loading, QueryError, errorMessage } from "@/components/ui/QueryState";
 import { PageHeader, Section } from "@/components/ui/Section";
 import { unsavedCount, useUnsavedChanges } from "@/components/ui/UnsavedChanges";
@@ -41,7 +41,7 @@ export function UserDetailPage() {
         (isApiError(user.error, "NOT_FOUND") ? (
           <>
             <PageHeader title="Usuario no encontrado" />
-            <p className="text-sm text-muted">Puede que se haya borrado.</p>
+            <p className="text-sm text-muted">Puede que se haya eliminado.</p>
           </>
         ) : (
           <QueryError error={user.error} onRetry={() => void user.refetch()} />
@@ -249,18 +249,16 @@ function ResetPasswordForm({ userId }: { userId: string }) {
       description="Asigna una contraseña nueva. Se cerrarán las sesiones abiertas de este usuario."
     >
       <form noValidate onSubmit={onSubmit} className="flex max-w-sm flex-col gap-4">
-        <TextField
+        <PasswordField
           label="Nueva contraseña"
-          type="password"
           autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           hint="Al menos 8 caracteres."
           error={errors.password}
         />
-        <TextField
+        <PasswordField
           label="Repite la contraseña"
-          type="password"
           autoComplete="new-password"
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}

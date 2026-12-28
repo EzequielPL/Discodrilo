@@ -2,8 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowUpDown,
   ChevronDown,
-  Folder,
-  HardDrive,
   House,
   Lock,
   PanelLeftClose,
@@ -21,6 +19,7 @@ import { useMobileNavigation } from "@/features/explorer/hooks";
 import { explorerHref } from "@/features/explorer/paths";
 import { useFolderMenu } from "@/features/explorer/useFolderMenu";
 import { canEditShare } from "@/features/shares/access";
+import { ShareIcon } from "@/features/shares/ShareIcon";
 import { summarize } from "@/features/transfers/state";
 import { useUploads } from "@/features/transfers/UploadsProvider";
 import { trashShares } from "@/features/trash/access";
@@ -37,7 +36,7 @@ const ITEM_BASE =
 const ITEM = `${ITEM_BASE} min-h-10`;
 // Discos y carpetas, más juntos: suelen ser los más numerosos (ADR 0027 §122). Al traer a
 // la vista el abierto, queda por encima del degradado (`scroll-mb-8`, su alto).
-const SHARE_ITEM = `${ITEM_BASE} min-h-9 scroll-mb-8`;
+const SHARE_ITEM = `group ${ITEM_BASE} min-h-9 scroll-mb-8`;
 
 // Barra móvil: icono con su nombre debajo; el activo (cualquier `aria-current`) lleva
 // el icono en una píldora verde (ADR 0027 §114).
@@ -115,11 +114,10 @@ function DesktopNav({
   const currentShare = useMatch("/s/:shareId/*")?.params.shareId;
   const isDisk = (share: Share) => share.kind === "disk";
   const present = [
-    { id: "discos", title: "Discos", icon: HardDrive, shares: shares.filter(isDisk) },
+    { id: "discos", title: "Discos", shares: shares.filter(isDisk) },
     {
       id: "carpetas",
       title: "Carpetas",
-      icon: Folder,
       shares: shares.filter((share) => !isDisk(share)),
     },
   ].filter((group) => group.shares.length > 0);
@@ -230,7 +228,6 @@ function DesktopNav({
                     <ShareGroup
                       key={group.id}
                       title={group.title}
-                      icon={group.icon}
                       count={group.shares.length}
                       shares={group.shown}
                       open={open}
@@ -311,7 +308,6 @@ function DesktopNav({
  */
 function ShareGroup({
   title,
-  icon: ShareIcon,
   count,
   shares,
   open,
@@ -320,7 +316,6 @@ function ShareGroup({
   openMenu,
 }: {
   title: string;
-  icon: LucideIcon;
   /** Los del grupo, aunque esté plegado. */
   count: number;
   /** Los que se muestran. */
@@ -386,7 +381,10 @@ function ShareGroup({
               })}
             >
               <Icon>
-                <ShareIcon className="size-4" />
+                <ShareIcon
+                  kind={share.kind}
+                  className="size-4 group-aria-[current=page]:text-accent"
+                />
               </Icon>
               <ItemText open={open}>{share.name}</ItemText>
               {share.read_only && (

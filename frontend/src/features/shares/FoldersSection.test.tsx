@@ -44,12 +44,12 @@ function setup(routes: Parameters<typeof mockApi>[0] = {}) {
   return { ...api, ...renderApp("/admin/ajustes") };
 }
 
-const section = () => screen.findByRole("region", { name: "Carpetas" });
+const section = () => screen.findByRole("region", { name: "Discos y carpetas" });
 const row = async (name: string) =>
   (await within(await section()).findByText(name)).closest<HTMLElement>("li")!;
 const polite = () => screen.getByTestId("toasts-polite");
 
-describe("Ajustes › Carpetas", () => {
+describe("Ajustes › Discos y carpetas", () => {
   test("dice dónde está cada carpeta y si es de solo lectura", async () => {
     setup({
       "GET /admin/shares": {

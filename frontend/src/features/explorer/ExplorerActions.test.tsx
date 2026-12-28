@@ -205,7 +205,7 @@ describe("Explorador › Renombrar", () => {
 
   test("una carpeta que también se comparte por separado: se ve el motivo, no «Ya existe»", async () => {
     const reason =
-      "Esta carpeta también se comparte por separado. Antes, un administrador tiene que quitarla en Ajustes › Carpetas.";
+      "Esta carpeta también se comparte por separado. Antes, un administrador tiene que quitarla en Ajustes › Discos y carpetas.";
     setup({ "POST /shares/s1/rename": apiError(409, "CONFLICT", reason) });
     fireEvent.click(await row("Documentos"));
     fireEvent.click(screen.getByRole("button", { name: "Renombrar" }));
@@ -443,7 +443,7 @@ describe("Explorador › Mover a…", () => {
     fireEvent.change(within(picker).getByLabelText("Nombre de la nueva carpeta"), {
       target: { value: "Viaje" },
     });
-    fireEvent.click(within(picker).getByRole("button", { name: "Crear carpeta" }));
+    fireEvent.click(within(picker).getByRole("button", { name: "Crear" }));
     expect(await within(picker).findByText("No hay subcarpetas aquí.")).toBeInTheDocument();
     expect(posts(calls, "/shares/s1/folders")[0]?.body).toEqual({ path: "Fotos", name: "Viaje" });
 
@@ -638,7 +638,7 @@ describe("Explorador › Eliminar", () => {
     fireEvent.click(await row("Fotos"));
     fireEvent.click(await row("notas.txt"), { ctrlKey: true });
     fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
-    const result = await screen.findByRole("dialog", { name: "Resultado del borrado" });
+    const result = await screen.findByRole("dialog", { name: "Resultado de la eliminación" });
     expect(result).toHaveTextContent("Enviados a la papelera: 1. Con error: 1.");
     expect(result).toHaveTextContent("notas.txt: Sin permiso de escritura.");
     fireEvent.click(within(result).getByRole("button", { name: "Deshacer" }));
@@ -709,7 +709,7 @@ describe("Explorador › permisos y límites", () => {
 describe("Explorador › móvil", () => {
   stubCompactScreen();
 
-  test("carpeta vacía: sin borde ni arrastrar, remite a «Subir» y ofrece «Crear carpeta»", async () => {
+  test("carpeta vacía: sin borde ni arrastrar, remite a «Subir» y ofrece «Nueva carpeta»", async () => {
     setup({ "GET /shares/s1/entries": page([]) });
     expect(await screen.findByText("Esta carpeta está vacía")).toBeInTheDocument();
     const zone = screen.getByTestId("carpeta-vacia");
@@ -718,7 +718,7 @@ describe("Explorador › móvil", () => {
     expect(within(zone).getByText("Usa «Subir» para añadir archivos")).toBeInTheDocument();
     expect(within(zone).queryByText(/Suelta archivos/)).not.toBeInTheDocument();
     expect(within(zone).queryByRole("button", { name: /^Subir/ })).not.toBeInTheDocument();
-    fireEvent.click(within(zone).getByRole("button", { name: "Crear carpeta" }));
+    fireEvent.click(within(zone).getByRole("button", { name: "Nueva carpeta" }));
     expect(screen.getByRole("dialog", { name: "Nueva carpeta" })).toBeInTheDocument();
   });
 

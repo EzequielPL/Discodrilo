@@ -89,11 +89,11 @@ pub(crate) async fn ensure_not_shared(
         None => Ok(()),
         Some((true, _)) => Err(AppError::conflict(
             "Esta carpeta también se comparte por separado. Antes, un administrador tiene \
-             que quitarla en Ajustes › Carpetas.",
+             que quitarla en Ajustes › Discos y carpetas.",
         )),
         Some((false, name)) => Err(AppError::conflict(format!(
             "Contiene «{name}», que también se comparte por separado. Antes, un \
-             administrador tiene que quitar esa carpeta en Ajustes › Carpetas."
+             administrador tiene que quitar esa carpeta en Ajustes › Discos y carpetas."
         ))),
     }
 }

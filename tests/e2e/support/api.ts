@@ -60,6 +60,22 @@ export function testFolder(info: TestInfo, base: string, files: Record<string, s
   return { name, path, dir };
 }
 
+/**
+ * Deja algo de Fotos en la papelera: con lo eliminado de una sola carpeta no se
+ * ofrece el filtro (ADR 0027 §138).
+ */
+export async function trashPhoto(info: TestInfo) {
+  const name = `papelera-${info.testId}-${info.retry}.txt`;
+  writeFileSync(join(SHARES_DIR, SHARES.fotos, name), "x\n");
+  const { api, csrf } = await apiAs("admin");
+  const moved = await api.post(`${API}/shares/${await shareId(SHARES.fotos)}/trash`, {
+    headers: { "X-CSRF-Token": csrf },
+    data: { paths: [name] },
+  });
+  if (!moved.ok()) throw new Error(`Papelera de ${SHARES.fotos}: ${moved.status()}`);
+  await api.dispose();
+}
+
 /** Fila o tarjeta del listado, en cualquiera de sus rejillas, por nombre exacto del archivo o carpeta. */
 export function row(page: Page, name: string) {
   return page

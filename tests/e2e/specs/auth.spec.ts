@@ -60,11 +60,11 @@ test("login: error de credenciales y retorno a la ruta original", async ({ page 
   await expect(page.getByRole("heading", { name: "Bienvenido a Discodrilo", level: 1 })).toBeVisible();
 
   await page.getByLabel("Usuario").fill(USERS.lector.username);
-  await page.getByLabel("Contraseña").fill("contraseña-incorrecta");
+  await page.getByLabel("Contraseña", { exact: true }).fill("contraseña-incorrecta");
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
 
-  await page.getByLabel("Contraseña").fill(USERS.lector.password);
+  await page.getByLabel("Contraseña", { exact: true }).fill(USERS.lector.password);
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page).toHaveURL(new RegExp(`${target.replace(/[/]/g, "\\/")}$`));
   await expect(page.getByRole("link", { name: "Proyectos", exact: true }).last()).toHaveAttribute(
@@ -73,10 +73,31 @@ test("login: error de credenciales y retorno a la ruta original", async ({ page 
   );
 });
 
+test("la contraseña se puede ver al entrar, sin perder el foco ni el cursor (ADR 0027 §135)", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  const field = page.getByLabel("Contraseña", { exact: true });
+  await field.click();
+  await page.keyboard.type("secreta");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await page.getByRole("button", { name: "Mostrar contraseña" }).click();
+  await expect(field).toHaveAttribute("type", "text");
+  await expect(field).toBeFocused();
+  // Se sigue escribiendo donde se estaba.
+  await page.keyboard.type("X");
+  await expect(field).toHaveValue("secreXta");
+  await page.getByRole("button", { name: "Ocultar contraseña" }).click();
+  await expect(field).toHaveAttribute("type", "password");
+  await expect(field).toBeFocused();
+  await expect(page).toHaveURL(/\/login$/);
+});
+
 test("cerrar sesión vuelve al login y la ruta protegida lo pide de nuevo", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Usuario").fill(USERS.editora.username);
-  await page.getByLabel("Contraseña").fill(USERS.editora.password);
+  await page.getByLabel("Contraseña", { exact: true }).fill(USERS.editora.password);
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("heading", { name: "Inicio", level: 1 })).toBeVisible();
   await logout(page);

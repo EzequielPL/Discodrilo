@@ -274,7 +274,7 @@ function UploadRow({ item }: { item: UploadItem }) {
           onCancel={() => setConfirming(false)}
         >
           <p className="wrap-anywhere">
-            Se borrará del servidor lo que ya se ha subido de «{item.name}» (
+            Se eliminará del servidor lo que ya se ha subido de «{item.name}» (
             {formatBytes(item.bytesSent)} de {formatBytes(item.size)}). El archivo de tu dispositivo
             no se toca.
           </p>

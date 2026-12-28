@@ -74,12 +74,12 @@ test.describe("Usuarios", () => {
     }
     await list.getByRole("button", { name: "Acciones de lector" }).tap();
     const menu = page.getByRole("menu", { name: "Acciones de lector" });
-    await expect(menu.getByRole("menuitem")).toHaveText(["Cambiar datos y permisos", "Borrar usuario"]);
+    await expect(menu.getByRole("menuitem")).toHaveText(["Cambiar datos y permisos", "Eliminar usuario"]);
     await expect(menu.getByRole("menuitem").last()).toBeInViewport({ ratio: 1 });
     await expectNoSeriousViolations(page, "menú de un usuario");
-    await menu.getByRole("menuitem", { name: "Borrar usuario" }).tap();
-    const dialog = page.getByRole("dialog", { name: "Borrar usuario" });
-    await expect(dialog).toContainText("¿Borrar a «lector»?");
+    await menu.getByRole("menuitem", { name: "Eliminar usuario" }).tap();
+    const dialog = page.getByRole("dialog", { name: "Eliminar usuario" });
+    await expect(dialog).toContainText("¿Eliminar a «lector»?");
     await dialog.getByRole("button", { name: "Cancelar" }).tap();
     await expect(dialog).toBeHidden();
     for (const scheme of ["light", "dark"] as const) {
@@ -89,7 +89,7 @@ test.describe("Usuarios", () => {
     }
   });
 
-  test("al único administrador no se le puede borrar, y dice por qué (§119)", async ({ page }) => {
+  test("al único administrador no se le puede eliminar, y dice por qué (§119)", async ({ page }) => {
     // Otras pruebas crean administradores a la vez: aquí solo cuenta «admin».
     await page.route("**/api/v1/admin/users", async (route) => {
       const response = await route.fetch();
@@ -100,7 +100,7 @@ test.describe("Usuarios", () => {
     await page.goto("/admin/usuarios");
     await page.getByRole("button", { name: "Acciones de admin", exact: true }).click();
     const menu = page.getByRole("menu", { name: "Acciones de admin", exact: true });
-    const remove = menu.getByRole("menuitem", { name: /^Borrar usuario\s*Es el único administrador\.$/ });
+    const remove = menu.getByRole("menuitem", { name: /^Eliminar usuario\s*Es el único administrador\.$/ });
     await expect(remove).toHaveAttribute("aria-disabled", "true");
     await expect(remove).toBeInViewport({ ratio: 1 });
     await page.keyboard.press("End");

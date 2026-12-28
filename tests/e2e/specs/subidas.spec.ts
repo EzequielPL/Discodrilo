@@ -136,7 +136,7 @@ test("historial: también las canceladas, cada usuario ve el suyo y se puede bor
   const page = await context.newPage();
   await page.goto("/login");
   await page.getByLabel("Usuario").fill(username);
-  await page.getByLabel("Contraseña").fill(password);
+  await page.getByLabel("Contraseña", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Inicio" })).toBeVisible();
 
@@ -199,7 +199,7 @@ test("cancelar con una parte ya subida pregunta antes", async ({ page }, info) =
   const cancel = panel(page).getByRole("button", { name: "Cancelar video.bin" });
   const dialog = page.getByRole("dialog", { name: "Cancelar subida" });
   await cancel.click();
-  await expect(dialog).toContainText("Se borrará del servidor lo que ya se ha subido de «video.bin»");
+  await expect(dialog).toContainText("Se eliminará del servidor lo que ya se ha subido de «video.bin»");
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await expectNoSeriousViolations(page, `cancelar subida (${colorScheme})`);
@@ -439,7 +439,7 @@ test("cerrar sesión cancela la subida a medias y libera el destino", async ({ p
   const own = await context.newPage();
   await own.goto("/login");
   await own.getByLabel("Usuario").fill(USERS.editora.username);
-  await own.getByLabel("Contraseña").fill(USERS.editora.password);
+  await own.getByLabel("Contraseña", { exact: true }).fill(USERS.editora.password);
   await own.getByRole("button", { name: "Entrar" }).click();
   await expect(own.getByRole("heading", { level: 1, name: "Inicio" })).toBeVisible();
   let held = false;

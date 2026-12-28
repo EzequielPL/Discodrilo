@@ -26,6 +26,7 @@ const DISK: Disk = {
   total_bytes: null,
   used_bytes: null,
   free_bytes: null,
+  low_space: false,
 };
 
 const VIDEOS = share({ id: "s1", name: "Vídeos" });
@@ -145,7 +146,9 @@ describe("Ajustes › Carpetas", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Quitar la carpeta Vídeos" }));
     const dialog = screen.getByRole("dialog", { name: "Quitar «Vídeos»" });
     expect(dialog).toHaveTextContent("Dejará de verse para todos los usuarios.");
-    expect(dialog).toHaveTextContent("se conservan los archivos, los permisos y la papelera");
+    expect(dialog).toHaveTextContent(
+      "se conservan los archivos, los permisos y la papelera. Para recuperarla, vuelve a añadirla.",
+    );
     expect(dialog).toHaveTextContent("Las subidas en curso a esta carpeta no terminarán.");
     expect(
       await within(dialog).findByText(/Tiene 3 elementos en la papelera: no se podrán restaurar/),
@@ -188,6 +191,7 @@ describe("Ajustes › Carpetas", () => {
     dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("Dejará de verse para todos los usuarios.");
     expect(dialog).toHaveTextContent("«peliculas», que está dentro, sigue añadida.");
+    expect(dialog).toHaveTextContent("Para recuperarlo, vuelve a añadirlo.");
     expect(within(dialog).getByRole("button", { name: "Quitar disco" })).toBeEnabled();
   });
 

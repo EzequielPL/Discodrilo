@@ -17,14 +17,85 @@ describe("Admin › Usuarios", () => {
     const rows = within(table).getAllByRole("row");
     expect(rows[1]).toHaveTextContent("Administrador");
     expect(rows[1]).toHaveTextContent("Acceso total");
-    expect(rows[2]).toHaveTextContent("Ver: 2 · Editar: 1");
+    expect(rows[2]).toHaveTextContent("Editar: 1 carpetaSolo ver: 2 carpetas");
     await waitFor(() => expect(document.title).toBe("Usuarios — Discodrilo"));
+  });
+
+  test("dice qué carpetas edita y cuáles solo ve; con muchas, resume", async () => {
+    const names = ["Documentos", "Fotos", "Música", "Películas", "Series", "Trabajo", "Viejo"];
+    mockApi({
+      "GET /me": { body: adminMe },
+      "GET /admin/users": {
+        body: {
+          users: [users.users[0], { ...users.users[1], permissions: { view: 1, edit: 6 } }],
+        },
+      },
+      "GET /admin/shares": {
+        body: { shares: names.map((name) => ({ id: name, name, contained_in: [], available: true })) },
+      },
+      "GET /admin/users/u2": {
+        body: {
+          ...users.users[1],
+          permissions: names.map((name) => ({
+            share_id: name,
+            level: name === "Fotos" ? "view" : "edit",
+          })),
+        },
+      },
+    });
+    renderApp("/admin/usuarios");
+    // «Fotos» cabe; las 6 que edita, no: solo cuántas, y el detalle en su ficha.
+    expect(
+      await screen.findByRole("cell", { name: /^Editar: 6 carpetas\s*Solo ver: Fotos$/ }),
+    ).toBeInTheDocument();
+  });
+
+  test("hasta cinco carpetas, todas por su nombre", async () => {
+    const names = ["Documentos", "Fotos", "Música", "Películas", "Series"];
+    mockApi({
+      "GET /me": { body: adminMe },
+      "GET /admin/users": {
+        body: {
+          users: [users.users[0], { ...users.users[1], permissions: { view: 0, edit: 5 } }],
+        },
+      },
+      "GET /admin/shares": {
+        body: { shares: names.map((name) => ({ id: name, name, contained_in: [], available: true })) },
+      },
+      "GET /admin/users/u2": {
+        body: {
+          ...users.users[1],
+          permissions: names.map((name) => ({ share_id: name, level: "edit" })),
+        },
+      },
+    });
+    renderApp("/admin/usuarios");
+    expect(
+      await screen.findByRole("cell", { name: `Editar: ${names.join(", ")}` }),
+    ).toBeInTheDocument();
+  });
+
+  test("las acciones van en un menú: su ficha y borrar", async () => {
+    mockApi({ "GET /me": { body: adminMe }, "GET /admin/users": { body: users } });
+    renderApp("/admin/usuarios");
+    const button = await screen.findByRole("button", { name: "Acciones de luis" });
+    fireEvent.click(button);
+    const menu = within(screen.getByRole("menu", { name: "Acciones de luis" }));
+    expect(menu.getByRole("menuitem", { name: "Cambiar datos y permisos" })).toHaveAttribute(
+      "href",
+      "/admin/usuarios/u2",
+    );
+    fireEvent.click(menu.getByRole("menuitem", { name: "Borrar usuario" }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "Borrar usuario" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(button).toHaveFocus();
   });
 
   describe("móvil", () => {
     stubCompactScreen();
 
-    test("lista de filas apiladas en lugar de tabla, con «Borrar» en cada una", async () => {
+    test("lista de filas apiladas en lugar de tabla, con sus acciones en cada una", async () => {
       mockApi({ "GET /me": { body: adminMe }, "GET /admin/users": { body: users } });
       renderApp("/admin/usuarios");
       // Lista y no tabla (ADR 0027 §57): sin columnas que obliguen a desplazarse.
@@ -32,13 +103,14 @@ describe("Admin › Usuarios", () => {
       expect(screen.queryByRole("table")).not.toBeInTheDocument();
       const [ana, luis] = within(list).getAllByRole("listitem");
       expect(ana).toHaveTextContent("ana(tú)");
-      expect(ana).toHaveTextContent("Administrador · Acceso total");
-      expect(luis).toHaveTextContent("Usuario · Ver: 2 · Editar: 1");
+      expect(ana).toHaveTextContent("AdministradorAcceso total");
+      expect(luis).toHaveTextContent("luis · UsuarioEditar: 1 carpetaSolo ver: 2 carpetas");
       expect(within(luis!).getByRole("link", { name: "luis" })).toHaveAttribute(
         "href",
         "/admin/usuarios/u2",
       );
-      fireEvent.click(within(luis!).getByRole("button", { name: "Borrar el usuario luis" }));
+      fireEvent.click(within(luis!).getByRole("button", { name: "Acciones de luis" }));
+      fireEvent.click(within(luis!).getByRole("menuitem", { name: "Borrar usuario" }));
       expect(screen.getByRole("dialog", { name: "Borrar usuario" })).toHaveTextContent("¿Borrar a «luis»?");
     });
   });
@@ -169,7 +241,8 @@ describe("Admin › Usuarios", () => {
       "DELETE /admin/users/u1": apiError(409, "CONFLICT", "No se puede borrar al último administrador."),
     });
     renderApp("/admin/usuarios");
-    fireEvent.click(await screen.findByRole("button", { name: "Borrar el usuario ana" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Acciones de ana" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Borrar usuario" }));
     const dialog = screen.getByRole("dialog", { name: "Borrar usuario" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Borrar" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(

@@ -10,6 +10,7 @@ import {
   SHARES,
   sizeVirtualizer,
   stubCompactScreen,
+  trashRequests,
 } from "../../../tests/explorer";
 import { apiError, mockApi, renderApp, userMe } from "../../../tests/utils";
 
@@ -55,7 +56,7 @@ describe("Explorador › control de vista", () => {
   const option = (name: string) =>
     within(screen.getByRole("radiogroup", { name: "Vista" })).getByRole("radio", { name });
 
-  test("empieza en Cuadrícula; Lista deja una sola tabla y se recuerda", async () => {
+  test("empieza en Cuadrícula; Lista pone las carpetas en su tabla, sin tocar la de archivos, y se recuerda", async () => {
     const { unmount } = setup();
     await dataRows();
     expect(option("Cuadrícula")).toBeChecked();
@@ -65,17 +66,30 @@ describe("Explorador › control de vista", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Carpetas" })).toBeVisible();
     expect(screen.getByRole("heading", { level: 2, name: "Archivos" })).toBeVisible();
 
+    const headers = () =>
+      within(table())
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent);
+    const before = headers();
+
     fireEvent.click(option("Lista"));
-    const grid = screen.getByRole("grid", { name: "Contenido de peliculas" });
-    expect(grid).toHaveAttribute("aria-rowcount", "13");
-    await waitFor(() => expect(shown(grid)).toEqual(ROOT.map((entry) => entry.name)));
-    expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+    // Las mismas que en tarjetas, y el resto con «Ver las N carpetas».
+    await waitFor(() => expect(within(cards()).getAllByRole("columnheader")).toHaveLength(2));
+    expect(shown(cards())).toEqual(ROOT.slice(0, 8).map((entry) => entry.name));
+    expect(cards()).toHaveAttribute("aria-rowcount", "11");
+    expect(expander()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("heading", { level: 2, name: "Carpetas" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: "Archivos" })).toBeVisible();
+    await waitFor(() => expect(shown(table())).toEqual(["informe.pdf", "notas.txt"]));
+    expect(table()).toHaveAttribute("aria-rowcount", "3");
+    expect(headers()).toEqual(before);
     unmount();
 
     setup();
     await dataRows();
     expect(option("Lista")).toBeChecked();
-    expect(screen.getAllByRole("grid")).toHaveLength(1);
+    expect(within(cards()).getAllByRole("columnheader")).toHaveLength(2);
+    expect(screen.getAllByRole("grid")).toHaveLength(2);
   });
 
   test("con selección cede el sitio a sus acciones", async () => {
@@ -132,21 +146,15 @@ describe("Explorador › tarjetas de carpetas", () => {
     expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
   });
 
-  test("solo con carpetas hay un selector de orden también en escritorio", async () => {
-    const { calls } = setup(folders(3));
-    await dataRows();
-    fireEvent.change(screen.getByLabelText("Ordenar por"), { target: { value: "modified" } });
-    await waitFor(() =>
-      expect(calls.filter((call) => call.path.endsWith("/entries")).at(-1)?.params.sort).toBe(
-        "modified",
-      ),
-    );
-  });
-
-  test("con la tabla a la vista no hay selector: ordenan sus cabeceras", async () => {
+  test("en Lista también se despliegan, siguiendo por la primera que aparece", async () => {
+    localStorage.setItem("discodrilo:vista-carpetas", "lista");
     setup();
     await dataRows();
-    expect(screen.queryByLabelText("Ordenar por")).not.toBeInTheDocument();
+    fireEvent.click(expander());
+    expect(shown(cards())).toHaveLength(10);
+    await expectFocus("C09");
+    fireEvent.click(expander("Ver menos"));
+    expect(shown(cards())).toHaveLength(8);
   });
 
   test("cada carpeta empieza plegada", async () => {
@@ -226,6 +234,25 @@ describe("Explorador › selección en tarjetas", () => {
     expect(selected()).toEqual([]);
   });
 
+  test("en Lista, las flechas pasan de la tabla de carpetas a la de archivos y vuelven", async () => {
+    localStorage.setItem("discodrilo:vista-carpetas", "lista");
+    setup();
+    const last = await row("C08");
+    act(() => last.focus());
+    // Una columna: a los lados no hay nada.
+    press("ArrowRight");
+    expect(last).toHaveFocus();
+    press("ArrowDown");
+    await expectFocus("informe.pdf");
+    press("ArrowUp", { shiftKey: true });
+    await expectFocus("C08");
+    expect(selected()).toEqual(["C08", "informe.pdf"]);
+    press("End");
+    await expectFocus("notas.txt");
+    press("Home");
+    await expectFocus("C01");
+  });
+
   test("Ctrl+A despliega para que se vea lo seleccionado; plegar quita lo que oculta", async () => {
     setup();
     const first = await row("C01");
@@ -239,7 +266,7 @@ describe("Explorador › selección en tarjetas", () => {
   });
 
   test("F2 y Supr actúan sobre la tarjeta enfocada, que recupera el foco", async () => {
-    setup();
+    const { calls } = setup();
     const card = await row("C02");
     act(() => card.focus());
     press("F2");
@@ -247,7 +274,7 @@ describe("Explorador › selección en tarjetas", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }));
     expect(card).toHaveFocus();
     press("Delete");
-    expect(screen.getByRole("dialog")).toHaveAccessibleName("Eliminar «C02»");
+    expect(trashRequests(calls)).toEqual([["C02"]]);
   });
 
   test("clic derecho: el menú del elemento en la tarjeta y el de la carpeta en un hueco", async () => {
@@ -305,6 +332,62 @@ describe("Explorador › llegar a una carpeta plegada", () => {
   });
 });
 
+describe("Explorador › orden", () => {
+  const button = () => screen.getByRole("button", { name: /^Orden: / });
+  const options = () =>
+    within(screen.getByRole("menu", { name: "Orden" }))
+      .getAllByRole("menuitemradio")
+      .map((item) => item.textContent);
+  const asked = (calls: { path: string; params: Record<string, string> }[]) => {
+    const { sort, order } = calls.filter((call) => call.path.endsWith("/entries")).at(-1)!.params;
+    return `${sort} ${order}`;
+  };
+
+  test("un solo botón fija la clave y el sentido, y se maneja con el teclado", async () => {
+    const { calls } = setup();
+    await dataRows();
+    expect(button()).toHaveTextContent("Nombre: A–Z");
+    button().focus();
+    press("ArrowDown");
+    expect(options()).toEqual([
+      "Nombre: A–Z",
+      "Nombre: Z–A",
+      "Más recientes primero",
+      "Más antiguas primero",
+      "Más grandes primero",
+      "Más pequeños primero",
+      "Tipo",
+    ]);
+    expect(screen.getByRole("menuitemradio", { checked: true })).toHaveFocus();
+    press("Escape");
+    expect(button()).toHaveFocus();
+
+    fireEvent.click(button());
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Más recientes primero" }));
+    await waitFor(() => expect(asked(calls)).toBe("modified desc"));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(button()).toHaveFocus();
+    expect(button()).toHaveTextContent("Más recientes primero");
+  });
+
+  test("dice también el orden elegido en una cabecera", async () => {
+    setup();
+    await dataRows();
+    const kind = () => within(table()).getByRole("button", { name: /Tipo/ });
+    fireEvent.click(kind());
+    await waitFor(() => expect(button()).toHaveTextContent(/Tipo$/));
+    fireEvent.click(kind());
+    await waitFor(() => expect(button()).toHaveTextContent("Tipo, al revés"));
+  });
+
+  test("solo con carpetas no ofrece tamaño ni tipo", async () => {
+    setup(folders(3));
+    await dataRows();
+    fireEvent.click(button());
+    expect(options()).toHaveLength(4);
+  });
+});
+
 describe("Explorador › páginas con las carpetas plegadas", () => {
   const counts = { total: 14, folders: 12 };
   const pages = (calls: { path: string }[]) =>
@@ -325,6 +408,21 @@ describe("Explorador › páginas con las carpetas plegadas", () => {
     expect(expander("Ver las 12 carpetas")).toBeInTheDocument();
     expect(pages(calls)).toBe(3);
     expect(screen.queryByText("Cargando más elementos…")).not.toBeInTheDocument();
+  });
+
+  test("en Lista también se piden hasta que llegan archivos", async () => {
+    localStorage.setItem("discodrilo:vista-carpetas", "lista");
+    const all = folders(12);
+    const { calls } = setup([], {
+      "GET /shares/s1/entries": (_init, url) =>
+        url.searchParams.get("cursor") === "c1"
+          ? page([...all.slice(5), ...FILES], counts)
+          : page(all.slice(0, 5), { ...counts, next_cursor: "c1" }),
+    });
+    await waitFor(() => expect(shown(table())).toEqual(["informe.pdf", "notas.txt"]));
+    expect(cards()).toHaveAttribute("aria-rowcount", "13");
+    expect(table()).toHaveAttribute("aria-rowcount", "3");
+    expect(pages(calls)).toBe(2);
   });
 
   test("si una página falla se avisa y no se repite hasta pulsar «Reintentar»", async () => {
@@ -358,6 +456,70 @@ describe("Explorador › páginas con las carpetas plegadas", () => {
   });
 });
 
+describe("Explorador › columnas de las tablas", () => {
+  const headers = (grid: HTMLElement) =>
+    within(grid)
+      .getAllByRole("columnheader")
+      .map((header) => header.textContent);
+
+  test("en Lista, la de carpetas solo tiene nombre y fecha, sin casillas", async () => {
+    localStorage.setItem("discodrilo:vista-carpetas", "lista");
+    setup();
+    const first = await row("C01");
+    expect(headers(cards())).toEqual(["Nombre", "Modificado"]);
+    expect(cards()).toHaveAttribute("aria-colcount", "2");
+    expect(within(first).getAllByRole("gridcell")).toHaveLength(2);
+    expect(within(cards()).queryByRole("checkbox")).toBeNull();
+    expect(headers(table())).toEqual(["", "Nombre", "Tipo", "Tamaño", "Modificado"]);
+    expect(within(table()).getAllByRole("checkbox")).toHaveLength(3);
+    // Se siguen pudiendo seleccionar.
+    fireEvent.click(first);
+    expect(first).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("en Lista, ordenar desde cualquiera de las dos vale para ambas", async () => {
+    localStorage.setItem("discodrilo:vista-carpetas", "lista");
+    const { calls } = setup();
+    await dataRows();
+    const modified = (grid: HTMLElement) =>
+      within(grid).getByRole("columnheader", { name: "Modificado" });
+    fireEvent.click(within(modified(cards())).getByRole("button"));
+    await waitFor(() =>
+      expect(calls.filter((call) => call.path.endsWith("/entries")).at(-1)?.params.sort).toBe(
+        "modified",
+      ),
+    );
+    expect(modified(cards())).toHaveAttribute("aria-sort", "ascending");
+    expect(modified(table())).toHaveAttribute("aria-sort", "ascending");
+  });
+
+  test("el nombre entero queda en `title`; «Tipo» se oculta si no cabe", async () => {
+    setup();
+    const file = await row("informe.pdf");
+    expect(within(file).getByText("informe.pdf")).toHaveAttribute("title", "informe.pdf");
+    const kind = "@max-[41rem]:hidden";
+    const header = within(table()).getByRole("columnheader", { name: "Tipo" });
+    expect(header).toHaveClass(kind);
+    expect(within(table()).getByRole("columnheader", { name: "Nombre" })).not.toHaveClass(kind);
+    expect(within(file).getByText("PDF").closest("[role=gridcell]")).toHaveClass(kind);
+  });
+
+  test("cada tabla lleva su borde inferior; sin carpetas ya lo da la caja", async () => {
+    const first = setup();
+    await dataRows();
+    expect(screen.getByTestId("borde-tabla")).toHaveAttribute("aria-hidden", "true");
+    first.unmount();
+    localStorage.setItem("discodrilo:vista-carpetas", "lista");
+    const second = setup();
+    await dataRows();
+    expect(screen.getAllByTestId("borde-tabla")).toHaveLength(2);
+    second.unmount();
+    setup(FILES);
+    await dataRows();
+    expect(screen.queryByTestId("borde-tabla")).toBeNull();
+  });
+});
+
 describe("Explorador › un disco compartido", () => {
   test("lleva su icono en las migas y en «Mover»", async () => {
     setup(ROOT, {
@@ -376,6 +538,16 @@ describe("Explorador › un disco compartido", () => {
 
 describe("Explorador › tarjetas en móvil", () => {
   stubCompactScreen();
+
+  test("en Lista, las carpetas no tienen hueco para la casilla", async () => {
+    localStorage.setItem("discodrilo:vista-carpetas", "lista");
+    setup(folders(2));
+    // Nombre y «⋯».
+    expect(within(await row("C01")).getAllByRole("gridcell")).toHaveLength(2);
+    expect(cards()).toHaveAttribute("aria-colcount", "2");
+    // Las filas no se salen de las esquinas redondeadas.
+    expect(cards().parentElement).toHaveClass("overflow-clip");
+  });
 
   test("se ven 4, con su botón «⋯»; un toque abre", async () => {
     setup();

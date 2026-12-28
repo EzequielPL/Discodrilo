@@ -58,7 +58,7 @@ async function userWithoutAccess(browser: Browser, info: TestInfo) {
 test.describe("Usuarios", () => {
   test.use({ storageState: authFile("admin") });
 
-  test("móvil: lista apilada, sin scroll horizontal y «Borrar» visible (§57)", async ({ page }, info) => {
+  test("móvil: lista apilada, sin scroll horizontal y con las acciones en su menú (§57, §117)", async ({ page }, info) => {
     test.skip(!isMobile(info), "Solo en el proyecto «móvil»");
     await page.goto("/admin/usuarios");
     const list = page.getByRole("list", { name: "Usuarios" });
@@ -67,10 +67,21 @@ test.describe("Usuarios", () => {
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
     for (const username of ["admin", "editora", "lector"]) {
       const item = list.getByRole("listitem").filter({ has: page.getByRole("link", { name: username, exact: true }) });
-      const remove = item.getByRole("button", { name: `Borrar el usuario ${username}` });
-      await expect(remove).toBeInViewport({ ratio: 1 });
-      expect((await remove.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      const actions = item.getByRole("button", { name: `Acciones de ${username}` });
+      await expect(actions).toBeInViewport({ ratio: 1 });
+      const box = (await actions.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
     }
+    await list.getByRole("button", { name: "Acciones de lector" }).tap();
+    const menu = page.getByRole("menu", { name: "Acciones de lector" });
+    await expect(menu.getByRole("menuitem")).toHaveText(["Cambiar datos y permisos", "Borrar usuario"]);
+    await expect(menu.getByRole("menuitem").last()).toBeInViewport({ ratio: 1 });
+    await expectNoSeriousViolations(page, "menú de un usuario");
+    await menu.getByRole("menuitem", { name: "Borrar usuario" }).tap();
+    const dialog = page.getByRole("dialog", { name: "Borrar usuario" });
+    await expect(dialog).toContainText("¿Borrar a «lector»?");
+    await dialog.getByRole("button", { name: "Cancelar" }).tap();
+    await expect(dialog).toBeHidden();
     for (const scheme of ["light", "dark"] as const) {
       // Sin transiciones: el cambio de tema no se analiza a medias.
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -150,6 +161,8 @@ test.describe("panel de subidas (§58, §91)", () => {
       const panel = page.getByRole("region", { name: "Subidas" });
       const button = (name: string) => panel.getByRole("button", { name: `${name} el panel de subidas` });
       const sidebar = page.getByRole("navigation", { name: "Principal" });
+      // En móvil, lo que flota al pie va encima de la barra de secciones (§114).
+      const navSpace = viewport ? 0 : (await sidebar.boundingBox())!.height;
 
       await upload(["zz-1.txt", "zz-2.txt", "zz-3.txt"]);
       await expect(panel.getByText("zz-3.txt")).toBeVisible();
@@ -166,7 +179,7 @@ test.describe("panel de subidas (§58, §91)", () => {
         const box = (await panel.boundingBox())!;
         const { width, height } = page.viewportSize()!;
         expect(width - (box.x + box.width)).toBeLessThanOrEqual(24);
-        expect(height - (box.y + box.height)).toBeLessThanOrEqual(24);
+        expect(height - (box.y + box.height)).toBeLessThanOrEqual(24 + navSpace);
         if (!viewport) {
           // El botón flotante queda encima, no detrás (se eleva con una transición).
           const fab = page.getByRole("button", { name: "Subir" });
@@ -194,11 +207,11 @@ test.describe("panel de subidas (§58, §91)", () => {
       // Oculto, al terminar enseña un ✓ y se va solo (§95).
       await button("Ocultar").click();
       if (!viewport) {
-        // La barra de selección va abajo del todo y el cocodrilo, encima.
+        // La barra de selección va sobre la de secciones y el cocodrilo, encima.
         await last.getByRole("checkbox").click();
         const bar = page.getByRole("region", { name: "Selección" });
         const box = (await bar.boundingBox())!;
-        expect(Math.round(box.y + box.height)).toBe(page.viewportSize()!.height);
+        expect(Math.round(box.y + box.height)).toBe(page.viewportSize()!.height - navSpace);
         await expect.poll(() => overlaps(button("Mostrar"), bar), "cocodrilo y selección").toBe(false);
         await bar.getByRole("button", { name: "Quitar selección" }).click();
       }
@@ -276,6 +289,33 @@ test.describe("columnas del explorador (§70)", () => {
     const nameWidth = (await cells.nth(1).boundingBox())!.width;
     expect(nameWidth).toBeGreaterThanOrEqual(24 * rem);
   });
+
+  for (const vista of ["Cuadrícula", "Lista"]) {
+    test(`a 768 px, en ${vista}, se oculta Tipo y la tabla cabe entera (§107)`, async ({ page }, info) => {
+      test.skip(isMobile(info), "Solo en el proyecto «escritorio»");
+      const long = `${"nombre muy largo ".repeat(8).trim()}.txt`;
+      const files = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`${10 + i} ${long}`, "x"]));
+      const folder = nestedFolder(info, `estrecha-${vista}`, files);
+      mkdirSync(join(SHARES_DIR, SHARES.documentos, folder, "carpeta"), { recursive: true });
+      await page.setViewportSize({ width: 768, height: 1024 });
+      await page.goto(explorerUrl(await shareId(), folder));
+      await page.getByRole("radiogroup", { name: "Vista" }).getByTitle(vista).click();
+      const name = page.getByText(`10 ${long}`, { exact: true });
+      await expect(name).toHaveAttribute("title", `10 ${long}`);
+      const table = page.getByRole("grid", { name: /^Archivos/ });
+      await expect(table.getByRole("columnheader")).toHaveCount(4);
+      await expect(table.getByRole("columnheader", { name: "Tipo" })).toBeHidden();
+      await expect(table.getByRole("columnheader", { name: "Modificado" })).toBeInViewport({ ratio: 1 });
+      // Ni la caja que se desplaza ni la página se mueven a lo ancho.
+      const over = await table.evaluate((grid) => {
+        let box: HTMLElement | null = grid as HTMLElement;
+        while (box && getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
+        return box ? box.scrollWidth - box.clientWidth : null;
+      });
+      expect(over).toBe(0);
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    });
+  }
 });
 
 test.describe("sin carpetas asignadas", () => {

@@ -91,3 +91,28 @@ export function iconKind(entry: Entry): IconKind {
   if (mime.startsWith("text/") || label === "Documento") return "text";
   return "file";
 }
+
+/** Extensiones de cada icono, según el tipo que les da el servidor (`mime_for`). */
+const EXTENSIONS: Partial<Record<IconKind, string>> = {
+  image:
+    "apng arw avif bmp cr2 cr3 dng gif heic heif ico jfif jp2 jpe jpeg jpg jxl nef orf png raf raw rw2 svg tga tif tiff webp",
+  video: "3g2 3gp asf avi dv f4v flv m2ts m4v mkv mov mp4 mpeg mpg mts ogv ts vob webm wmv",
+  audio: "aac ac3 aiff flac m3u m3u8 m4a m4b mid midi mka mp3 oga ogg opus wav weba wma",
+  pdf: "pdf",
+  archive: "7z gz rar tar zip",
+  sheet: "csv ods xls xlsx",
+  code: "htm html js json jsx mjs",
+  text: "c cfg conf cpp cs css doc docx h hpp ini log lua markdown md odt py rs rtf scss toml tsv txt vcf vtt xml yaml yml",
+};
+
+const ICON_BY_EXTENSION = new Map(
+  Object.entries(EXTENSIONS).flatMap(([icon, extensions]) =>
+    extensions.split(" ").map((extension) => [extension, icon as IconKind] as const),
+  ),
+);
+
+/** Icono de un archivo del que solo se sabe el nombre (papelera): el del explorador. */
+export function iconKindByName(name: string): IconKind {
+  const dot = name.lastIndexOf(".");
+  return (dot > 0 && ICON_BY_EXTENSION.get(name.slice(dot + 1).toLowerCase())) || "file";
+}

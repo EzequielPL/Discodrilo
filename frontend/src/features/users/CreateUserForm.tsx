@@ -14,7 +14,8 @@ import {
   type FieldErrors,
 } from "@/lib/validation";
 import type { Role } from "@/types/api";
-import { PermissionMatrix, toPermissionList, type PermissionMap } from "./PermissionMatrix";
+import { PermissionMatrix } from "./PermissionMatrix";
+import { toPermissionList, type PermissionMap } from "./permissions";
 import { ROLE_LABELS, useAdminShares, usersKey } from "./queries";
 
 type Field = "username" | "password" | "confirm";

@@ -76,16 +76,20 @@ export function remPx(page: Page): Promise<number> {
   return page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize));
 }
 
-/** Cierra la sesión: en móvil, icono de la barra; en escritorio, menú del usuario (ADR 0027 §89). */
+/** Cierra la sesión desde el menú del usuario: en la cabecera en móvil, al pie del menú en escritorio. */
 export async function logout(page: Page) {
-  const user = page.getByRole("button", { name: /^Usuario: / });
-  const direct = page.getByRole("button", { name: "Cerrar sesión" });
-  await expect(user.or(direct)).toBeVisible();
-  if (await user.isVisible()) {
-    await user.click();
-    await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();
+  await page.getByRole("button", { name: /^Usuario: / }).click();
+  await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();
+}
+
+/** Elige una acción sobre un elemento: su menú «⋯» en móvil y la barra en escritorio. */
+export async function actOn(page: Page, info: TestInfo, name: string, action: string) {
+  if (isMobile(info)) {
+    await page.getByRole("button", { name: `Acciones de ${name}` }).click();
+    await page.getByRole("menuitem", { name: action }).click();
   } else {
-    await direct.click();
+    await row(page, name).click();
+    await page.getByRole("toolbar", { name: "Acciones" }).getByRole("button", { name: action }).click();
   }
 }
 
@@ -108,9 +112,14 @@ export async function longPress(page: Page, target: Locator) {
   await target.dispatchEvent("pointerup", touch);
 }
 
-/** Abre el buscador flotante con la lupa y devuelve su campo (ADR 0027 §93). */
+/** Lo que abre el buscador: una lupa y, en Inicio de escritorio, un campo con texto (ADR 0027 §115). */
+export function searchButton(page: Page): Locator {
+  return page.getByRole("button", { name: /^Buscar( archivos y carpetas)?$/ });
+}
+
+/** Abre el buscador flotante y devuelve su campo (ADR 0027 §93). */
 export async function openSearch(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: "Buscar", exact: true }).click();
+  await searchButton(page).click();
   const box = page.getByRole("searchbox", { name: /Buscar en/ });
   await expect(box).toBeFocused();
   return box;

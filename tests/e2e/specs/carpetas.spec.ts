@@ -208,9 +208,8 @@ test.describe("admin", () => {
       await expect.soft(rename.getByText(/también se comparte por separado/)).toBeVisible();
       await rename.getByRole("button", { name: "Cancelar" }).click();
       await act("Eliminar");
-      const remove = all.getByRole("dialog", { name: `Eliminar «${folder}»` });
-      await remove.getByRole("button", { name: "Mover a la papelera" }).click();
-      await expect(all.getByText(/también se comparte por separado/)).toBeVisible();
+      const result = all.getByRole("dialog", { name: "Resultado del borrado" });
+      await expect(result.getByText(/también se comparte por separado/)).toBeVisible();
       await all.reload();
       await expect(target).toBeVisible();
       expect(existsSync(join(SHARES_DIR, mount, folder, "Verano"))).toBe(true);

@@ -9,7 +9,6 @@ import {
   Search,
   Settings,
   Trash2,
-  UserRound,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -36,20 +35,20 @@ import { UserMenu } from "./UserMenu";
 const ITEM =
   "relative flex min-h-10 w-full items-center gap-2 whitespace-nowrap rounded-sm px-3 text-left text-sm font-medium text-fg hover:bg-selection aria-[current=page]:bg-selection aria-[current=page]:text-accent";
 
-// Franja móvil: iconos de 44 × 44 px; el activo (cualquier `aria-current`) es una
-// píldora con su texto al lado (ADR 0027 §64).
+// Barra móvil: icono con su nombre debajo; el activo (cualquier `aria-current`) lleva
+// el icono en una píldora verde (ADR 0027 §114).
 const MOBILE_ITEM =
-  "relative flex min-h-11 min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 text-sm font-medium text-fg hover:bg-selection [&[aria-current]]:bg-selection [&[aria-current]]:text-accent";
+  "group relative flex min-h-11 min-w-13 flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-sm text-[0.6875rem] leading-4 font-medium text-muted [&[aria-current]]:font-semibold [&[aria-current]]:text-accent";
 
 /**
  * Menú principal (UI_SPECIFICATION, ADR 0027 §8). En escritorio, columna de todo
  * el alto de la ventana, que se puede contraer a solo iconos (§87), con la marca,
  * Inicio, los discos y las carpetas autorizados (en dos grupos con el mismo desplazamiento
- * y un filtro si son muchos, §67 y ADR 0034 §11), Transferencias, Papelera, Usuarios, Notificaciones y Ajustes
- * (los tres, admin; ADR 0031) y Mi cuenta, y al pie el usuario con «Cerrar sesión» (§89).
- * En móvil (por debajo de `md`), una franja de una fila con solo las secciones
- * como iconos (Notificaciones está en la cabecera) y sin las carpetas, que ya están en el mosaico del Inicio (§64,
- * sustituye la franja desplazable con degradado de §43).
+ * y un filtro si son muchos, §67 y ADR 0034 §11), Transferencias, Papelera, Usuarios y Ajustes
+ * (los dos, admin), y al pie el usuario, con «Mi cuenta» y «Cerrar sesión» (§89), y las
+ * notificaciones (§115; ADR 0031). En móvil (por debajo de `md`), una barra al pie con
+ * solo las secciones (§114): las carpetas ya están en el Inicio, y el usuario y las
+ * notificaciones, en la cabecera.
  * «Papelera» solo aparece si el usuario puede usar alguna (§42).
  */
 export function Sidebar() {
@@ -130,11 +129,11 @@ function DesktopNav({
   ].filter(({ all }) => all.length > 0);
   const { ref: listRef, more } = useMoreBelow<HTMLDivElement>(visible.length);
   const { pathname } = useLocation();
-  // Lo abierto, a la vista dentro de las listas (si quedaba abajo), también
-  // al contraer o desplegar el menú.
+  // Lo abierto, a la vista dentro de las listas (si quedaba abajo): al llegar la lista,
+  // al cambiar de página y al contraer o desplegar el menú.
   useEffect(() => {
     listRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest" });
-  }, [pathname, listRef, open]);
+  }, [pathname, listRef, open, loaded]);
   // El botón de contraer y el de desplegar son distintos: el foco pasa al que queda.
   const toggleRef = useRef<HTMLButtonElement>(null);
   const toggled = useRef(false);
@@ -153,6 +152,8 @@ function DesktopNav({
     "aria-controls": contentId,
     title: open ? "Contraer el menú lateral" : "Desplegar el menú lateral",
   };
+  const user = <UserMenu key="usuario" variant="sidebar" open={open} />;
+  const bell = <NotificationsButton key="notificaciones" variant="sidebar" />;
   // Con el texto a la vista, el `title` sobra.
   const hint = (text: string) => (open ? undefined : text);
   return (
@@ -279,7 +280,7 @@ function DesktopNav({
                     <ArrowUpDown className="size-4" />
                   </Icon>
                   <ItemText open={open}>Transferencias</ItemText>
-                  {/* Contraída, sobre la esquina del icono, como en la franja móvil. */}
+                  {/* Contraída, sobre la esquina del icono, como en la barra móvil. */}
                   <ActiveUploads count={active} className={open ? "" : "absolute top-0 right-0"} />
                 </NavLink>
               </li>
@@ -305,11 +306,6 @@ function DesktopNav({
               )}
               {admin && (
                 <li>
-                  <NotificationsButton variant="sidebar" open={open} className={ITEM} />
-                </li>
-              )}
-              {admin && (
-                <li>
                   <NavLink to="/admin/ajustes" className={ITEM} title={hint("Ajustes")}>
                     <Icon>
                       <Settings className="size-4" />
@@ -318,18 +314,15 @@ function DesktopNav({
                   </NavLink>
                 </li>
               )}
-              <li>
-                <NavLink to="/cuenta" className={ITEM} title={hint("Mi cuenta")}>
-                  <Icon>
-                    <UserRound className="size-4" />
-                  </Icon>
-                  <ItemText open={open}>Mi cuenta</ItemText>
-                </NavLink>
-              </li>
             </ul>
           </div>
         </div>
-        <UserMenu open={open} />
+        <div
+          className={`relative flex shrink-0 gap-1 border-t border-line p-2 ${open ? "items-center" : "flex-col"}`}
+        >
+          {/* Contraída, la campana va encima; con `key` no se desmontan al cambiar. */}
+          {open ? [user, bell] : [bell, user]}
+        </div>
         {folderMenu.menu}
       </div>
     </nav>
@@ -424,30 +417,29 @@ function useMoreBelow<T extends HTMLElement>(count: number) {
 }
 
 /**
- * Franja móvil: una fila de iconos repartidos a lo ancho (cabe a 360 px con el
- * texto del activo; con los seis del admin no, y se oculta en pantallas estrechas). Cada uno tiene su nombre accesible
- * (texto solo para lectores de pantalla) y el activo lo muestra. Dentro de una
- * carpeta, Inicio queda marcado (`aria-current="true"`, no `page`): las
- * carpetas cuelgan de él y la franja indica en qué sección se está; la carpeta
- * concreta la dicen las migas y el título.
+ * Barra móvil al pie, al alcance del pulgar (ADR 0027 §114): cada sección con su icono y
+ * su nombre. Va al final de la columna del contenido, así que ocupa su sitio y no tapa
+ * nada; lo que flota al pie se coloca encima con `--nav-space`, que es su alto. Dentro de
+ * una carpeta, Inicio queda marcado (`aria-current="true"`, no `page`): las carpetas
+ * cuelgan de él y la barra indica en qué sección se está; la carpeta concreta la dicen
+ * las migas y el título.
  */
 function MobileNav({ hasTrash, admin, active }: NavProps) {
   const inShare = useMatch("/s/:shareId/*") !== null;
-  const crowded = hasTrash && admin;
   return (
-    // `relative`: los textos sr-only (position: absolute) quedan dentro de la franja.
-    <nav aria-label="Principal" className="relative shrink-0 border-b border-line bg-sidebar px-2 py-1">
-      <ul
-        data-crowded={crowded || undefined}
-        className="group/franja flex items-center justify-around gap-1"
-      >
+    <nav
+      aria-label="Principal"
+      data-mobile-nav
+      className="sticky bottom-0 z-20 h-(--nav-space) shrink-0 border-t border-line bg-surface px-2"
+    >
+      <ul className="flex h-full items-center justify-around">
         <li>
           <MobileLink to="/" end icon={House} label="Inicio" section={inShare} />
         </li>
         <li>
           <MobileLink to="/transferencias" icon={ArrowUpDown} label="Transferencias">
-            {/* Sobre la esquina, sin ensanchar el enlace. */}
-            <ActiveUploads count={active} className="absolute top-0.5 right-0.5" />
+            {/* Sobre la esquina del icono, sin mover nada. */}
+            <ActiveUploads count={active} className="absolute top-0 left-1/2 ml-0.5" />
           </MobileLink>
         </li>
         {hasTrash && (
@@ -465,17 +457,15 @@ function MobileNav({ hasTrash, admin, active }: NavProps) {
             <MobileLink to="/admin/ajustes" icon={Settings} label="Ajustes" />
           </li>
         )}
-        <li>
-          <MobileLink to="/cuenta" icon={UserRound} label="Mi cuenta" />
-        </li>
       </ul>
     </nav>
   );
 }
 
 /**
- * Enlace de la franja móvil. Activo (`aria-current="page"`, o `"true"` si
- * `section`: Inicio dentro de una carpeta), muestra su texto al lado del icono.
+ * Enlace de la barra móvil. Activo: `aria-current="page"`, o `"true"` si `section`
+ * (Inicio dentro de una carpeta). `children`: contador sobre el icono, que se lee tras el
+ * nombre.
  */
 function MobileLink({
   to,
@@ -496,8 +486,10 @@ function MobileLink({
   const current = match ? "page" : section ? "true" : undefined;
   return (
     <Link to={to} aria-current={current} className={MOBILE_ITEM}>
-      <IconComponent aria-hidden="true" className="size-5 shrink-0" />
-      <span className={current ? "max-[26rem]:group-data-crowded/franja:sr-only" : "sr-only"}>{label}</span>
+      <span className="relative flex h-7 w-13 items-center justify-center rounded-full group-hover:bg-selection group-[&[aria-current]]:bg-selection">
+        <IconComponent aria-hidden="true" className="size-5 shrink-0" />
+      </span>
+      {label}
       {children}
     </Link>
   );

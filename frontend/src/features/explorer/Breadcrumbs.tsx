@@ -23,6 +23,7 @@ interface BreadcrumbsProps {
  * recortan y el nombre entero queda en `title`. En móvil, en una sola línea y
  * con enlaces de 44 px: `share › … › padre › actual`, donde «…» despliega los
  * niveles intermedios (el nombre completo de la carpeta actual está en el h1).
+ * La flecha va detrás de cada miga: al partirse en líneas, ninguna empieza por ella.
  */
 export function Breadcrumbs({
   shareId,
@@ -46,7 +47,7 @@ export function Breadcrumbs({
       <ol className={`flex items-center gap-1 text-sm ${compact ? "flex-nowrap" : "flex-wrap"}`}>
         {/* En móvil, Inicio ya está en la franja de navegación. */}
         {!compact && (
-          <li>
+          <li className="flex items-center gap-1">
             <Link
               to="/"
               className="inline-flex min-h-8 items-center rounded-sm px-1 text-muted hover:text-accent"
@@ -54,6 +55,7 @@ export function Breadcrumbs({
               <House aria-hidden="true" className="size-4" />
               <span className="sr-only">Inicio</span>
             </Link>
+            <Separator />
           </li>
         )}
         {visible.map((item, index) => {
@@ -62,8 +64,8 @@ export function Breadcrumbs({
           return [
             index === 1 && hidden.length > 0 && (
               <li key="intermedias" className="flex shrink-0 items-center gap-1">
-                <Separator />
                 <HiddenLevels shareId={shareId} items={hidden} />
+                <Separator />
               </li>
             ),
             <li
@@ -72,7 +74,6 @@ export function Breadcrumbs({
                 compact ? (last ? "flex-1" : `${parentWidth} shrink-0`) : ""
               }`}
             >
-              {!(compact && first) && <Separator />}
               <Link
                 to={explorerHref(shareId, item.path)}
                 aria-current={last ? "page" : undefined}
@@ -90,6 +91,7 @@ export function Breadcrumbs({
                 {first && kind && <ShareIcon kind={kind} className="size-4" />}
                 <span className="truncate">{item.name}</span>
               </Link>
+              {!last && <Separator />}
             </li>,
           ];
         })}

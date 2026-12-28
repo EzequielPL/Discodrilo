@@ -75,10 +75,14 @@ export interface NewUpload {
   path: string;
   size: number;
   policy: UploadPolicy;
+  /** La que ya existe en el servidor y se continúa. */
+  uploadId?: string;
 }
 
 export type UploadsAction =
   | { type: "add"; uploads: NewUpload[] }
+  /** Todos sus bytes están en el servidor: solo falta publicarla, y no hace falta el archivo. */
+  | { type: "adopt"; upload: NewUpload; conflict: UploadConflict | null }
   | { type: "start"; id: string }
   | { type: "progress"; id: string; bytes: number; at: number }
   | { type: "created"; id: string; uploadId: string }
@@ -120,6 +124,23 @@ function update(
   return changed ? { ...state, items } : state;
 }
 
+function newItem(upload: NewUpload): UploadItem {
+  return {
+    ...upload,
+    name: nameOf(upload.path),
+    status: "queued",
+    bytesSent: 0,
+    speed: null,
+    sample: null,
+    uploadId: upload.uploadId ?? null,
+    transferred: false,
+    error: null,
+    retrying: null,
+    conflict: null,
+    finalPath: null,
+  };
+}
+
 /** Como `update`, y abre el panel: la subida necesita al usuario. */
 function reveal(
   state: UploadsState,
@@ -148,24 +169,22 @@ export function uploadsReducer(state: UploadsState, action: UploadsAction): Uplo
         ...state,
         minimized: false,
         hidden: false,
+        items: [...state.items, ...action.uploads.map(newItem)],
+      };
+    case "adopt":
+      return {
+        ...state,
+        minimized: false,
+        hidden: false,
         items: [
           ...state.items,
-          ...action.uploads.map(
-            (upload): UploadItem => ({
-              ...upload,
-              name: nameOf(upload.path),
-              status: "queued",
-              bytesSent: 0,
-              speed: null,
-              sample: null,
-              uploadId: null,
-              transferred: false,
-              error: null,
-              retrying: null,
-              conflict: null,
-              finalPath: null,
-            }),
-          ),
+          {
+            ...newItem(action.upload),
+            status: "resolving",
+            bytesSent: action.upload.size,
+            transferred: true,
+            conflict: action.conflict,
+          },
         ],
       };
     case "start":

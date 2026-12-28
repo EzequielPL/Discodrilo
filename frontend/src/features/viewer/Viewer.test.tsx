@@ -513,6 +513,14 @@ describe("Visor › texto", () => {
     expect(wrap).toHaveAttribute("aria-checked", "true");
   });
 
+  test("un archivo vacío lo dice, sin una zona en blanco", async () => {
+    setup("/s/s1/?ver=a.txt", { "GET /shares/s1/preview": { raw: new Uint8Array() } });
+    const dialog = await viewer("a.txt");
+    expect(await within(dialog).findByText("El archivo está vacío")).toBeVisible();
+    expect(within(dialog).queryByLabelText("Contenido del archivo")).toBeNull();
+    expect(within(dialog).queryByRole("switch", { name: "Ajustar líneas" })).toBeNull();
+  });
+
   test("413: demasiado grande, con descarga", async () => {
     const downloads = captureDownloads();
     setup("/s/s1/?ver=a.txt", {

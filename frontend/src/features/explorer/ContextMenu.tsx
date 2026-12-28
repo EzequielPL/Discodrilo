@@ -1,8 +1,9 @@
 import { Download, Eye, FolderInput, FolderOpen, Pencil, Trash2, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
+import { focusMenu, menuKeyDown } from "@/components/ui/menu";
 import type { Entry } from "@/types/api";
-import { menuKeyDown, type EntryAction } from "./EntryMenu";
+import type { EntryAction } from "./EntryMenu";
 
 /** Margen mínimo entre el menú y el borde de la ventana. */
 const EDGE = 8;
@@ -145,9 +146,7 @@ export function ContextMenu({ label, heading, groups, anchor, offset, onClose }:
     menu.style.transformOrigin = `${flipY ? "bottom" : "top"} ${flipX ? "right" : "left"}`;
   }, [anchor, offset]);
 
-  useEffect(() => {
-    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-  }, []);
+  useEffect(() => focusMenu(menuRef.current), []);
 
   // Si el ancla desaparece (p. ej. al recargar el listado), el menú no tiene sentido.
   useEffect(() => {

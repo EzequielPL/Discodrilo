@@ -9,8 +9,9 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useId, useRef, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
+import { focusMenu, menuKeyDown } from "@/components/ui/menu";
 import type { Entry } from "@/types/api";
 
 export type EntryAction = "open" | "select" | "download" | "rename" | "move" | "delete";
@@ -59,13 +60,7 @@ export function EntryMenu({ entry, selected, canEdit, onAction, onClose }: Entry
       : []),
   ];
 
-  useEffect(() => {
-    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-  }, []);
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    menuKeyDown(event, onClose);
-  }
+  useEffect(() => focusMenu(menuRef.current), []);
 
   return createPortal(
     <div className="fixed inset-0 z-40 flex items-end">
@@ -80,7 +75,7 @@ export function EntryMenu({ entry, selected, canEdit, onAction, onClose }: Entry
         ref={menuRef}
         role="menu"
         aria-labelledby={titleId}
-        onKeyDown={onKeyDown}
+        onKeyDown={(event) => menuKeyDown(event, onClose)}
         className="relative w-full rounded-t-lg border-t border-line bg-surface p-2 pb-4"
       >
         <p id={titleId} className="truncate px-3 py-2 text-sm font-semibold">
@@ -105,39 +100,4 @@ export function EntryMenu({ entry, selected, canEdit, onAction, onClose }: Entry
     </div>,
     document.body,
   );
-}
-
-/**
- * Teclado común de los menús de elemento: flechas (con vuelta), Inicio y Fin
- * mueven el foco entre las opciones; Escape y Tab cierran.
- */
-export function menuKeyDown(event: KeyboardEvent<HTMLElement>, onClose: () => void) {
-  const items = [
-    ...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'),
-  ];
-  const index = items.indexOf(document.activeElement as HTMLElement);
-  let next: number;
-  switch (event.key) {
-    case "ArrowDown":
-      next = (index + 1) % items.length;
-      break;
-    case "ArrowUp":
-      next = (index - 1 + items.length) % items.length;
-      break;
-    case "Home":
-      next = 0;
-      break;
-    case "End":
-      next = items.length - 1;
-      break;
-    case "Escape":
-    case "Tab":
-      event.preventDefault();
-      onClose();
-      return;
-    default:
-      return;
-  }
-  event.preventDefault();
-  items[next]?.focus();
 }

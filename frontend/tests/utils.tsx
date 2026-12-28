@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router";
+import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { AppRoutes } from "@/app/AppRoutes";
 import { createQueryClient } from "@/app/queryClient";
 import { UploadsProvider } from "@/features/transfers/UploadsProvider";
@@ -96,15 +96,26 @@ function LocationProbe() {
 /** Renderiza la app completa en `route` con un QueryClient limpio y sin reintentos. */
 export function renderApp(route: string) {
   const client = createQueryClient({ retry: false });
+  const router = createMemoryRouter(
+    [
+      {
+        path: "*",
+        element: (
+          <>
+            <AppRoutes />
+            <LocationProbe />
+          </>
+        ),
+      },
+    ],
+    { initialEntries: [route] },
+  );
   const result = render(
     <QueryClientProvider client={client}>
       <UploadsProvider>
-        <MemoryRouter initialEntries={[route]}>
-          <AppRoutes />
-          <LocationProbe />
-        </MemoryRouter>
+        <RouterProvider router={router} />
       </UploadsProvider>
     </QueryClientProvider>,
   );
-  return { ...result, client };
+  return { ...result, client, router };
 }

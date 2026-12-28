@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { Alert } from "@/components/ui/Alert";
@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/Button";
 import { SelectField, TextField } from "@/components/ui/Field";
 import { Loading, QueryError, errorMessage } from "@/components/ui/QueryState";
 import { PageHeader, Section } from "@/components/ui/Section";
-import { meKey, useCurrentUser } from "@/features/auth/session";
 import { api, isApiError } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import {
@@ -17,13 +16,8 @@ import {
   type FieldErrors,
 } from "@/lib/validation";
 import type { Role, UserDetail } from "@/types/api";
-import {
-  PermissionMatrix,
-  toPermissionList,
-  toPermissionMap,
-  type PermissionMap,
-} from "./PermissionMatrix";
-import { ROLE_LABELS, useAdminShares, userKey, usersKey } from "./queries";
+import { PermissionsEditor } from "./PermissionsEditor";
+import { ROLE_LABELS, useRefreshUser, userKey, usersKey } from "./queries";
 
 export function UserDetailPage() {
   const { id = "" } = useParams();
@@ -66,17 +60,6 @@ function UserDetail({ user }: { user: UserDetail }) {
       </div>
     </>
   );
-}
-
-/** Tras cambiar un usuario: refresca su ficha, la lista y, si es uno mismo, la sesión. */
-function useRefreshUser(userId: string) {
-  const queryClient = useQueryClient();
-  const me = useCurrentUser();
-  return (updated: UserDetail) => {
-    queryClient.setQueryData(userKey(userId), updated);
-    void queryClient.invalidateQueries({ queryKey: usersKey, exact: true });
-    if (userId === me.id) void queryClient.invalidateQueries({ queryKey: meKey, exact: true });
-  };
 }
 
 /**
@@ -178,66 +161,6 @@ function PermissionsSection({ user }: { user: UserDetail }) {
     );
   }
   return <PermissionsEditor user={user} />;
-}
-
-function PermissionsEditor({ user }: { user: UserDetail }) {
-  const shares = useAdminShares();
-  const refresh = useRefreshUser(user.id);
-  // null = lo guardado, mientras no se edite.
-  const [edited, setEdited] = useState<PermissionMap | null>(null);
-  const value = edited ?? toPermissionMap(user.permissions);
-  const [saved, setSaved] = useState(false);
-
-  const save = useMutation({
-    mutationFn: async (map: PermissionMap) => {
-      const permissions = toPermissionList(shares.data?.shares ?? [], map);
-      await api.setPermissions(user.id, permissions);
-      return permissions;
-    },
-    onSuccess: (permissions) => {
-      setSaved(true);
-      setEdited(null);
-      refresh({ ...user, permissions });
-    },
-  });
-
-  return (
-    <Section
-      title="Permisos"
-      description="Ninguno: no ve la carpeta. Ver: navegar, buscar, descargar y previsualizar. Editar: además subir, crear, renombrar, mover y borrar."
-    >
-      {shares.isPending && <Loading label="Cargando carpetas…" />}
-      {shares.isError && <QueryError error={shares.error} onRetry={() => void shares.refetch()} />}
-      {shares.isSuccess && (
-        <form
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            setSaved(false);
-            save.mutate(value);
-          }}
-          className="flex flex-col gap-4"
-        >
-          <PermissionMatrix
-            shares={shares.data.shares}
-            value={value}
-            onChange={(next) => {
-              setSaved(false);
-              setEdited(next);
-            }}
-            disabled={save.isPending}
-          />
-          {save.isError && <Alert tone="error">{errorMessage(save.error)}</Alert>}
-          {saved && <Alert tone="success">Permisos guardados.</Alert>}
-          <div>
-            <Button type="submit" pending={save.isPending} disabled={shares.data.shares.length === 0}>
-              Guardar permisos
-            </Button>
-          </div>
-        </form>
-      )}
-    </Section>
-  );
 }
 
 type PasswordField = "password" | "confirm";

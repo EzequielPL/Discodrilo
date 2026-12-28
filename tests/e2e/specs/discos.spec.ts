@@ -12,12 +12,16 @@ const GB = 1024 ** 3;
 
 /** Lo compartido: dos discos, una carpeta de uno, otra de un disco no compartido y una suelta. */
 const PLACES = [
-  { id: "disco-d", name: "Disco D", kind: "disk", mount: "Disco D", path: "", disk: null, free: 60 * GB, total: 1000 * GB },
+  { id: "disco-d", name: "Disco D", kind: "disk", mount: "Disco D", path: "", disk: null, free: 40 * GB, total: 1000 * GB },
   { id: "disco-e", name: "Disco E", kind: "disk", mount: "Disco E", path: "", disk: null, free: 742 * GB, total: 1863 * GB },
-  { id: "trabajo", name: "Trabajo", kind: "folder", mount: "Disco D", path: "Trabajo", disk: "Disco D", free: 60 * GB, total: 1000 * GB },
+  { id: "trabajo", name: "Trabajo", kind: "folder", mount: "Disco D", path: "Trabajo", disk: "Disco D", free: 40 * GB, total: 1000 * GB },
   { id: "series", name: "Series", kind: "folder", mount: "Disco F", path: "Series", disk: "Disco F", free: 300 * GB, total: 500 * GB },
   { id: "suelta", name: "Suelta", kind: "folder", mount: "Suelta", path: "", disk: null, free: null, total: null },
 ];
+
+/** La regla del servidor (ADR 0027 §104). */
+const isLow = (free: number | null, total: number | null) =>
+  free !== null && total !== null && free < 50 * GB && free < total / 10;
 
 const disk = (mount: string, free: number | null, total: number | null, rest = {}) => ({
   mount,
@@ -29,11 +33,12 @@ const disk = (mount: string, free: number | null, total: number | null, rest = {
   total_bytes: total,
   used_bytes: free !== null && total !== null ? total - free : null,
   free_bytes: free,
+  low_space: isLow(free, total),
   ...rest,
 });
 
 const MOUNTS = [
-  disk("Disco D", 60 * GB, 1000 * GB, { shared: true, folders: 1 }),
+  disk("Disco D", 40 * GB, 1000 * GB, { shared: true, folders: 1 }),
   disk("Disco E", 742 * GB, 1863 * GB, { shared: true }),
   disk("Disco F", 300 * GB, 500 * GB, { folders: 1 }),
   disk("Disco G", null, null, { read_only: true }),
@@ -50,7 +55,9 @@ async function simulate(page: Page) {
     access: "edit",
     read_only: false,
     free_bytes: free,
-    total_bytes: total,
+    // De una carpeta, el servidor no da el tamaño del disco.
+    total_bytes: kind === "disk" ? total : null,
+    low_space: isLow(free, total),
     disk,
     inside: id === "trabajo" ? { share_id: "disco-d", path: "Trabajo" } : null,
   }));
@@ -91,12 +98,12 @@ test("Inicio: discos con su barra y carpetas con su disco", async ({ page }) => 
   await expect(disks.getByRole("heading", { level: 3 })).toHaveText(["Disco D", "Disco E"]);
   await expect(disks.locator('[data-icon="disk"]')).toHaveCount(2);
   const [full, roomy] = [disks.nth(0), disks.nth(1)];
-  await expect(full).toContainText("60 GB libres de 1000 GB");
+  await expect(full).toContainText("40 GB libres de 1000 GB");
   await expect(full.getByText("Casi lleno")).toBeVisible();
   await expect(roomy).toContainText("742 GB libres de 1,8 TB");
   await expect(roomy.getByText("Casi lleno")).toHaveCount(0);
-  // El relleno es lo usado: 94 % y 60 %.
-  for (const [card, used] of [[full, 0.94], [roomy, 0.602]] as const) {
+  // El relleno es lo usado: 96 % y 60 %.
+  for (const [card, used] of [[full, 0.96], [roomy, 0.602]] as const) {
     const bar = card.getByTestId("barra-disco");
     await expect(bar).toBeVisible();
     const ratio = await bar.evaluate(
@@ -188,6 +195,8 @@ test("permisos de un usuario: lo que incluye un disco y lo que ya da", async ({ 
   await choose("Disco E", "Editar");
   await expect(item("Disco E").getByText("Incluye todas sus carpetas.")).toBeVisible();
   await expectNoOverflow(page, "permisos con avisos");
+  // Al final de la página la barra no deja ninguna opción a medio tapar.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expectNoSeriousViolations(page, "permisos con discos");
 
   // Un permiso propio mayor manda sobre el del disco.
@@ -203,6 +212,9 @@ test("Ajustes: discos montados, dónde está cada carpeta y «Quitar disco»", a
   const mounted = page.getByRole("list", { name: "Discos montados" }).getByRole("listitem");
   // Sin «Fotos E»: su espacio es el de «Disco E».
   await expect(mounted).toHaveCount(5);
+  // Casi lleno, como en Inicio; el resto, no.
+  await expect(mounted.nth(0).getByText("Casi lleno")).toBeVisible();
+  await expect(mounted.getByText("Casi lleno")).toHaveCount(1);
   await expect(mounted.nth(1)).toContainText("742 GB libres de 1,8 TB");
   await expect(mounted.nth(1)).toContainText("1,1 TB usados");
   await expect(mounted.nth(3)).toContainText(/Disco G.*Solo lectura.*Sin añadir.*Espacio desconocido/);

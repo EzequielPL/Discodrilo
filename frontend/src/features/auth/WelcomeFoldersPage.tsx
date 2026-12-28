@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from "react-router";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { FolderPicker } from "@/features/shares/FolderPicker";
+import { useDisks } from "@/features/shares/queries";
 import { AuthLayout } from "./AuthLayout";
 import { useCurrentUser } from "./session";
 
@@ -14,8 +15,13 @@ export function WelcomeFoldersPage() {
   const me = useCurrentUser();
   const navigate = useNavigate();
   const [added, setAdded] = useState<string | null>(null);
+  const admin = me.role === "admin";
+  const disks = useDisks({ enabled: admin });
+  // Cuenta también lo añadido antes de recargar o de volver a esta página.
+  const some =
+    added !== null || disks.data?.disks.some(({ shared, folders }) => shared || folders > 0);
 
-  if (me.role !== "admin") return <Navigate to="/" replace />;
+  if (!admin) return <Navigate to="/" replace />;
   return (
     <AuthLayout
       title="Elige tus carpetas"
@@ -29,7 +35,7 @@ export function WelcomeFoldersPage() {
           onAdded={(share) => setAdded(share.name)}
           secondary={
             <Button variant="secondary" onClick={() => navigate("/", { replace: true })}>
-              {added === null ? "Ahora no" : "Continuar"}
+              {some ? "Continuar" : "Ahora no"}
             </Button>
           }
         />

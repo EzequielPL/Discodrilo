@@ -12,6 +12,7 @@ const DISK: Disk = {
   total_bytes: null,
   used_bytes: null,
   free_bytes: null,
+  low_space: false,
 };
 
 const location = () => screen.getByTestId("location").textContent;
@@ -61,6 +62,20 @@ describe("Bienvenida › carpetas", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /Ya añadido/ })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     await waitFor(() => expect(location()).toBe("/"));
+  });
+
+  test.each([
+    ["un disco entero", { shared: true }],
+    ["una de sus carpetas", { folders: 1 }],
+  ])("con %s ya añadido, al volver también dice «Continuar»", async (_, extra) => {
+    mockApi({
+      "GET /me": { body: adminMe },
+      "GET /shares": { body: { shares: [] } },
+      "GET /admin/disks": { body: { disks: [{ ...DISK, ...extra }] } },
+    });
+    renderApp("/bienvenida/carpetas");
+    expect(await screen.findByRole("button", { name: "Continuar" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ahora no" })).toBeNull();
   });
 
   test("un usuario no entra", async () => {

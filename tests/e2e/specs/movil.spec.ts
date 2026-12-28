@@ -17,7 +17,7 @@ test("móvil: lista compacta, menú por elemento, pulsación larga y botón flot
 
   // Lista compacta: sin cabeceras de columna y con ordenación aparte.
   await expect(page.getByRole("columnheader")).toHaveCount(0);
-  await expect(page.getByLabel("Ordenar por")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Orden:/ })).toBeVisible();
 
   // Menú por elemento (hoja inferior) con las acciones de edición.
   await page.getByRole("button", { name: "Acciones de uno.txt" }).click();
@@ -61,7 +61,7 @@ test("móvil: lista compacta, menú por elemento, pulsación larga y botón flot
   await expect(target).toHaveAttribute("aria-selected", "false");
 });
 
-test("móvil: el menú principal es una franja de iconos sin carpetas (ADR 0027 §64)", async ({ page }) => {
+test("móvil: el menú principal es una barra al pie, sin carpetas (ADR 0027 §114)", async ({ page }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Principal" });
   await expect(nav.getByRole("link", { name: "Papelera" })).toBeVisible();
@@ -71,7 +71,7 @@ test("móvil: el menú principal es una franja de iconos sin carpetas (ADR 0027 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     viewport.width,
   );
-  // Las carpetas no están en la franja: se llega a ellas desde el mosaico del Inicio.
+  // Las carpetas no están en la barra: se llega a ellas desde el mosaico del Inicio.
   await expect(nav.getByRole("link", { name: SHARES.fotos })).toHaveCount(0);
   const home = nav.getByRole("link", { name: "Inicio" });
   await expect(home).toHaveAttribute("aria-current", "page");

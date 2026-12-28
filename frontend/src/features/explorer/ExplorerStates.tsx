@@ -89,9 +89,10 @@ export function EmptyFolder({
       >
         {EMPTY_TITLE}
       </h2>
-      <p className="mt-1 max-w-prose text-sm text-muted">
+      {/* No es un párrafo: el menú «Subir» lleva bloques dentro. */}
+      <div className="mt-1 max-w-prose text-sm text-muted">
         {compact ? "Usa «Subir» para añadir archivos" : <>Suelta archivos aquí para {upload}</>}
-      </p>
+      </div>
       {onNewFolder && (
         <>
           <p className="mt-6 text-xs text-muted">Otras formas de empezar</p>

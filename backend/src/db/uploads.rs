@@ -119,6 +119,22 @@ pub async fn count_unfinished(db: &Db, user_id: &str) -> Result<u64, sqlx::Error
     Ok(u64::try_from(count).unwrap_or(0))
 }
 
+/// Subidas sin completar de un usuario, de la más antigua a la más reciente. Sin las que
+/// se están borrando, que para su creador ya no existen.
+pub async fn unfinished(db: &Db, user_id: &str) -> Result<Vec<UploadRow>, sqlx::Error> {
+    sqlx::query(&format!(
+        "SELECT {COLUMNS} FROM uploads
+         WHERE user_id = ? AND state IN ('receiving', 'committing', 'conflict')
+         ORDER BY created_at, id"
+    ))
+    .bind(user_id)
+    .fetch_all(db.pool())
+    .await?
+    .iter()
+    .map(row_to_upload)
+    .collect()
+}
+
 pub async fn get(db: &Db, id: &str) -> Result<Option<UploadRow>, sqlx::Error> {
     sqlx::query(&format!("SELECT {COLUMNS} FROM uploads WHERE id = ?"))
         .bind(id)

@@ -1,69 +1,55 @@
-import { ChevronsUpDown, LogOut } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { ChevronsUpDown, LogOut, UserRound, type LucideIcon } from "lucide-react";
+import { Link, useMatch } from "react-router";
+import { useMenuButton } from "@/components/ui/menu";
 import { useCurrentUser } from "@/features/auth/session";
-import { menuKeyDown } from "@/features/explorer/EntryMenu";
 import { useLogout } from "./useLogout";
 
+type Props =
+  /** Al pie del menú lateral; `open`: desplegado, con el nombre y el rol. */
+  | { variant: "sidebar"; open: boolean }
+  /** Solo la inicial, en la cabecera de móvil. */
+  | { variant: "header" };
+
 /**
- * Usuario al pie del menú lateral (ADR 0027 §89): la inicial y, con el menú
- * desplegado (`open`), el nombre y el rol. Al pulsarlo abre un menú con «Cerrar
- * sesión»: encima si está desplegado y a la derecha si está contraído, donde
- * además dice de quién es la sesión. Se cierra con Escape, Tab o un clic fuera.
+ * Usuario (ADR 0027 §89 y §115): un botón con su inicial que abre un menú con «Mi
+ * cuenta» y «Cerrar sesión». En el menú lateral se abre encima si está desplegado y a la
+ * derecha si está contraído; en la cabecera de móvil, debajo. Donde el botón no dice
+ * de quién es la sesión, lo dice el menú.
  */
-export function UserMenu({ open }: { open: boolean }) {
+export function UserMenu(props: Props) {
   const me = useCurrentUser();
-  const logout = useLogout();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuId = useId();
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const { open: menuOpen, close, buttonRef, menuRef, buttonProps, menuProps } = useMenuButton();
+  const onAccount = useMatch("/cuenta") !== null;
   const role = me.role === "admin" ? "Administrador" : null;
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    function onPointerDown(event: PointerEvent) {
-      const target = event.target as Node;
-      if (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target)) {
-        setMenuOpen(false);
-      }
-    }
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [menuOpen]);
-
-  function close() {
-    setMenuOpen(false);
-    buttonRef.current?.focus();
-  }
+  const header = props.variant === "header";
+  const named = props.variant === "sidebar" && props.open;
 
   return (
-    <div className="relative shrink-0 border-t border-line p-2">
-      {/* Mismo sitio para la inicial desplegado y contraído: centrada bajo el símbolo. */}
+    <div className={header ? "relative shrink-0" : named ? "min-w-0 flex-1" : undefined}>
       <button
         ref={buttonRef}
         type="button"
-        aria-haspopup="menu"
-        aria-expanded={menuOpen}
-        aria-controls={menuOpen ? menuId : undefined}
+        {...buttonProps}
         title={me.username}
-        onClick={() => setMenuOpen((value) => !value)}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-            event.preventDefault();
-            setMenuOpen(true);
-          }
-        }}
-        className="relative flex min-h-12 w-full items-center gap-2.5 overflow-hidden rounded-sm px-2 text-left hover:bg-selection aria-expanded:bg-selection"
+        // «Mi cuenta» está dentro: marcado como los demás elementos del menú.
+        data-current={onAccount || undefined}
+        className={
+          header
+            ? "flex size-11 items-center justify-center rounded-full"
+            : // Mismo sitio para la inicial desplegado y contraído: centrada bajo el símbolo.
+              "relative flex min-h-12 w-full items-center gap-2.5 overflow-hidden rounded-sm px-2 text-left hover:bg-selection aria-expanded:bg-selection data-current:bg-selection"
+        }
       >
         <span className="sr-only">{`Usuario: ${me.username}${role ? `, ${role}` : ""}`}</span>
         <span
           aria-hidden="true"
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-control bg-surface text-sm font-semibold text-fg"
+          className={`inline-flex size-8 shrink-0 items-center justify-center rounded-full border bg-surface text-sm font-semibold ${
+            onAccount ? "border-accent text-accent" : "border-control text-fg"
+          }`}
         >
           {me.username.charAt(0).toUpperCase()}
         </span>
-        {open && (
+        {named && (
           <>
             <span aria-hidden="true" className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-sm font-medium text-fg">{me.username}</span>
@@ -76,16 +62,18 @@ export function UserMenu({ open }: { open: boolean }) {
       {menuOpen && (
         <div
           ref={menuRef}
-          id={menuId}
-          role="menu"
+          {...menuProps}
           aria-label={`Usuario: ${me.username}`}
-          onKeyDown={(event) => menuKeyDown(event, close)}
-          className={`absolute flex origin-bottom-left flex-col rounded-lg border border-line bg-surface p-1 text-sm shadow-lg transition-[opacity,scale] duration-150 ease-out starting:scale-95 starting:opacity-0 ${
-            open ? "inset-x-2 bottom-full mb-1" : "bottom-2 left-full ml-1 w-56"
+          className={`absolute z-30 flex flex-col rounded-lg border border-line bg-surface p-1 text-sm shadow-lg transition-[opacity,scale] duration-150 ease-out starting:scale-95 starting:opacity-0 ${
+            header
+              ? "top-full right-0 mt-1 w-56 origin-top-right"
+              : named
+                ? "inset-x-2 bottom-full mb-1 origin-bottom-left"
+                : "bottom-2 left-full ml-1 w-56 origin-bottom-left"
           }`}
         >
           {/* Desplegado ya se lee en el propio botón. */}
-          {!open && (
+          {!named && (
             <>
               <div aria-hidden="true" className="px-3 pt-1.5 pb-1">
                 <p className="font-medium break-all text-fg">{me.username}</p>
@@ -94,27 +82,54 @@ export function UserMenu({ open }: { open: boolean }) {
               <div role="separator" className="mx-2 my-1 h-px bg-line" />
             </>
           )}
-          <button
-            type="button"
+          <Link
+            to="/cuenta"
             role="menuitem"
             tabIndex={-1}
-            // `aria-disabled` y no `disabled`: mientras sale conserva el foco.
-            aria-disabled={logout.isPending || undefined}
-            aria-busy={logout.isPending || undefined}
-            onClick={() => {
-              if (!logout.isPending) logout.mutate();
-            }}
-            // Como las opciones del menú contextual (§80).
-            className="group flex min-h-9 items-center gap-3 rounded-sm px-3 text-left text-fg outline-offset-[-2px]! hover:bg-selection focus-visible:bg-selection aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+            aria-current={onAccount ? "page" : undefined}
+            onClick={close}
+            className={ITEM}
           >
-            <LogOut
-              aria-hidden="true"
-              className="size-4 shrink-0 text-muted group-hover:text-fg group-focus-visible:text-fg"
-            />
-            {logout.isPending ? "Saliendo…" : "Cerrar sesión"}
-          </button>
+            <ItemIcon icon={UserRound} />
+            Mi cuenta
+          </Link>
+          <LogoutItem />
         </div>
       )}
     </div>
+  );
+}
+
+// Como las opciones del menú contextual (§80); en móvil, de 44 px.
+const ITEM =
+  "group flex min-h-11 items-center gap-3 rounded-sm px-3 text-left text-fg outline-offset-[-2px]! hover:bg-selection focus-visible:bg-selection aria-disabled:cursor-not-allowed aria-disabled:opacity-60 md:min-h-9";
+
+function ItemIcon({ icon: IconComponent }: { icon: LucideIcon }) {
+  return (
+    <IconComponent
+      aria-hidden="true"
+      className="size-4 shrink-0 text-muted group-hover:text-fg group-focus-visible:text-fg"
+    />
+  );
+}
+
+function LogoutItem() {
+  const logout = useLogout();
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      tabIndex={-1}
+      // `aria-disabled` y no `disabled`: mientras sale conserva el foco.
+      aria-disabled={logout.isPending || undefined}
+      aria-busy={logout.isPending || undefined}
+      onClick={() => {
+        if (!logout.isPending) logout.mutate();
+      }}
+      className={ITEM}
+    >
+      <ItemIcon icon={LogOut} />
+      {logout.isPending ? "Saliendo…" : "Cerrar sesión"}
+    </button>
   );
 }

@@ -132,7 +132,8 @@
     la subida, se publica con ella sin preguntar otra vez.
 28. **Cerrar sesión cancela en el servidor** las subidas sin terminar de ese
     navegador, también las de pestañas ya cerradas, antes de `POST /auth/logout`. Si
-    no, ocupaban sus destinos hasta la limpieza de 24 h y nadie podía reanudarlas.
+    no, ocupaban sus destinos hasta la limpieza de 24 h (desde §30 se podrían seguir o
+    cancelar, pero quien cierra sesión no espera dejar nada pendiente).
     Espera como mucho 3 s y un fallo no impide salir.
 
 ## Precisiones: historial de subidas (2026-12-23)
@@ -150,3 +151,28 @@
     - `GET` y `DELETE /me/upload-history` solo tratan lo propio, también para el
       admin. Se conservan las 5000 últimas de cada usuario y se van con él.
     - La migración lo empieza con las completadas de las últimas 24 h.
+
+## Precisiones: subidas a medias (2026-12-27)
+
+30. **Lista de las propias sin completar**, pedida para seguirlas o cancelarlas desde
+    cualquier navegador (ADR 0027 §108). `GET /me/uploads` devuelve las `receiving`,
+    `committing` y `conflict` del usuario, de la más antigua a la más reciente, con lo
+    que ya da `GET /uploads/{id}` y dos datos más. Sin tabla ni migración.
+    - Solo las propias, también para el admin, y aunque ya no tenga permiso en la
+      carpeta: puede cancelarlas. Continuarlas lo sigue exigiendo.
+    - `active`: hay una petición en curso o la última fue hace menos de 3 s. Es
+      orientativo, para no ofrecer «seguir» lo que se está enviando desde otra pestaña;
+      quien impide escribir a la vez sigue siendo el candado de §12.
+    - `expires_at`: cuándo la borra la limpieza si nadie la continúa.
+    - Sin paginar: el cupo por usuario la limita a 1000.
+    - El servidor no compara el archivo elegido con lo ya recibido; solo conoce el
+      tamaño. La comprobación es del cliente y no protege de quien quiera mezclar dos
+      archivos suyos.
+
+## Precisiones: con qué se choca (2026-12-28)
+
+31. **`POST /shares/{id}/upload-plan` describe lo que ya está**, pedido para decidir un conflicto con
+    los dos archivos a la vista (ADR 0027 §116): `existing`, con `size` y `modified`, solo
+    en los que responde `exists`.
+    - No revela nada nuevo: el plan exige `editar`, y ese permiso ya deja listar la carpeta.
+    - Es orientativo. Al publicar se vuelve a comprobar el destino, como siempre.

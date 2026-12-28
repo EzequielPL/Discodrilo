@@ -11,7 +11,7 @@ use std::task::Poll;
 use axum::body::{Body, Bytes};
 use axum::http::StatusCode;
 use base64::Engine;
-use common::{EditFixture, Req, Resp, Session, ADMIN_PASSWORD, T0};
+use common::{EditFixture, Req, Resp, Session, ADMIN_PASSWORD, EDITOR, T0, USER_PASSWORD};
 use discodrilo::db::uploads::{self as uploads_db, UploadRow};
 use discodrilo::maintenance;
 use discodrilo::uploads::{ConflictReason, Policy, UploadState};
@@ -1222,6 +1222,13 @@ async fn upload_plan_reports_every_status_in_order() {
             .map(|(p, s)| ((*p).to_owned(), (*s).to_owned()))
             .collect::<Vec<_>>()
     );
+    // Del que ya está se dice cuánto ocupa y de cuándo es; de los demás, nada.
+    let existing = &body["files"][1]["existing"];
+    assert_eq!(existing["size"], 1);
+    assert!(existing["modified"].as_str().expect("fecha").ends_with('Z'));
+    for (index, file) in body["files"].as_array().expect("files").iter().enumerate() {
+        assert!(index == 1 || file["existing"].is_null(), "{file}");
+    }
     assert_eq!(body["total_size"], 70);
     assert!(body.get("free_space").is_some());
     #[cfg(not(unix))]
@@ -1373,6 +1380,122 @@ async fn the_history_is_paged_private_and_clearable() {
         status(&fx, &fx.editor, &running).await["state"],
         "receiving"
     );
+}
+
+// --- Subidas sin terminar ---------------------------------------------------------------------
+
+async fn unfinished(fx: &EditFixture, session: &Session) -> Vec<Value> {
+    let resp = fx
+        .app
+        .send(Req::get("/api/v1/me/uploads").session(session))
+        .await;
+    assert_eq!(resp.status, StatusCode::OK, "{}", resp.text());
+    resp.json()["uploads"].as_array().expect("subidas").clone()
+}
+
+#[tokio::test]
+async fn unfinished_uploads_are_listed_only_to_their_creator() {
+    let fx = EditFixture::new().await;
+    fx.put("ocupado.txt", b"previo");
+
+    let half = create_ok(&fx, &fx.editor, "docs/a medias.bin", "rename", 4).await;
+    send_all(&fx, &fx.editor, &half, b"ab", 2).await;
+    fx.app.advance(Duration::seconds(1));
+    let conflict = create_ok(&fx, &fx.editor, "ocupado.txt", "fail", 1).await;
+    patch(&fx, &fx.editor, &conflict, 0, b"y").await;
+    let other = create_ok(&fx, &fx.editor2, "de otro.bin", "fail", 4).await;
+    // Las completadas y las canceladas no salen.
+    create_ok(&fx, &fx.editor, "vacia.txt", "fail", 0).await;
+    let cancelled = create_ok(&fx, &fx.editor, "cancelada.bin", "fail", 4).await;
+    terminate(&fx, &fx.editor, &cancelled).await;
+
+    let mine = unfinished(&fx, &fx.editor).await;
+    assert_eq!(mine.len(), 2);
+    assert_eq!(
+        mine[0],
+        json!({
+            "id": half,
+            "share_id": fx.peliculas,
+            "path": "docs/a medias.bin",
+            "length": 4,
+            "offset": 2,
+            "state": "receiving",
+            "policy": "rename",
+            "final_path": null,
+            "conflict": null,
+            "active": true,
+            "expires_at": discodrilo::db::timestamp(T0 + Duration::hours(24)),
+        })
+    );
+    assert_eq!(mine[1]["id"], conflict);
+    assert_eq!(mine[1]["state"], "conflict");
+    assert_eq!(mine[1]["conflict"], "exists");
+    assert_eq!(mine[1]["active"], false, "espera una decisión");
+
+    // Tampoco el admin ve las de los demás.
+    let theirs = unfinished(&fx, &fx.editor2).await;
+    assert_eq!(theirs.len(), 1);
+    assert_eq!(theirs[0]["id"], other);
+    assert!(unfinished(&fx, &fx.admin).await.is_empty());
+    let resp = fx.app.send(Req::get("/api/v1/me/uploads")).await;
+    fx.app
+        .assert_error(&resp, StatusCode::UNAUTHORIZED, "UNAUTHENTICATED");
+}
+
+#[tokio::test]
+async fn an_unfinished_upload_is_active_only_while_it_is_being_sent() {
+    let fx = EditFixture::new().await;
+    let id = create_ok(&fx, &fx.editor, "a.bin", "fail", 4).await;
+    assert_eq!(unfinished(&fx, &fx.editor).await[0]["active"], true);
+    fx.app.advance(Duration::seconds(3));
+    assert_eq!(unfinished(&fx, &fx.editor).await[0]["active"], false);
+
+    // Un `PATCH` lento no anota actividad hasta que termina.
+    let guard = fx.app.state.upload_locks.try_lock(&id).expect("libre");
+    assert_eq!(unfinished(&fx, &fx.editor).await[0]["active"], true);
+    drop(guard);
+    assert_eq!(unfinished(&fx, &fx.editor).await[0]["active"], false);
+}
+
+#[tokio::test]
+async fn an_unfinished_upload_continues_from_another_session() {
+    let fx = EditFixture::new().await;
+    let id = create_ok(&fx, &fx.editor, "docs/a.bin", "fail", 4).await;
+    send_all(&fx, &fx.editor, &id, b"ab", 2).await;
+
+    let elsewhere = fx.app.login_ok(EDITOR, USER_PASSWORD).await;
+    let listed = unfinished(&fx, &elsewhere).await;
+    assert_eq!(listed[0]["id"], id);
+    assert_eq!(listed[0]["offset"], 2);
+    let resp = patch(&fx, &elsewhere, &id, 2, b"cd").await;
+    assert_eq!(resp.status, StatusCode::NO_CONTENT, "{}", resp.text());
+    assert_eq!(
+        std::fs::read(fx.disk("docs/a.bin")).expect("publicado"),
+        b"abcd"
+    );
+    assert!(unfinished(&fx, &fx.editor).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_revoked_user_still_sees_and_cancels_their_unfinished_uploads() {
+    let fx = EditFixture::new().await;
+    let id = create_ok(&fx, &fx.editor, "a.bin", "fail", 4).await;
+    let resp = fx
+        .app
+        .send(
+            Req::put(&format!(
+                "/api/v1/admin/users/{}/permissions",
+                fx.editor.user_id
+            ))
+            .session(&fx.admin)
+            .json(json!({ "permissions": [] })),
+        )
+        .await;
+    assert_eq!(resp.status, StatusCode::NO_CONTENT, "{}", resp.text());
+    assert_eq!(unfinished(&fx, &fx.editor).await[0]["id"], id);
+    let resp = terminate(&fx, &fx.editor, &id).await;
+    assert_eq!(resp.status, StatusCode::NO_CONTENT, "{}", resp.text());
+    assert!(unfinished(&fx, &fx.editor).await.is_empty());
 }
 
 // --- Limpieza a las 24 h --------------------------------------------------------------------

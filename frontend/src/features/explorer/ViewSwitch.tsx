@@ -20,7 +20,7 @@ export function ViewSwitch({
     <div
       role="radiogroup"
       aria-label="Vista"
-      className="ml-auto inline-flex h-11 shrink-0 divide-x divide-line rounded-full border border-line bg-surface"
+      className="inline-flex h-11 shrink-0 divide-x divide-line rounded-full border border-line bg-surface"
     >
       {VIEWS.map(({ value, label, icon: Icon }) => (
         <label

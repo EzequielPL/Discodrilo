@@ -8,7 +8,7 @@ import { Loading, QueryError } from "@/components/ui/QueryState";
 import { useCurrentUser } from "@/features/auth/session";
 import { explorerHref } from "@/features/explorer/paths";
 import { useFolderMenu } from "@/features/explorer/useFolderMenu";
-import { SearchButton } from "@/features/search/SearchButton";
+import { SearchField } from "@/features/search/SearchField";
 import { api } from "@/lib/api";
 import { formatBytes, plural } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
@@ -50,7 +50,7 @@ export function HomePage() {
     <>
       <div className="mb-6 flex min-h-10 items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Inicio</h1>
-        <SearchButton className="max-md:hidden" />
+        <SearchField className="max-md:hidden" />
       </div>
       {shares.isPending && <Loading />}
       {shares.isError && <QueryError error={shares.error} onRetry={() => void shares.refetch()} />}
@@ -116,14 +116,11 @@ function CardLink({ share }: { share: Share }) {
   );
 }
 
-/** Por debajo de esta parte libre, el disco está casi lleno. */
-const ALMOST_FULL = 0.1;
-
 function DiskCard({ share }: { share: Share }) {
   const { free_bytes: free, total_bytes: total } = share;
   const space =
     free !== null && total !== null && total > 0
-      ? { free, total, full: free / total < ALMOST_FULL }
+      ? { free, total, full: share.low_space }
       : null;
   return (
     <article className={`${CARD} items-center gap-4 py-4 pr-5 pl-4`}>
@@ -139,9 +136,11 @@ function DiskCard({ share }: { share: Share }) {
           <h3 className="-m-1 min-w-0 truncate p-1 text-base font-semibold" title={share.name}>
             <CardLink share={share} />
           </h3>
-          <span className="shrink-0">
-            <PermissionBadge share={share} />
-          </span>
+          {!canEditShare(share) && (
+            <span className="shrink-0">
+              <PermissionBadge share={share} />
+            </span>
+          )}
         </div>
         {space && (
           <>
@@ -172,28 +171,38 @@ function DiskCard({ share }: { share: Share }) {
 function FolderCard({ share }: { share: Share }) {
   const Icon = share.read_only ? FolderLock : Folder;
   // Quien ve lo que la contiene ya tiene allí el espacio.
-  const details = [
-    share.disk && `En ${share.disk}`,
-    !share.inside && share.free_bytes !== null && `${formatBytes(share.free_bytes)} libres`,
-  ].filter(Boolean);
+  const free = share.inside ? null : share.free_bytes;
   return (
-    <article className={`${CARD} flex-col gap-3 p-4 sm:p-5`}>
-      {/* Neutro siempre: el permiso lo dice la insignia (ADR 0027 §73). */}
+    <article className={`${CARD} items-start gap-4 p-4`}>
+      {/* Neutro siempre: si no se puede editar, lo dice la insignia (ADR 0027 §73 y §115). */}
       <span
         aria-hidden="true"
-        className="flex size-12 items-center justify-center rounded-md bg-sidebar text-muted"
+        className="flex size-12 shrink-0 items-center justify-center rounded-md bg-sidebar text-muted"
       >
         <Icon className="size-6" />
       </span>
-      <h3 className="break-words text-base font-semibold">
-        <CardLink share={share} />
-      </h3>
-      <div className="flex flex-wrap gap-2">
-        <PermissionBadge share={share} />
+      <div className="flex min-w-0 flex-1 flex-col self-center">
+        <h3 className="break-words text-base font-semibold">
+          <CardLink share={share} />
+        </h3>
+        {(share.disk || free !== null) && (
+          <p className="break-words text-sm text-muted">
+            {share.disk && `En ${share.disk}`}
+            {share.disk && free !== null && " · "}
+            {free !== null && (
+              <span className={share.low_space ? "font-semibold text-danger" : undefined}>
+                {share.low_space && "Poco espacio: "}
+                {formatBytes(free)} libres
+              </span>
+            )}
+          </p>
+        )}
+        {!canEditShare(share) && (
+          <div className="mt-2 flex">
+            <PermissionBadge share={share} />
+          </div>
+        )}
       </div>
-      {details.length > 0 && (
-        <p className="mt-auto break-words text-sm text-muted">{details.join(" · ")}</p>
-      )}
     </article>
   );
 }

@@ -37,7 +37,9 @@ use crate::auth::Principal;
 use crate::db::uploads::{self as uploads_db, UploadRow};
 use crate::db::{self, users as users_db, Db};
 use crate::error::{AppError, AppResult, ErrorCode};
-use crate::filesystem::staging::{PublishConflict, PublishPolicy, Published, Staging, TargetState};
+use crate::filesystem::staging::{
+    PublishConflict, PublishPolicy, Published, Staging, TargetFile, TargetState,
+};
 use crate::filesystem::{validate_new_name, FsError, PathError, SharePath, ShareRoot};
 use crate::permissions::Capability;
 use crate::shares::{access, ShareAccess};
@@ -59,6 +61,9 @@ pub const BODY_IDLE_TIMEOUT: StdDuration = StdDuration::from_secs(20);
 /// Subidas sin completar (`receiving`, `committing`, `conflict`, `terminating`) que
 /// puede tener a la vez un usuario.
 pub const MAX_ACTIVE_UPLOADS_PER_USER: u64 = 1000;
+/// Tiempo tras la última petición en el que una subida cuenta como en curso: entre un
+/// `PATCH` y el siguiente nadie la tiene ocupada.
+const ACTIVE_GRACE: Duration = Duration::seconds(3);
 /// Espera máxima de `DELETE` a que termine un `PATCH` en curso.
 const TERMINATE_WAIT: StdDuration = StdDuration::from_secs(10);
 /// Nombres de sistema que nunca se suben (RF-5), en minúsculas; además, `._*`.
@@ -224,6 +229,16 @@ impl From<UploadRow> for Upload {
             final_path: row.final_path,
         }
     }
+}
+
+/// Subida sin completar en la lista de su creador (ADR 0026 §30).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnfinishedUpload {
+    pub upload: Upload,
+    /// Se está enviando ahora mismo, desde este navegador o desde otro.
+    pub active: bool,
+    /// Cuándo se borra si nadie la continúa.
+    pub expires_at: String,
 }
 
 /// Destino y política leídos de `Upload-Metadata`.
@@ -413,6 +428,14 @@ impl Locks {
             locks: self.clone(),
             id: id.to_owned(),
         })
+    }
+
+    /// Si alguna petición tiene ocupada la subida.
+    fn is_locked(&self, id: &str) -> bool {
+        self.held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(id)
     }
 
     /// Espera como mucho `wait` a que la subida quede libre.
@@ -832,6 +855,26 @@ pub async fn status(state: &AppState, principal: &Principal, id: &str) -> AppRes
     Ok(owned(state, principal, id).await?.into())
 }
 
+/// Subidas sin completar del usuario (como mucho [`MAX_ACTIVE_UPLOADS_PER_USER`]), para
+/// seguirlas, decidirlas o cancelarlas desde cualquier navegador. Como en [`status`],
+/// solo las propias y aunque ya no tenga permiso.
+pub async fn unfinished(
+    state: &AppState,
+    principal: &Principal,
+) -> AppResult<Vec<UnfinishedUpload>> {
+    let recent = db::timestamp(state.clock.now() - ACTIVE_GRACE);
+    let rows = uploads_db::unfinished(&state.db, &principal.user_id).await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| UnfinishedUpload {
+            active: state.upload_locks.is_locked(&row.id)
+                || (row.state == UploadState::Receiving && row.last_activity_at > recent),
+            expires_at: row.expires_at.clone(),
+            upload: row.into(),
+        })
+        .collect())
+}
+
 // --- Terminar (DELETE) ----------------------------------------------------------------
 
 /// Borra el staging (con `terminating` anotado antes) y luego la fila, que pasa al
@@ -973,9 +1016,17 @@ impl PlanStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlannedFile {
+    pub path: String,
+    pub status: PlanStatus,
+    /// El que ya está ahí; solo con `Exists`.
+    pub existing: Option<TargetFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
     /// En el orden de la petición.
-    pub files: Vec<(String, PlanStatus)>,
+    pub files: Vec<PlannedFile>,
     /// Suma de los tamaños de las entradas `ok` y `exists`.
     pub total_size: u64,
     pub free_space: Option<u64>,
@@ -999,9 +1050,11 @@ pub async fn plan(
     let mut to_check = Vec::new();
     for (index, file) in files.iter().enumerate() {
         statuses.push(match target_path(&file.path) {
-            Err(PathRejection::Excluded) => Some(PlanStatus::Excluded),
-            Err(PathRejection::Invalid | PathRejection::System) => Some(PlanStatus::Invalid),
-            Ok(path) if active.contains(&path.to_string()) => Some(PlanStatus::InProgress),
+            Err(PathRejection::Excluded) => Some((PlanStatus::Excluded, None)),
+            Err(PathRejection::Invalid | PathRejection::System) => {
+                Some((PlanStatus::Invalid, None))
+            }
+            Ok(path) if active.contains(&path.to_string()) => Some((PlanStatus::InProgress, None)),
             Ok(path) => {
                 to_check.push((index, path));
                 None
@@ -1014,12 +1067,12 @@ pub async fn plan(
                 .into_iter()
                 .map(|(index, path)| {
                     let status = match root.plan_target(&path) {
-                        Ok(TargetState::Free) => PlanStatus::Ok,
-                        Ok(TargetState::File) => PlanStatus::Exists,
-                        Ok(TargetState::Blocked) => PlanStatus::Blocked,
+                        Ok(TargetState::Free) => (PlanStatus::Ok, None),
+                        Ok(TargetState::File(file)) => (PlanStatus::Exists, Some(file)),
+                        Ok(TargetState::Blocked) => (PlanStatus::Blocked, None),
                         Err(error) => {
                             tracing::debug!(?error, "destino no accesible en el plan");
-                            PlanStatus::Blocked
+                            (PlanStatus::Blocked, None)
                         }
                     };
                     (index, status)
@@ -1035,11 +1088,15 @@ pub async fn plan(
         .into_iter()
         .zip(statuses)
         .map(|(file, status)| {
-            let status = status.unwrap_or(PlanStatus::Blocked);
+            let (status, existing) = status.unwrap_or((PlanStatus::Blocked, None));
             if matches!(status, PlanStatus::Ok | PlanStatus::Exists) {
                 total_size = total_size.saturating_add(file.size);
             }
-            (file.path, status)
+            PlannedFile {
+                path: file.path,
+                status,
+                existing,
+            }
         })
         .collect();
     Ok(Plan {

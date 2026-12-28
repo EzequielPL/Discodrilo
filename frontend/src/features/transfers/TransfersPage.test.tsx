@@ -18,7 +18,12 @@ function entry(extra: Partial<UploadHistoryEntry> = {}): UploadHistoryEntry {
 type Routes = Parameters<typeof mockApi>[0];
 
 function setup(routes: Routes) {
-  const mock = mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: SHARES }, ...routes });
+  const mock = mockApi({
+    "GET /me": { body: userMe },
+    "GET /shares": { body: SHARES },
+    "GET /me/uploads": { body: { uploads: [] } },
+    ...routes,
+  });
   renderApp("/transferencias");
   return mock;
 }
@@ -39,7 +44,7 @@ test("historial: nombre, carpeta con enlace, tamaño y resultado de cada subida"
     },
   });
   expect(await screen.findByRole("heading", { name: "Transferencias", level: 1 })).toBeInTheDocument();
-  expect(screen.getByText("No hay subidas en curso.")).toBeInTheDocument();
+  expect(await screen.findByText("No hay subidas en curso.")).toBeInTheDocument();
   const items = within(await list()).getAllByRole("listitem");
   expect(items).toHaveLength(3);
   const [done, cancelled, abandoned] = items as [HTMLElement, HTMLElement, HTMLElement];

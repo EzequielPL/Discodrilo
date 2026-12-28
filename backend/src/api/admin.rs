@@ -293,6 +293,7 @@ pub struct DiskBody {
     total_bytes: Option<u64>,
     used_bytes: Option<u64>,
     free_bytes: Option<u64>,
+    low_space: bool,
 }
 
 #[derive(Serialize)]
@@ -318,6 +319,7 @@ pub async fn list_disks(
                 total_bytes: disk.space.map(|space| space.total),
                 used_bytes: disk.space.map(|space| space.used),
                 free_bytes: disk.space.map(|space| space.free),
+                low_space: disk.space.is_some_and(|space| space.is_low()),
             })
             .collect(),
     }))

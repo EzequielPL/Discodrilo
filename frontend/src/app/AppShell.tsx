@@ -1,7 +1,5 @@
-import { LogOut } from "lucide-react";
 import { Outlet, useMatch } from "react-router";
 import { Brand } from "@/components/ui/Brand";
-import { Button } from "@/components/ui/Button";
 import { ToastProvider } from "@/components/ui/Toast";
 import { useMobileNavigation } from "@/features/explorer/hooks";
 import { SearchButton } from "@/features/search/SearchButton";
@@ -10,7 +8,7 @@ import { UploadsPanel } from "@/features/transfers/UploadsPanel";
 import { NotificationsButton } from "@/features/updates/Notifications";
 import { UpdatesProvider } from "@/features/updates/UpdatesProvider";
 import { Sidebar } from "./Sidebar";
-import { useLogout } from "./useLogout";
+import { UserMenu } from "./UserMenu";
 
 export function AppShell() {
   const mobile = useMobileNavigation();
@@ -34,7 +32,7 @@ export function AppShell() {
               Saltar al contenido
             </a>
             {/* Escritorio: el menú ocupa todo el alto de la ventana, con la marca arriba
-                (ADR 0027 §87); en móvil es una franja bajo la barra superior (§64). */}
+                (ADR 0027 §87); en móvil es una barra al pie (§114). */}
             {!mobile && <Sidebar />}
             {/* En columna para que el explorador pueda ocupar el alto que queda
                 (la carpeta vacía de escritorio llega al pie de la ventana, §44). */}
@@ -47,11 +45,10 @@ export function AppShell() {
                   <div className="flex items-center gap-1">
                     <SearchButton />
                     <NotificationsButton variant="header" />
-                    <MobileLogout />
+                    <UserMenu variant="header" />
                   </div>
                 </header>
               )}
-              {mobile && <Sidebar />}
               <main
                 id="contenido"
                 tabIndex={-1}
@@ -61,29 +58,12 @@ export function AppShell() {
                   <Outlet />
                 </div>
               </main>
+              {mobile && <Sidebar />}
             </div>
             <UploadsPanel />
           </div>
         </SearchProvider>
       </UpdatesProvider>
     </ToastProvider>
-  );
-}
-
-/** Móvil: botón de icono de 44 × 44 px (ADR 0027 §64); en escritorio, en el menú del usuario (§89). */
-function MobileLogout() {
-  const logout = useLogout();
-  return (
-    <Button
-      variant="secondary"
-      onClick={() => logout.mutate()}
-      disabled={logout.isPending}
-      aria-busy={logout.isPending || undefined}
-      aria-label={logout.isPending ? "Saliendo…" : "Cerrar sesión"}
-      title="Cerrar sesión"
-      className="size-11 shrink-0 px-0!"
-    >
-      <LogOut aria-hidden="true" className="size-5" />
-    </Button>
   );
 }

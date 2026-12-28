@@ -31,6 +31,23 @@ describe("reducer del panel de subidas", () => {
     ]);
   });
 
+  test("una subida ya entera en el servidor entra sin archivo, aplicando la decisión", () => {
+    const upload = { id: "a", shareId: "s1", path: "Docs/a.pdf", size: 1000, uploadId: "up1" };
+    const state = run([
+      { type: "minimize", minimized: true },
+      { type: "adopt", upload: { ...upload, policy: "replace" }, conflict: "exists" },
+    ]);
+    expect(state.minimized).toBe(false);
+    expect(state.items[0]).toMatchObject({
+      name: "a.pdf",
+      status: "resolving",
+      uploadId: "up1",
+      transferred: true,
+      bytesSent: 1000,
+      conflict: "exists",
+    });
+  });
+
   test("tras el cocodrilo, el panel se abre si una subida falla o choca, o si al acabar queda algo pendiente", () => {
     const small = run([
       add,

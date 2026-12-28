@@ -11,5 +11,9 @@
   seguro y escribible; si un archivo ocupa un padre, se falla explícitamente.
 - Si el destino existe, se restaura como `nombre (restaurado)`.
 
+## Precisión (2026-12-28)
+El diálogo compara tamaño y fecha de los dos archivos, propone primero «Guardar los dos» y
+dice en «Reemplazar el que está» que se pierde para siempre (ADR 0027 §116).
+
 ## Consecuencias
 Pruebas de restauración con padres ausentes y ocupados en la fase 3.

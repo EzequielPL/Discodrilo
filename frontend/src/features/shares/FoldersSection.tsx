@@ -209,7 +209,7 @@ function RemoveDialog({
           </p>
         )}
         <p>
-          No se borra nada: se conservan los archivos, los permisos y la papelera. Para
+          No se borra nada: se conservan los archivos, los permisos y la papelera. Para{" "}
           {disk ? "recuperarlo, vuelve a añadirlo" : "recuperarla, vuelve a añadirla"}.
         </p>
         <p>Las subidas en curso a {disk ? "este disco" : "esta carpeta"} no terminarán.</p>

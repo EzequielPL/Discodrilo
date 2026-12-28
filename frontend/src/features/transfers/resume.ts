@@ -1,5 +1,11 @@
 // Reanudación tras cerrar la pestaña (ADR 0026): huellas que tus-js-client guarda.
 
+/** Id de la subida a partir de su URL (`…/api/v1/uploads/{id}`). */
+export function uploadIdFromUrl(url: string | null): string | null {
+  const match = url?.match(/\/uploads\/([^/?#]+)/);
+  return match?.[1] ? decodeURIComponent(match[1]) : null;
+}
+
 /** Huella de un archivo hacia un destino; tus la usa como clave en localStorage. */
 export function fingerprintOf(shareId: string, path: string, file: File): string {
   return `discodrilo::${shareId}::${path}::${file.size}::${file.lastModified}`;
@@ -26,20 +32,44 @@ export function forgetStored(fingerprint: string | undefined) {
   if (fingerprint) forgetByPrefix(`tus::${fingerprint}::`);
 }
 
-/** URL de las subidas sin terminar que este navegador recuerda. */
-export function storedUploadUrls(): string[] {
-  const urls: string[] = [];
+/** Subidas que este navegador recuerda, con la clave de cada una. */
+function storedUploads(): { key: string; uploadId: string }[] {
+  const uploads: { key: string; uploadId: string }[] = [];
   try {
     for (let index = 0; index < localStorage.length; index += 1) {
       const key = localStorage.key(index);
       if (!key?.startsWith("tus::discodrilo::")) continue;
       const stored = JSON.parse(localStorage.getItem(key) ?? "null") as { uploadUrl?: unknown } | null;
-      if (typeof stored?.uploadUrl === "string") urls.push(stored.uploadUrl);
+      const uploadId =
+        typeof stored?.uploadUrl === "string" ? uploadIdFromUrl(stored.uploadUrl) : null;
+      if (uploadId) uploads.push({ key, uploadId });
     }
   } catch {
     // Sin almacenamiento local (o con datos ajenos) basta con lo que haya.
   }
-  return urls;
+  return uploads;
+}
+
+/** Id de las subidas sin terminar que este navegador recuerda. */
+export function storedUploadIds(): string[] {
+  return storedUploads().map(({ uploadId }) => uploadId);
+}
+
+/** Olvida una subida por su id: la huella puede ser de un archivo que ya no se tiene a mano. */
+export function forgetStoredUpload(uploadId: string) {
+  for (const stored of storedUploads()) {
+    if (stored.uploadId === uploadId) forgetByPrefix(stored.key);
+  }
+}
+
+/**
+ * Fecha de modificación (ms) del archivo con el que se empezó la subida, si fue en este
+ * navegador: es la penúltima parte de la clave (`tus::<huella>::<n>`).
+ */
+export function storedLastModified(uploadId: string): number | null {
+  const key = storedUploads().find((stored) => stored.uploadId === uploadId)?.key;
+  const value = Number(key?.split("::").at(-2));
+  return Number.isFinite(value) ? value : null;
 }
 
 /** Olvida todas las subidas de Discodrilo guardadas en este navegador (al cerrar sesión). */

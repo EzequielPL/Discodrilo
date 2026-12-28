@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { explorerUrl, isMobile, openSearch, row, shareId } from "../support/api";
+import {
+  explorerUrl,
+  isMobile,
+  openSearch,
+  row,
+  searchButton,
+  shareId,
+  testFolder,
+} from "../support/api";
 import { expectNoSeriousViolations } from "../support/axe";
 import { SHARES, authFile } from "../support/entorno";
 
@@ -42,7 +50,7 @@ test("Ctrl+F: barra flotante, resultados con el teclado e historial tras recarga
   await expect(dialog).toHaveCount(0);
 
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Buscar", exact: true })).toBeVisible();
+  await expect(searchButton(page)).toBeVisible();
   await page.keyboard.press("Control+f");
   await dialog.getByRole("list", { name: "Búsquedas recientes" }).getByRole("button", { name: /^notas/ }).click();
   await expect(box).toHaveValue("notas");
@@ -52,14 +60,33 @@ test("Ctrl+F: barra flotante, resultados con el teclado e historial tras recarga
   await expect(dialog).toHaveCount(0);
 });
 
+test("con muchos resultados se llega al último sin que la ventana lo corte", async ({ page }, info) => {
+  const names = Array.from({ length: 30 }, (_, i) => `tope-${String(i).padStart(2, "0")}.txt`);
+  const folder = testFolder(info, "tope", Object.fromEntries(names.map((name) => [name, "x"])));
+  await page.goto(explorerUrl(await shareId(), folder.path));
+  const box = await openSearch(page);
+  await box.fill("tope-");
+  const dialog = page.getByRole("dialog", { name: "Buscar" });
+  const last = dialog.getByRole("list", { name: "Resultados" }).getByRole("listitem").last();
+  await expect(last).toBeVisible();
+  await last.scrollIntoViewIfNeeded();
+  expect(await dialog.evaluate((el) => [el.scrollTop, el.scrollHeight - el.clientHeight])).toEqual([0, 0]);
+  const panel = (await dialog.boundingBox())!;
+  const item = (await last.boundingBox())!;
+  expect(item.y + item.height).toBeLessThanOrEqual(panel.y + panel.height);
+  expect(panel.y + panel.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`Inicio: solo la lupa; abierto cabe en la ventana y pasa axe (${colorScheme})`, async ({
+  test(`Inicio: el botón de buscar; abierto cabe en la ventana y pasa axe (${colorScheme})`, async ({
     page,
   }, info) => {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await page.goto("/");
     await expect(page.getByRole("searchbox", { name: /Buscar en/ })).toHaveCount(0);
-    const button = page.getByRole("button", { name: "Buscar", exact: true });
+    const button = searchButton(page);
+    // En escritorio parece un campo y dice qué busca; en móvil, la lupa (§115).
+    await expect(button).toHaveAccessibleName(isMobile(info) ? "Buscar" : "Buscar archivos y carpetas");
     const size = (await button.boundingBox())!;
     if (isMobile(info)) expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44);
 

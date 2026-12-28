@@ -12,9 +12,11 @@ import { useToast } from "@/components/ui/Toast";
 import { explorerHref, folderText, parentPath, splitPath } from "@/features/explorer/paths";
 import { api } from "@/lib/api";
 import { formatBytes, formatDate } from "@/lib/format";
-import type { Share, UploadHistoryEntry, UploadResult } from "@/types/api";
+import type { Share, UnfinishedUpload, UploadHistoryEntry, UploadResult } from "@/types/api";
+import { ActiveElsewhere, CancelUnfinishedDialog, HalfwayUploads } from "./UnfinishedUploads";
 import { liveText, UploadList } from "./UploadList";
 import { uploadHistoryKey, useUploads } from "./UploadsProvider";
+import { useUnfinishedUploads } from "./useUnfinishedUploads";
 
 const PAGE_SIZE = 50;
 
@@ -27,13 +29,16 @@ const RESULTS: Record<UploadResult, { icon: LucideIcon; tone: string; text: stri
 
 /**
  * «Transferencias» (§7, ADR 0027 §91): lo que esta pestaña está subiendo, con las
- * mismas acciones que el panel flotante, y el historial de subidas terminadas del
- * usuario, que guarda el servidor.
+ * mismas acciones que el panel flotante, lo que quedó a medias o se sube desde otro
+ * navegador (§108) y el historial de subidas terminadas del usuario, que guarda el
+ * servidor.
  */
 export function TransfersPage() {
   const { items } = useUploads().state;
   // Las completadas pasan al historial.
   const pending = items.filter((item) => item.status !== "completed");
+  const unfinished = useUnfinishedUploads(items);
+  const [cancelling, setCancelling] = useState<UnfinishedUpload | null>(null);
   const currentId = useId();
 
   return (
@@ -47,18 +52,40 @@ export function TransfersPage() {
           <p aria-live="polite" className="sr-only">
             {liveText(items)}
           </p>
-          {pending.length === 0 ? (
+          {unfinished.loaded && pending.length === 0 && unfinished.active.length === 0 && (
             <p className="text-sm text-muted">No hay subidas en curso.</p>
-          ) : (
-            <UploadList
-              items={pending}
-              label="Subidas en curso"
-              className="rounded-lg border border-line bg-surface"
-            />
           )}
+          <div className="flex flex-col gap-3">
+            {pending.length > 0 && (
+              <UploadList
+                items={pending}
+                label="Subidas en curso"
+                className="rounded-lg border border-line bg-surface"
+              />
+            )}
+            {unfinished.active.length > 0 && (
+              <ActiveElsewhere uploads={unfinished.active} onCancel={setCancelling} />
+            )}
+          </div>
         </section>
+        {unfinished.error !== null && (
+          <div className="flex flex-col items-start gap-3">
+            <Alert tone="error">
+              No se pudo comprobar si tienes subidas a medias: {errorMessage(unfinished.error)}
+            </Alert>
+            <Button variant="secondary" onClick={unfinished.retry}>
+              Volver a comprobar
+            </Button>
+          </div>
+        )}
+        {unfinished.halfway.length > 0 && (
+          <HalfwayUploads uploads={unfinished.halfway} onCancel={setCancelling} />
+        )}
         <UploadHistory />
       </div>
+      {cancelling && (
+        <CancelUnfinishedDialog upload={cancelling} onClose={() => setCancelling(null)} />
+      )}
     </>
   );
 }

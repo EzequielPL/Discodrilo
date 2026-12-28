@@ -39,7 +39,7 @@ export function BatchSummary({
       </p>
       {failed.length > 0 && (
         <Alert tone="error">
-          No se pudieron procesar {countText(failed.length)}:
+          No se {plural(failed.length, "pudo", "pudieron")} procesar {countText(failed.length)}:
           <ul className="mt-2 flex max-h-60 list-disc flex-col gap-1 overflow-auto pl-5">
             {failed.map((result) => (
               <li key={result.path} className="break-words">

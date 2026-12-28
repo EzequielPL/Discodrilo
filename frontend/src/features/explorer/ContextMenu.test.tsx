@@ -8,6 +8,7 @@ import {
   SHARES,
   sizeVirtualizer,
   stubCompactScreen,
+  trashRequests,
 } from "../../../tests/explorer";
 import { mockApi, renderApp, userMe } from "../../../tests/utils";
 
@@ -21,12 +22,12 @@ const ROOT = [
 ];
 
 function setup(route = "/s/s1/", entries = ROOT) {
-  mockApi({
+  const mock = mockApi({
     "GET /me": { body: userMe },
     "GET /shares": { body: SHARES },
     [`GET /shares/${route.split("/")[2]}/entries`]: page(entries),
   });
-  return renderApp(route);
+  return { ...mock, ...renderApp(route) };
 }
 
 function menu() {
@@ -74,7 +75,7 @@ describe("Explorador › menú contextual", () => {
   });
 
   test("sobre una selección múltiple actúa sobre toda ella", async () => {
-    setup();
+    const { calls } = setup();
     fireEvent.click(await row("informe.pdf"));
     fireEvent.click(await row("notas.txt"), { ctrlKey: true });
 
@@ -85,13 +86,7 @@ describe("Explorador › menú contextual", () => {
 
     fireEvent.click(within(menu()).getByRole("menuitem", { name: "Eliminar" }));
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    const list = within(screen.getByRole("dialog")).getByRole("list", {
-      name: "Elementos que se eliminarán",
-    });
-    expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "informe.pdf",
-      "notas.txt",
-    ]);
+    expect(trashRequests(calls)).toEqual([["informe.pdf", "notas.txt"]]);
   });
 
   test("Mayús+F10 y la tecla Menú lo abren en la fila enfocada; Renombrar devuelve el foco", async () => {
@@ -152,7 +147,7 @@ describe("Explorador › menú contextual de la cabecera (ADR 0027 §94)", () =>
   }
 
   test("con selección actúa sobre toda ella y Escape devuelve el foco al botón", async () => {
-    setup();
+    const { calls } = setup();
     await dataRows();
     fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todos los archivos" }));
     fireEvent.click(await row("Documentos"), { ctrlKey: true });
@@ -164,10 +159,7 @@ describe("Explorador › menú contextual de la cabecera (ADR 0027 §94)", () =>
 
     fireEvent.contextMenu(sortButton());
     fireEvent.click(within(menu()).getByRole("menuitem", { name: "Eliminar" }));
-    const list = within(screen.getByRole("dialog")).getByRole("list", {
-      name: "Elementos que se eliminarán",
-    });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+    expect(trashRequests(calls)).toEqual([["Documentos", "informe.pdf", "notas.txt"]]);
   });
 
   test("sin selección es el de la carpeta: Seleccionar todo deja el foco en las filas", async () => {

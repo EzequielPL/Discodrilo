@@ -14,6 +14,7 @@ const disk = (mount: string, extra: Partial<Disk> = {}): Disk => ({
   total_bytes: null,
   used_bytes: null,
   free_bytes: null,
+  low_space: false,
   ...extra,
 });
 
@@ -52,6 +53,24 @@ describe("Ajustes › Discos", () => {
     // Sin cifras no se inventa una barra.
     expect(nas).toHaveTextContent("Espacio desconocido");
     expect(nas!.querySelector(".bg-accent")).toBeNull();
+  });
+
+  test("casi lleno: con texto y con la barra, como en Inicio", async () => {
+    const space = (total: number, free: number) => ({
+      total_bytes: total * GB,
+      used_bytes: (total - free) * GB,
+      free_bytes: free * GB,
+    });
+    const section = await setup({
+      body: { disks: [disk("Disco E", { ...space(200, 10), low_space: true }), disk("Disco F", space(4000, 200))] },
+    });
+    const list = await within(section).findByRole("list", { name: "Discos montados" });
+    const [e, f] = within(list).getAllByRole("listitem");
+    expect(within(e!).getByText("Casi lleno")).toHaveClass("text-danger");
+    expect(e!.querySelector(".bg-danger")).toHaveStyle({ width: "95%" });
+    // Queda el 5 %, pero son 200 GB.
+    expect(f).not.toHaveTextContent("Casi lleno");
+    expect(f!.querySelector(".bg-danger")).toBeNull();
   });
 
   test("una carpeta montada aparte solo sale si su disco no está", async () => {

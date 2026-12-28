@@ -31,7 +31,7 @@ export function uploadErrorMessage({ status, code, method = null }: ErrorInfo): 
     // Al crear (POST), el 409 es otra subida activa hacia el mismo destino; en las
     // demás peticiones, la subida cambió en el servidor (offset o estado).
     return method === "POST"
-      ? "Ya hay otra subida en curso hacia este destino"
+      ? "Ya hay otra subida en curso hacia este destino; si es tuya, está en Transferencias"
       : "La subida cambió en el servidor; reinténtalo";
   }
   if (status === 404) {

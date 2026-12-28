@@ -7,11 +7,12 @@ import {
   useRef,
   useState,
   type MouseEvent,
+  type ReactNode,
 } from "react";
 import { useRemPx } from "@/lib/rootScale";
 import type { Entry, SortKey, SortOrder } from "@/types/api";
 import type { MenuPoint } from "./ContextMenu";
-import { EntryGrid, headerPx, rowPx } from "./EntryGrid";
+import { EntryGrid, headerPx, rowPx, TABLE_MIN_WIDTH } from "./EntryGrid";
 import { cardLinePx, FolderCards, useCardColumns } from "./FolderCards";
 import type { FolderViewMode } from "./folderView";
 import { useEntryList, type Scrollers } from "./useEntryList";
@@ -19,9 +20,9 @@ import { useEntryList, type Scrollers } from "./useEntryList";
 /** Margen bajo la caja (el `p-6` de main) y alto mínimo de la caja, en rem. */
 const BOTTOM_GAP_REM = 1.5;
 const MIN_BOX_HEIGHT_REM = 18;
-/** Carpetas a la vista antes de «Ver las N carpetas»: dos líneas. */
+/** Carpetas a la vista antes de «Ver las N carpetas»; en tarjetas, dos líneas. */
 const SHOWN_FOLDERS = 8;
-const COMPACT_SHOWN_FOLDERS = 4;
+const COMPACT_SHOWN_CARDS = 4;
 
 interface EntryListingProps {
   folderName: string;
@@ -52,9 +53,10 @@ interface EntryListingProps {
 }
 
 /**
- * Contenido de una carpeta. En Lista, una sola tabla con las carpetas primero. En
- * Cuadrícula, las carpetas en tarjetas (las primeras, y el resto con «Ver las N
- * carpetas») y debajo la tabla, solo con los archivos.
+ * Contenido de una carpeta: primero las carpetas y debajo la tabla de archivos, cada
+ * uno en su sitio (ADR 0027 §109). La vista solo cambia las carpetas: en Lista, su
+ * propia tabla; en Cuadrícula, tarjetas. En las dos se ven las primeras, y el resto
+ * con «Ver las N carpetas» (§111).
  *
  * Desplazamiento: en escritorio, una caja que se ajusta al contenido y, si no
  * cabe, ocupa el alto que queda en la ventana con su propio scroll (cabecera de
@@ -98,15 +100,15 @@ export function EntryListing({
 
   const firstFile = entries.findIndex((entry) => entry.kind !== "dir");
   const loadedFolders = firstFile < 0 ? entries.length : firstFile;
-  const cards = view === "cuadricula" && loadedFolders > 0;
+  const hasFolders = loadedFolders > 0;
+  const cards = view === "cuadricula" && hasFolders;
 
   const [expanded, setExpanded] = useState(false);
-  const limit = compact ? COMPACT_SHOWN_FOLDERS : SHOWN_FOLDERS;
+  const limit = cards && compact ? COMPACT_SHOWN_CARDS : SHOWN_FOLDERS;
   const collapsedCount = Math.min(limit, loadedFolders);
   // No se actúa sobre una carpeta que no se ve: si una plegada queda seleccionada
   // (Ctrl+A, reordenar) o tiene que recibir el foco, se despliegan.
   if (
-    cards &&
     !expanded &&
     entries
       .slice(collapsedCount, loadedFolders)
@@ -114,16 +116,21 @@ export function EntryListing({
   ) {
     setExpanded(true);
   }
-  const shown = !cards ? 0 : expanded ? loadedFolders : collapsedCount;
-  const first = cards ? loadedFolders : 0;
-  const rows = useMemo(() => (first > 0 ? entries.slice(first) : entries), [entries, first]);
+  const shown = expanded ? loadedFolders : collapsedCount;
+  const shownFolders = useMemo(() => entries.slice(0, shown), [entries, shown]);
+  const files = useMemo(() => entries.slice(loadedFolders), [entries, loadedFolders]);
 
   const cardsRef = useRef<HTMLDivElement>(null);
   const columns = useCardColumns(cardsRef, compact, rem, cards);
 
   const list = useEntryList({
     entries,
-    layout: { cards: shown, columns, first, end: entries.length },
+    layout: {
+      cards: shown,
+      columns: cards ? columns : 1,
+      first: loadedFolders,
+      end: entries.length,
+    },
     selection,
     onSelectionChange,
     compact,
@@ -138,10 +145,9 @@ export function EntryListing({
       const height = compact
         ? window.innerHeight
         : (rootRef.current?.clientHeight ?? 0) - headerPx(rem);
-      return {
-        lines: Math.max(1, Math.floor(height / cardLinePx(rem))),
-        rows: Math.max(1, Math.floor(height / rowPx(rem, compact))),
-      };
+      const fit = (size: number) => Math.max(1, Math.floor(height / size));
+      const rows = fit(rowPx(rem, compact));
+      return { lines: cards ? fit(cardLinePx(rem)) : rows, rows };
     },
     disabledHintId,
   });
@@ -173,13 +179,15 @@ export function EntryListing({
 
   // Las carpetas van primero en las páginas: con ellas plegadas, se piden más hasta
   // que llegan archivos. `hasNextPage` ya es falso si una página ha fallado.
-  const filesPending = cards && loadedFolders === entries.length && total > folders;
+  const folded = !expanded;
+  const onlyFoldersLoaded = loadedFolders === entries.length;
+  const filesPending = onlyFoldersLoaded && total > folders;
   const loadMore = useCallback(() => {
     if (hasNextPage && !isFetchingNextPage) fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
   useEffect(() => {
-    if (filesPending && !expanded) loadMore();
-  }, [filesPending, expanded, loadMore]);
+    if (filesPending && folded) loadMore();
+  }, [filesPending, folded, loadMore]);
 
   const toggleRef = useRef<HTMLButtonElement>(null);
   function toggleExpanded() {
@@ -214,34 +222,33 @@ export function EntryListing({
     onFolderContextMenu?.(event);
   }
 
-  const showTable = rows.length > 0;
-  const showFiles = showTable || (filesPending && (isFetchingNextPage || (hasNextPage && !expanded)));
+  const showTable = files.length > 0;
+  const showFiles = showTable || (filesPending && (isFetchingNextPage || (hasNextPage && folded)));
+  /** Lo común a las carpetas, en tarjetas o en tabla, y a la tabla de archivos. */
+  const common = { selection, highlightPath, compact, rem, box, list, scrollers, onRowMenu };
+  const table = {
+    ...common,
+    onSelectionChange,
+    sort,
+    order,
+    onSort,
+    isFetchingNextPage,
+    fetchNextPage,
+    onHeaderContextMenu: onFolderContextMenu,
+  };
   const grid = showTable && (
     <EntryGrid
-      label={cards ? `Archivos de ${folderName}` : `Contenido de ${folderName}`}
-      entries={rows}
-      first={first}
-      total={cards ? total - folders : total}
-      selection={selection}
-      onSelectionChange={onSelectionChange}
-      highlightPath={highlightPath}
-      sort={sort}
-      order={order}
-      onSort={onSort}
-      compact={compact}
-      rem={rem}
-      box={box}
-      list={list}
-      scrollers={scrollers}
+      {...table}
+      label={hasFolders ? `Archivos de ${folderName}` : `Contenido de ${folderName}`}
+      content="files"
+      entries={files}
+      first={loadedFolders}
+      total={total - folders}
       hasNextPage={hasNextPage}
-      isFetchingNextPage={isFetchingNextPage}
-      fetchNextPage={fetchNextPage}
-      onRowMenu={onRowMenu}
-      onHeaderContextMenu={onFolderContextMenu}
     />
   );
   const loading = (isFetchingNextPage || (showFiles && !showTable)) && (
-    <p role="status" className={`py-3 text-sm text-muted ${cards ? "" : "px-4"}`}>
+    <p role="status" className={`py-3 text-sm text-muted ${hasFolders ? "" : "px-4"}`}>
       Cargando más elementos…
     </p>
   );
@@ -251,13 +258,13 @@ export function EntryListing({
     </span>
   );
 
-  if (!cards) {
+  if (!hasFolders) {
     return (
       <div
-        key="lista"
+        key="archivos"
         ref={attachRoot}
         onContextMenu={onContextMenu}
-        className={`relative rounded-lg border border-line bg-surface ${compact ? "" : "overflow-auto"}`}
+        className={`relative rounded-lg border border-line bg-surface ${compact ? "overflow-clip" : "@container overflow-auto"}`}
         style={compact ? undefined : { maxHeight }}
       >
         {hint}
@@ -269,33 +276,40 @@ export function EntryListing({
 
   return (
     <div
-      key="cuadricula"
+      key="secciones"
       ref={attachRoot}
       onContextMenu={onContextMenu}
-      className={`relative ${compact ? "" : "flex-1 overflow-auto"}`}
+      className={`relative ${compact ? "" : "@container flex-1 overflow-auto"}`}
       style={compact ? undefined : { maxHeight }}
     >
       {hint}
-      {/* En una ventana estrecha la tabla se desplaza a lo ancho; las tarjetas, no. */}
+      {/* Si la tabla de archivos no cabe, se desplaza a lo ancho; las carpetas, no. */}
       <section className="sticky left-0">
         <h2 className="mb-2 text-sm font-semibold text-muted">Carpetas</h2>
-        <FolderCards
-          label={`Carpetas de ${folderName}`}
-          folders={entries.slice(0, shown)}
-          total={folders}
-          expanded={expanded}
-          selection={selection}
-          highlightPath={highlightPath}
-          compact={compact}
-          columns={columns}
-          rem={rem}
-          box={box}
-          gridRef={cardsRef}
-          list={list}
-          scrollers={scrollers}
-          onRowMenu={onRowMenu}
-          loadMore={loadedFolders === entries.length ? loadMore : undefined}
-        />
+        {cards ? (
+          <FolderCards
+            {...common}
+            label={`Carpetas de ${folderName}`}
+            folders={shownFolders}
+            total={folders}
+            expanded={expanded}
+            columns={columns}
+            gridRef={cardsRef}
+            loadMore={onlyFoldersLoaded ? loadMore : undefined}
+          />
+        ) : (
+          <TableFrame compact={compact}>
+            <EntryGrid
+              {...table}
+              label={`Carpetas de ${folderName}`}
+              content="folders"
+              entries={shownFolders}
+              first={0}
+              total={folders}
+              hasNextPage={hasNextPage && onlyFoldersLoaded && !folded}
+            />
+          </TableFrame>
+        )}
         {folders > limit && (
           <button
             ref={toggleRef}
@@ -312,16 +326,41 @@ export function EntryListing({
         <section className="mt-5">
           <h2 className="mb-2 text-sm font-semibold text-muted">Archivos</h2>
           {grid && (
-            // `clip` y no `hidden`: la cabecera fija se pega a la caja de fuera.
-            <div
-              className={`overflow-clip rounded-lg border border-line bg-surface ${compact ? "" : "min-w-[41rem]"}`}
-            >
-              {grid}
+            <div className={compact ? "" : TABLE_MIN_WIDTH}>
+              <TableFrame compact={compact}>{grid}</TableFrame>
             </div>
           )}
         </section>
       )}
       {loading}
+    </div>
+  );
+}
+
+/** Marco de una de las dos tablas, con su borde inferior siempre a la vista. */
+function TableFrame({ compact, children }: { compact: boolean; children: ReactNode }) {
+  return (
+    <div>
+      {/* `clip` y no `hidden`: la cabecera fija se pega a la caja de fuera. */}
+      <div className="overflow-clip rounded-lg border border-line bg-surface">{children}</div>
+      {!compact && <TableEdge />}
+    </div>
+  );
+}
+
+/**
+ * Borde inferior de una tabla, pegado al fondo de la vista mientras quedan
+ * filas por debajo: sin él, la caja parecía cortada (ADR 0027 §107). Al llegar al final
+ * coincide con el de la tabla. La sombra, del color del fondo, tapa las esquinas.
+ */
+function TableEdge() {
+  return (
+    <div
+      aria-hidden="true"
+      data-testid="borde-tabla"
+      className="pointer-events-none sticky bottom-0 z-10 -mt-3 h-3 overflow-hidden"
+    >
+      <div className="absolute inset-x-0 bottom-0 h-6 rounded-b-lg border border-t-0 border-line shadow-[0_0_0_0.75rem_var(--color-bg)]" />
     </div>
   );
 }

@@ -11,7 +11,6 @@ import {
   stubCompactScreen,
   toasts,
 } from "../../../tests/explorer";
-import { deletePreview } from "./DeleteDialog";
 import { adminMe, apiError, mockApi, renderApp, userMe, type MockReply } from "../../../tests/utils";
 
 sizeVirtualizer();
@@ -234,6 +233,7 @@ describe("Explorador › Mover a…", () => {
     fireEvent.click(submit);
 
     expect(await within(picker).findByText("Movidos: 1. Con error: 1.")).toBeInTheDocument();
+    expect(picker).toHaveTextContent("No se pudo procesar 1 elemento:");
     expect(picker).toHaveTextContent("informe.pdf: Ya existe un elemento con ese nombre.");
     expect(posts(calls, "/shares/s1/move")[0]?.body).toEqual({
       paths: ["Documentos", "informe.pdf"],
@@ -302,89 +302,171 @@ describe("Explorador › Mover a…", () => {
 });
 
 describe("Explorador › Eliminar", () => {
-  test("lista de nombres: hasta 5 y «y N elementos más»", () => {
-    const names = (n: number) => Array.from({ length: n }, (_, i) => `f${i + 1}`);
-    expect(deletePreview(names(2))).toEqual({ shown: ["f1", "f2"], more: null });
-    expect(deletePreview(names(5))).toEqual({ shown: names(5), more: null });
-    // Con uno de más se muestra entero: no compensa «y 1 elemento más».
-    expect(deletePreview(names(6))).toEqual({ shown: names(6), more: null });
-    expect(deletePreview(names(7))).toEqual({ shown: names(5), more: "y 2 elementos más" });
-    expect(deletePreview(names(40)).more).toBe("y 35 elementos más");
-    expect(deletePreview(names(3), 1)).toEqual({ shown: ["f1"], more: "y 2 elementos más" });
-  });
+  const ENTRY_IDS: Record<string, string> = {
+    Documentos: "t1",
+    Fotos: "t2",
+    "informe.pdf": "t3",
+    "notas.txt": "t4",
+  };
 
-  test("con muchos elementos el diálogo lista los 5 primeros", async () => {
-    const many = Array.from({ length: 9 }, (_, i) => file(`doc-${i + 1}.txt`));
-    setup({ "GET /shares/s1/entries": page(many) });
-    const first = await row("doc-1.txt");
-    fireEvent.click(first);
-    fireEvent.keyDown(first, { key: "a", ctrlKey: true });
-    fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
-    expect(dialog()).toHaveAccessibleName("Eliminar 9 elementos");
-    const names = within(dialog()).getByRole("list", { name: "Elementos que se eliminarán" });
-    expect(within(names).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "doc-1.txt",
-      "doc-2.txt",
-      "doc-3.txt",
-      "doc-4.txt",
-      "doc-5.txt",
-      "y 4 elementos más",
-    ]);
-  });
-
-  test("confirmación a la papelera; un usuario no ve la opción definitiva", async () => {
-    const { calls } = setup({
-      "POST /shares/s1/trash": {
-        body: {
-          results: [
-            { path: "Documentos", ok: true, entry_id: "t1", error: null },
-            { path: "informe.pdf", ok: true, entry_id: "t2", error: null },
-          ],
-        },
+  /** Servidor con papelera: el listado deja de tener lo eliminado y lo recupera al restaurar. */
+  function withTrash(overrides: Routes = {}, content = ROOT) {
+    const trashed = new Set<string>();
+    const restores = Object.entries(ENTRY_IDS).map(([path, id]) => [
+      `POST /shares/s1/trash/${id}/restore`,
+      () => {
+        trashed.delete(path);
+        return { body: { path, renamed: false } };
       },
+    ]);
+    const mock = setup({
+      "GET /shares/s1/entries": () => page(content.filter(({ path }) => !trashed.has(path))),
+      "POST /shares/s1/trash": (init) => {
+        const { paths } = JSON.parse(String(init?.body)) as { paths: string[] };
+        for (const path of paths) trashed.add(path);
+        return {
+          body: {
+            results: paths.map((path) => ({
+              path,
+              ok: true,
+              entry_id: ENTRY_IDS[path] ?? null,
+              error: null,
+            })),
+          },
+        };
+      },
+      ...Object.fromEntries(restores),
+      ...overrides,
     });
+    return { ...mock, trashed };
+  }
+
+  const gone = (name: string) =>
+    waitFor(() => expect(screen.queryByRole("row", { name: new RegExp(name) })).toBeNull());
+
+  test("elimina sin preguntar y «Deshacer» lo devuelve, seleccionado y con el foco", async () => {
+    const { calls } = withTrash();
     fireEvent.click(await row("Documentos"));
     fireEvent.click(await row("informe.pdf"), { ctrlKey: true });
     fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    expect(dialog()).toHaveTextContent("Se moverán 2 elementos a la papelera.");
-    const names = within(dialog()).getByRole("list", { name: "Elementos que se eliminarán" });
-    expect(within(names).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "Documentos",
-      "informe.pdf",
-    ]);
-    expect(dialog()).toHaveTextContent("30 días");
-    expect(within(dialog()).queryByRole("checkbox")).not.toBeInTheDocument();
-    expect(within(dialog()).queryByText(/definitivamente/)).not.toBeInTheDocument();
-
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Mover a la papelera" }));
     expect(
       await toasts().findByText("Se movieron 2 elementos a la papelera."),
     ).toBeInTheDocument();
     const [trash] = posts(calls, "/shares/s1/trash");
     expect(trash?.body).toEqual({ paths: ["Documentos", "informe.pdf"] });
     expect(trash?.headers["X-CSRF-Token"]).toBe("csrf-luis");
-    expect(posts(calls, "/shares/s1/purge")).toHaveLength(0);
+    await gone("Documentos");
+    // El siguiente que queda recibe el foco, sin seleccionarse.
+    const notas = await row("notas.txt");
+    await waitFor(() => expect(notas).toHaveFocus());
+    expect(notas).toHaveAttribute("aria-selected", "false");
+
+    fireEvent.click(toasts().getByRole("button", { name: "Deshacer" }));
+    expect(await toasts().findByText("Se restauraron 2 elementos.")).toBeInTheDocument();
+    const documentos = await row("Documentos");
+    await waitFor(() => expect(documentos).toHaveFocus());
+    expect(documentos).toHaveAttribute("aria-selected", "true");
+    expect(await row("informe.pdf")).toHaveAttribute("aria-selected", "true");
   });
 
-  test("la tecla Supr abre el diálogo para la fila con el foco", async () => {
-    setup();
+  test("Supr elimina la fila con el foco; mantenida o repetida, no elimina más", async () => {
+    const { calls } = withTrash();
     const notas = await row("notas.txt");
     notas.focus();
     fireEvent.keyDown(notas, { key: "Delete" });
-    expect(dialog()).toHaveAccessibleName("Eliminar «notas.txt»");
-    expect(dialog()).toHaveTextContent("«notas.txt» se moverá a la papelera.");
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Cancelar" }));
-    expect(notas).toHaveFocus();
+    fireEvent.keyDown(notas, { key: "Delete", repeat: true });
+    fireEvent.keyDown(notas, { key: "Delete" });
+    expect(
+      await toasts().findByText("«notas.txt» se movió a la papelera."),
+    ).toBeInTheDocument();
+    await gone("notas.txt");
+    // Era el último: el foco va al anterior.
+    const informe = await row("informe.pdf");
+    await waitFor(() => expect(informe).toHaveFocus());
+    fireEvent.keyDown(informe, { key: "Delete", repeat: true });
+    expect(posts(calls, "/shares/s1/trash")).toHaveLength(1);
   });
 
-  test("admin: la opción definitiva llama a purge y muestra el resumen parcial", async () => {
-    const { calls } = setup(
+  test("con el foco en una casilla, Supr elimina lo marcado y nada si no hay nada marcado", async () => {
+    const { calls } = withTrash();
+    const box = within(await row("notas.txt")).getByRole("checkbox");
+    box.focus();
+    fireEvent.keyDown(box, { key: "Delete" });
+    fireEvent.click(box);
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+    fireEvent.keyDown(box, { key: "Delete", repeat: true });
+    expect(posts(calls, "/shares/s1/trash")).toHaveLength(0);
+    fireEvent.keyDown(box, { key: "Delete" });
+    await gone("notas.txt");
+    expect(posts(calls, "/shares/s1/trash").map((call) => call.body)).toEqual([
+      { paths: ["notas.txt"] },
+    ]);
+  });
+
+  test("con el foco en una casilla, F2 renombra lo marcado y Ctrl+A marca todo", async () => {
+    withTrash();
+    const box = within(await row("notas.txt")).getByRole("checkbox");
+    box.focus();
+    fireEvent.keyDown(box, { key: "a", ctrlKey: true });
+    expect(await row("informe.pdf")).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(box, { key: "Escape" });
+    fireEvent.click(box);
+    fireEvent.keyDown(box, { key: "F2" });
+    expect(screen.getByRole("textbox", { name: "Nuevo nombre" })).toHaveValue("notas.txt");
+  });
+
+  test("si no queda nada, el foco va al aviso de carpeta vacía", async () => {
+    withTrash({}, [file("notas.txt")]);
+    const notas = await row("notas.txt");
+    notas.focus();
+    fireEvent.keyDown(notas, { key: "Delete" });
+    const empty = await screen.findByRole("heading", { name: "Esta carpeta está vacía" });
+    await waitFor(() => expect(empty).toHaveFocus());
+  });
+
+  test("al deshacer dice con qué nombre volvió o por qué no pudo", async () => {
+    withTrash({
+      "POST /shares/s1/trash/t4/restore": {
+        body: { path: "notas (restaurado).txt", renamed: true },
+      },
+      "POST /shares/s1/trash/t3/restore": apiError(507, "INSUFFICIENT_STORAGE", "No queda espacio."),
+    });
+    const undo = async (name: string) => {
+      const target = await row(name);
+      target.focus();
+      fireEvent.keyDown(target, { key: "Delete" });
+      const message = await toasts().findByText(`«${name}» se movió a la papelera.`);
+      fireEvent.click(
+        within(message.closest<HTMLElement>(".pointer-events-auto")!).getByRole("button", {
+          name: "Deshacer",
+        }),
+      );
+    };
+    await undo("notas.txt");
+    expect(
+      await toasts().findByText(
+        "Se restauró «notas.txt» como «notas (restaurado).txt»: ya había otro con ese nombre.",
+      ),
+    ).toBeInTheDocument();
+    await undo("informe.pdf");
+    expect(
+      await toasts("assertive").findByText(
+        "No se pudo restaurar «informe.pdf»: No queda espacio.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  test("si algo no se pudo eliminar, un diálogo dice qué y por qué, y deja deshacer el resto", async () => {
+    const { calls } = withTrash(
       {
-        "POST /shares/s1/purge": {
+        "POST /shares/s1/trash": {
           body: {
             results: [
-              { path: "Fotos", ok: true, entry_id: null, error: null },
+              { path: "Fotos", ok: true, entry_id: "t2", error: null },
               {
                 path: "notas.txt",
                 ok: false,
@@ -395,38 +477,38 @@ describe("Explorador › Eliminar", () => {
           },
         },
       },
-      { me: adminMe },
     );
     fireEvent.click(await row("Fotos"));
     fireEvent.click(await row("notas.txt"), { ctrlKey: true });
     fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
-
-    const option = within(dialog()).getByRole("checkbox", {
-      name: "Eliminar definitivamente (no se puede deshacer)",
-    });
-    expect(option).not.toBeChecked();
-    fireEvent.click(option);
-    expect(dialog()).toHaveTextContent("Se eliminarán definitivamente 2 elementos.");
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Eliminar definitivamente" }));
-
-    expect(
-      await within(dialog()).findByText("Eliminados definitivamente: 1. Con error: 1."),
-    ).toBeInTheDocument();
-    expect(dialog()).toHaveTextContent("notas.txt: Sin permiso de escritura.");
-    expect(posts(calls, "/shares/s1/purge")[0]?.body).toEqual({ paths: ["Fotos", "notas.txt"] });
-    expect(posts(calls, "/shares/s1/trash")).toHaveLength(0);
+    const result = await screen.findByRole("dialog", { name: "Resultado del borrado" });
+    expect(result).toHaveTextContent("Enviados a la papelera: 1. Con error: 1.");
+    expect(result).toHaveTextContent("notas.txt: Sin permiso de escritura.");
+    fireEvent.click(within(result).getByRole("button", { name: "Deshacer" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await toasts().findByText("Se restauró «Fotos».")).toBeInTheDocument();
+    expect(posts(calls, "/shares/s1/trash/t2/restore")).toHaveLength(1);
   });
 
-  test("error de toda la petición (507) se muestra en el diálogo", async () => {
-    setup({
+  test("si falla toda la petición (507), se avisa y no cambia nada", async () => {
+    withTrash({
       "POST /shares/s1/trash": apiError(507, "INSUFFICIENT_STORAGE", "No queda espacio en disco."),
     });
+    const notas = await row("notas.txt");
+    fireEvent.click(notas);
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
+    expect(
+      await toasts("assertive").findByText("No queda espacio en disco."),
+    ).toBeInTheDocument();
+    expect(notas).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("tampoco un administrador puede eliminar definitivamente desde aquí", async () => {
+    const { calls } = withTrash({ "GET /me": { body: adminMe } });
     fireEvent.click(await row("notas.txt"));
     fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Mover a la papelera" }));
-    expect(await within(dialog()).findByRole("alert")).toHaveTextContent(
-      "No queda espacio en disco.",
-    );
+    await gone("notas.txt");
+    expect(posts(calls, "/shares/s1/purge")).toHaveLength(0);
   });
 });
 
@@ -524,7 +606,11 @@ describe("Explorador › móvil", () => {
   });
 
   test("la barra de selección mueve y elimina", async () => {
-    setup();
+    setup({
+      "POST /shares/s1/trash": {
+        body: { results: [{ path: "notas.txt", ok: true, entry_id: "t4", error: null }] },
+      },
+    });
     const notas = await row("notas.txt");
     fireEvent.click(within(notas).getByRole("checkbox"));
     const bar = screen.getByRole("region", { name: "Selección" });
@@ -543,11 +629,14 @@ describe("Explorador › móvil", () => {
     // En móvil no hay acciones de selección en la barra superior.
     expect(screen.queryByRole("group", { name: "Selección" })).not.toBeInTheDocument();
     expect(within(bar).getByRole("button", { name: "Renombrar" })).toBeEnabled();
-    fireEvent.click(within(bar).getByRole("button", { name: "Eliminar" }));
-    expect(dialog()).toHaveAccessibleName("Eliminar «notas.txt»");
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Cancelar" }));
     fireEvent.click(within(bar).getByRole("button", { name: "Mover" }));
     expect(dialog()).toHaveAccessibleName("Mover «notas.txt»");
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(within(bar).getByRole("button", { name: "Eliminar" }));
+    expect(
+      await toasts().findByText("«notas.txt» se movió a la papelera."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Selección" })).not.toBeInTheDocument();
   });
 
   test("al crear una carpeta no se selecciona: se enfoca y se resalta un momento", async () => {

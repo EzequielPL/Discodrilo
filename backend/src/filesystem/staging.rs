@@ -18,6 +18,7 @@ use std::time::SystemTime;
 
 use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
 use cap_std::fs::{Dir, OpenOptions};
+use time::OffsetDateTime;
 use tokio::io::AsyncWriteExt;
 
 use super::mutate::{
@@ -73,13 +74,20 @@ pub enum Published {
     Conflict(PublishConflict),
 }
 
+/// Archivo que ya ocupa un destino, para compararlo con el que se sube.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TargetFile {
+    pub size: u64,
+    pub modified: Option<OffsetDateTime>,
+}
+
 /// Estado del destino de una subida, sin seguir symlinks (plan de subida).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetState {
     /// No existe (los padres que falten se crearán).
     Free,
     /// Existe un archivo regular con ese nombre.
-    File,
+    File(TargetFile),
     /// Es una carpeta, un symlink u otra cosa, o un padre no es una carpeta real.
     Blocked,
 }
@@ -264,7 +272,13 @@ impl ShareRoot {
             };
         }
         match dir.symlink_metadata(name) {
-            Ok(metadata) if metadata.is_file() => Ok(TargetState::File),
+            Ok(metadata) if metadata.is_file() => Ok(TargetState::File(TargetFile {
+                size: metadata.len(),
+                modified: metadata
+                    .modified()
+                    .ok()
+                    .map(|time| OffsetDateTime::from(time.into_std())),
+            })),
             Ok(_) => Ok(TargetState::Blocked),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(TargetState::Free),
             Err(error) => Err(error.into()),
@@ -599,10 +613,13 @@ mod tests {
             root.plan_target(&path("docs/a.txt/b.txt")).expect("plan"),
             TargetState::Blocked
         );
-        assert_eq!(
+        assert!(matches!(
             root.plan_target(&path("docs/a.txt")).expect("plan"),
-            TargetState::File
-        );
+            TargetState::File(TargetFile {
+                modified: Some(_),
+                ..
+            })
+        ));
         assert_eq!(
             root.plan_target(&path("docs")).expect("plan"),
             TargetState::Blocked

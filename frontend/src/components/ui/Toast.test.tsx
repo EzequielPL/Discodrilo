@@ -1,5 +1,5 @@
 import { act, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
-import { TOAST_DURATION, TOAST_EXIT, ToastProvider, useToast } from "./Toast";
+import { TOAST_ACTION_DURATION, TOAST_DURATION, TOAST_EXIT, ToastProvider, useToast } from "./Toast";
 
 const onAction = vi.fn();
 
@@ -130,10 +130,26 @@ describe("el tiempo se detiene y sigue por donde iba", () => {
   });
 });
 
-test("la acción se ejecuta y cierra el aviso", () => {
+test("con una acción se queda más tiempo", () => {
   vi.useFakeTimers();
   const { polite } = renderToasts();
   fireEvent.click(screen.getByRole("button", { name: "info" }));
+  expect(within(polite).getByTestId("toast-tiempo").style.animationDuration).toBe(
+    `${TOAST_ACTION_DURATION}ms`,
+  );
+  advance(TOAST_ACTION_DURATION - 1);
+  advance(TOAST_EXIT);
+  expect(polite).toHaveTextContent("Hay algo nuevo.");
+  advance(1);
+  advance(TOAST_EXIT);
+  expect(polite).toBeEmptyDOMElement();
+});
+
+test("la acción se ejecuta una vez, aunque se pulse dos, y cierra el aviso", () => {
+  vi.useFakeTimers();
+  const { polite } = renderToasts();
+  fireEvent.click(screen.getByRole("button", { name: "info" }));
+  fireEvent.click(within(polite).getByRole("button", { name: "Ver" }));
   fireEvent.click(within(polite).getByRole("button", { name: "Ver" }));
   expect(onAction).toHaveBeenCalledOnce();
   advance(TOAST_EXIT);

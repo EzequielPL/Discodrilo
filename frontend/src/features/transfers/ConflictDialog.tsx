@@ -1,13 +1,14 @@
+import { Ban, Copy, RefreshCw, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
-import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
-import type { Candidate } from "./plan";
+import { formatBytes, formatDatePair, formatDay } from "@/lib/format";
+import type { Conflict } from "./plan";
 
 export type ConflictChoice = "replace" | "rename" | "skip";
 
 interface ConflictDialogProps {
-  conflicts: Candidate[];
+  conflicts: Conflict[];
   /** Nombre del share, para nombrar la carpeta raíz. */
   shareName: string;
   /** Decisión por archivo, en el mismo orden que `conflicts`. */
@@ -27,10 +28,75 @@ export function renamedExample(name: string): string {
   return `${name.slice(0, dot)} (1)${name.slice(dot)}`;
 }
 
+/** Tamaño y fecha de los dos archivos, que es lo que hace falta para elegir. */
+function Comparison({ conflict, place }: { conflict: Conflict; place: string }) {
+  const { file, existing } = conflict;
+  if (!existing) {
+    return <p className="text-sm wrap-anywhere">En «{place}» ya hay un archivo con este nombre.</p>;
+  }
+  const uploaded = new Date(file.lastModified);
+  const [there, mine] = existing.modified
+    ? formatDatePair(new Date(existing.modified), uploaded)
+    : [null, formatDay(uploaded.toISOString())];
+  const box = "min-w-0 rounded-md border border-line bg-bg px-3 py-2";
+  const label = "text-xs text-muted wrap-anywhere";
+  return (
+    <dl className="grid grid-cols-2 gap-2 text-sm">
+      <div className={box}>
+        <dt className={label}>Ya está en «{place}»</dt>
+        <dd>{[formatBytes(existing.size), there].filter(Boolean).join(" · ")}</dd>
+      </div>
+      <div className={box}>
+        <dt className={label}>El que subes</dt>
+        <dd>
+          {formatBytes(file.size)} · {mine}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+const TONES = {
+  main: "border-accent bg-selection text-accent hover:border-accent-strong",
+  plain: "border-line text-fg hover:bg-selection",
+  danger: "border-line text-danger hover:border-danger hover:bg-danger-soft",
+};
+
+interface OptionProps {
+  icon: LucideIcon;
+  label: string;
+  /** Qué pasará si se elige. */
+  effect: string;
+  tone: keyof typeof TONES;
+  autoFocus?: boolean;
+  onClick: () => void;
+}
+
+/** Una salida del conflicto: el botón entero, con lo que pasará debajo del nombre. */
+function Option({ icon: Icon, label, effect, tone, autoFocus, onClick }: OptionProps) {
+  return (
+    <button
+      type="button"
+      autoFocus={autoFocus}
+      data-autofocus={autoFocus || undefined}
+      // El segundo clic de un doble clic caería en el conflicto siguiente, sin haberlo visto.
+      onClick={(event) => event.detail <= 1 && onClick()}
+      className={`flex items-center gap-4 rounded-md border px-4 py-3 text-left transition-colors duration-150 ${TONES[tone]}`}
+    >
+      <Icon aria-hidden="true" className="size-5 shrink-0" />
+      <span className="min-w-0">
+        <span className="block font-semibold">{label}</span>{" "}
+        <span className="block text-sm text-muted wrap-anywhere">{effect}</span>
+      </span>
+    </button>
+  );
+}
+
 /**
- * Diálogo de conflicto (§7): un archivo cada vez con Reemplazar / Renombrar /
- * Omitir y «Aplicar a todos» para los que quedan. Reemplazar advierte de que el
- * anterior se pierde sin pasar por la papelera (ADR 0008). Escape cancela la subida.
+ * Diálogo de conflicto (§7, ADR 0027 §116): un archivo cada vez, con los dos comparados
+ * y tres salidas que dicen lo que pasará, y «Aplicar a todos» para los que quedan. La
+ * primera y con el foco es la que no pierde nada: reemplazar no pasa por la papelera
+ * (ADR 0008). Escape cancela la subida.
  */
 export function ConflictDialog({ conflicts, shareName, onDone, onCancel }: ConflictDialogProps) {
   const [choices, setChoices] = useState<ConflictChoice[]>([]);
@@ -57,26 +123,9 @@ export function ConflictDialog({ conflicts, shareName, onDone, onCancel }: Confl
           Conflicto {index + 1} de {conflicts.length}
         </p>
       )}
-      <p className="break-words text-sm">
-        En «{folder || shareName}» ya hay un archivo con este nombre. ¿Qué quieres hacer?
-      </p>
-      <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted">
-        <li>
-          <strong className="text-fg">Reemplazar</strong>: sustituye el archivo existente.
-        </li>
-        <li className="break-words">
-          <strong className="text-fg">Renombrar</strong>: guarda la subida con un nombre libre,
-          como «{renamedExample(name)}».
-        </li>
-        <li>
-          <strong className="text-fg">Omitir</strong>: no sube este archivo.
-        </li>
-      </ul>
-      <Alert tone="warning">
-        Al reemplazar, el archivo anterior se pierde: no se guarda en la papelera.
-      </Alert>
+      <Comparison conflict={current} place={folder || shareName} />
       {remaining > 1 && (
-        <div className="flex items-center gap-2 text-sm">
+        <label htmlFor={checkboxId} className="flex min-h-11 items-center gap-2 text-sm sm:min-h-0">
           <input
             id={checkboxId}
             type="checkbox"
@@ -84,24 +133,37 @@ export function ConflictDialog({ conflicts, shareName, onDone, onCancel }: Confl
             onChange={(event) => setApplyAll(event.target.checked)}
             className="size-4 accent-accent"
           />
-          <label htmlFor={checkboxId}>Aplicar a todos ({remaining} conflictos)</label>
-        </div>
+          Aplicar a todos ({remaining} conflictos)
+        </label>
       )}
-      {/* La clave reinicia el foco en «Renombrar» al pasar al siguiente conflicto. */}
-      <div key={index} className="flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" onClick={onCancel}>
-          Cancelar subida
-        </Button>
-        <Button variant="secondary" onClick={() => choose("skip")}>
-          Omitir
-        </Button>
-        <Button variant="secondary" onClick={() => choose("rename")} autoFocus>
-          Renombrar
-        </Button>
-        <Button variant="danger" onClick={() => choose("replace")}>
-          Reemplazar
-        </Button>
+      {/* La clave devuelve el foco a la primera opción al pasar al siguiente conflicto. */}
+      <div key={index} className="flex flex-col gap-2">
+        <Option
+          icon={Copy}
+          label="Guardar los dos"
+          effect={`El nuevo se llamará «${renamedExample(name)}».`}
+          tone="main"
+          autoFocus
+          onClick={() => choose("rename")}
+        />
+        <Option
+          icon={Ban}
+          label="No subirlo"
+          effect="Se queda el que ya está."
+          tone="plain"
+          onClick={() => choose("skip")}
+        />
+        <Option
+          icon={RefreshCw}
+          label="Reemplazar el que está"
+          effect="Se pierde para siempre: no pasa por la papelera."
+          tone="danger"
+          onClick={() => choose("replace")}
+        />
       </div>
+      <Button variant="ghost" className="self-end" onClick={onCancel}>
+        Cancelar subida
+      </Button>
     </Dialog>
   );
 }

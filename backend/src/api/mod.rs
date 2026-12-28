@@ -129,6 +129,7 @@ pub fn router(state: AppState) -> Router<AppState> {
                 .layer(middleware::from_fn(uploads::tus_layer)),
         )
         .route("/uploads/{upload_id}/finish", post(uploads::finish))
+        .route("/me/uploads", get(uploads::list_unfinished))
         .route(
             "/me/upload-history",
             get(uploads::list_history).delete(uploads::clear_history),

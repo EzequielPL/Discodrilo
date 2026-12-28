@@ -48,7 +48,7 @@ describe("RequireAuth", () => {
     expect(await screen.findByRole("heading", { name: "Sin permiso" })).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Principal" });
     expect(nav).not.toHaveTextContent("Usuarios");
-    expect(nav).toHaveTextContent("Mi cuenta");
+    expect(nav).toHaveTextContent("Transferencias");
   });
 
   test("ruta desconocida muestra la página 404", async () => {

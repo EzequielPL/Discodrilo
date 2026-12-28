@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { BrowserRouter } from "react-router";
+import { createBrowserRouter, RouterProvider } from "react-router";
+import { CrashPage } from "@/features/errors/CrashPage";
 import { blockStrayFileDrops } from "@/features/transfers/fileDrop";
 import { UploadsProvider } from "@/features/transfers/UploadsProvider";
 import { blockNativeContextMenu } from "@/lib/nativeContextMenu";
@@ -8,6 +9,11 @@ import { AppRoutes } from "./AppRoutes";
 import { createQueryClient } from "./queryClient";
 
 const queryClient = createQueryClient();
+// Router de datos, aunque no se usen sus cargas: es el que deja avisar al salir de una
+// página con cambios sin guardar (`useBlocker`, ADR 0027 §112), también con «Atrás».
+const router = createBrowserRouter([
+  { path: "*", element: <AppRoutes />, errorElement: <CrashPage /> },
+]);
 
 export function App() {
   // Soltar archivos donde no se puede subir no debe abrirlos en el navegador (§52).
@@ -18,9 +24,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       {/* Las subidas viven por encima del router: navegar no las interrumpe (ADR 0004). */}
       <UploadsProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
+        <RouterProvider router={router} />
       </UploadsProvider>
     </QueryClientProvider>
   );

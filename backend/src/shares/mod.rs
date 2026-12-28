@@ -126,6 +126,8 @@ pub struct VisibleShare {
     pub free_bytes: Option<u64>,
     /// Solo de un disco: el de una carpeta no dice cuánto ocupa ella.
     pub total_bytes: Option<u64>,
+    /// Queda poco en su disco. Se dice también de una carpeta, sin dar el tamaño.
+    pub low_space: bool,
     /// Montaje del disco en el que está. `None` si es un disco o no se sabe.
     pub disk: Option<String>,
     pub inside: Option<Inside>,
@@ -185,6 +187,7 @@ pub async fn list_for(state: &AppState, principal: &Principal) -> AppResult<Vec<
             total_bytes: space
                 .filter(|_| share.kind() == ShareKind::Disk)
                 .map(|space| space.total),
+            low_space: space.is_some_and(|space| space.is_low()),
             disk: registry
                 .disk_of(&share.location, &share.mount)
                 .map(|disk| disk.name.clone()),

@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/ui/Section";
 import { useToast } from "@/components/ui/Toast";
 import { useCurrentUser } from "@/features/auth/session";
 import { countText } from "@/features/explorer/BatchSummary";
+import { iconKindByName } from "@/features/explorer/describe";
 import { folderText, splitPath } from "@/features/explorer/paths";
 import { api, ApiError, NetworkError } from "@/lib/api";
 import { formatDate } from "@/lib/format";
@@ -322,7 +323,7 @@ function IrreversibleAlert() {
   );
 }
 
-const KIND_ICON = { file: "file", dir: "folder", symlink: "link" } as const;
+const KIND_ICON = { dir: "folder", symlink: "link" } as const;
 const KIND_LABEL = { file: "Archivo", dir: "Carpeta", symlink: "Enlace" };
 
 function TrashItem({
@@ -345,7 +346,10 @@ function TrashItem({
     <li className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-3 sm:flex-row sm:items-center sm:gap-4 sm:px-4">
       <div className="flex min-w-0 flex-1 items-start gap-3">
         {/* Como en el explorador: todos en `muted` (ADR 0027 §73, sustituye §72). */}
-        <FileIcon name={KIND_ICON[entry.kind] ?? "file"} className="mt-0.5 size-5" />
+        <FileIcon
+          name={entry.kind === "file" ? iconKindByName(entry.name) : (KIND_ICON[entry.kind] ?? "file")}
+          className="mt-0.5 size-5"
+        />
         <div className="min-w-0 flex-1">
           <p className="break-words font-medium">
             {entry.name}

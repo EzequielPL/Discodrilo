@@ -16,25 +16,24 @@ import type { UpdateStatus } from "@/types/api";
 import { useUpdatesUi } from "./context";
 import { useUpdates } from "./queries";
 
-type Props =
-  /** Un elemento más del menú lateral; `open`: desplegado, con su texto. */
-  | { variant: "sidebar"; open: boolean; className: string }
-  /** Botón de icono en la cabecera de móvil. */
-  | { variant: "header" };
+interface Props {
+  /** Al pie del menú lateral, junto al usuario, o en la cabecera de móvil. */
+  variant: "sidebar" | "header";
+}
 
 /**
- * «Notificaciones» (ADR 0031): abre un panel junto al menú o, en móvil, bajo la
- * cabecera. Por ahora solo avisa de versiones nuevas, que son cosa del admin.
+ * «Notificaciones» (ADR 0031): botón de icono que abre un panel junto al menú o, en
+ * móvil, bajo la cabecera. Por ahora solo avisa de versiones nuevas, que son cosa del
+ * admin.
  */
-export function NotificationsButton(props: Props) {
+export function NotificationsButton({ variant }: Props) {
   const me = useCurrentUser();
   const { unread, panelOpen, setPanelOpen } = useUpdatesUi();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   if (me.role !== "admin") return null;
 
-  const sidebar = props.variant === "sidebar";
-  const labelled = sidebar && props.open;
+  const sidebar = variant === "sidebar";
   return (
     <>
       <button
@@ -43,21 +42,19 @@ export function NotificationsButton(props: Props) {
         aria-haspopup="dialog"
         aria-expanded={panelOpen}
         aria-controls={panelOpen ? panelId : undefined}
-        title={labelled ? undefined : "Notificaciones"}
+        title="Notificaciones"
         onClick={() => setPanelOpen(!panelOpen)}
         className={
           sidebar
-            ? `${props.className} aria-expanded:bg-selection`
-            : buttonClass("secondary", "relative size-11 shrink-0 px-0!")
+            ? "relative inline-flex size-10 shrink-0 items-center justify-center self-center rounded-sm text-fg hover:bg-selection aria-expanded:bg-selection"
+            : buttonClass("ghost", "relative size-11 shrink-0 rounded-full! px-0!")
         }
       >
         <Bell aria-hidden="true" className={`shrink-0 ${sidebar ? "size-4" : "size-5"}`} />
-        <span className={labelled ? "min-w-0 flex-1 truncate" : "sr-only"}>Notificaciones</span>
+        <span className="sr-only">Notificaciones</span>
         {unread && (
-          // Como el contador de Transferencias: contraído, sobre la esquina del icono.
-          <span
-            className={`inline-flex min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-xs font-semibold text-on-accent tabular-nums ${labelled ? "" : "absolute top-0 right-0"}`}
-          >
+          // Sobre la esquina del icono, como el contador de Transferencias.
+          <span className="absolute top-0 right-0 inline-flex min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-xs font-semibold text-on-accent tabular-nums">
             1<span className="sr-only"> nueva</span>
           </span>
         )}

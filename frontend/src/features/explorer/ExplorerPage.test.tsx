@@ -10,6 +10,7 @@ import {
   row,
   SHARES,
   sizeVirtualizer,
+  trashRequests,
 } from "../../../tests/explorer";
 import { apiError, mockApi, renderApp, userMe, type MockReply } from "../../../tests/utils";
 
@@ -17,7 +18,7 @@ sizeVirtualizer();
 // La vista elegida se guarda en el navegador: cada prueba empieza en Cuadrícula.
 beforeEach(() => localStorage.clear());
 
-/** Vista de lista: una sola tabla, también con las carpetas. */
+/** Vista de lista: las carpetas en su propia tabla, sobre la de archivos. */
 function listView() {
   localStorage.setItem("discodrilo:vista-carpetas", "lista");
 }
@@ -69,7 +70,10 @@ describe("Explorador › listado", () => {
     listView();
     const { calls } = setup();
     const rows = await dataRows();
-    expect(rows.map((item) => within(item).getAllByRole("gridcell")[1]?.textContent)).toEqual([
+    // Las carpetas no llevan casilla: su nombre es la primera celda.
+    const nameOf = (item: HTMLElement, i: number) =>
+      within(item).getAllByRole("gridcell")[i < 2 ? 0 : 1]?.textContent;
+    expect(rows.map(nameOf)).toEqual([
       "Documentos",
       "Fotos",
       "informe.pdf",
@@ -77,8 +81,7 @@ describe("Explorador › listado", () => {
       "enlace-roto",
     ]);
     const [documentos, , informe, notas, roto] = rows;
-    expect(documentos).toHaveTextContent("Carpeta");
-    expect(within(documentos!).getAllByRole("gridcell")[3]).toHaveTextContent("—");
+    expect(within(documentos!).getAllByRole("gridcell")[1]).toHaveTextContent(formatDate(MODIFIED));
     expect(informe).toHaveTextContent("PDF");
     expect(informe).toHaveTextContent("1,5 MB");
     expect(informe).toHaveTextContent(formatDate(MODIFIED));
@@ -97,9 +100,10 @@ describe("Explorador › listado", () => {
   test("caja de la lista: se ajusta al contenido hasta el alto que queda en la ventana", async () => {
     listView();
     setup();
-    const grid = await screen.findByRole("grid");
-    const box = grid.parentElement!;
-    expect(box).toHaveClass("overflow-auto");
+    const grid = await screen.findByRole("grid", { name: "Archivos de peliculas" });
+    const box = grid.closest<HTMLElement>(".overflow-auto")!;
+    // Las dos tablas se desplazan juntas.
+    expect(box).toContainElement(screen.getByRole("grid", { name: "Carpetas de peliculas" }));
     // jsdom: la caja empieza en 0, así que solo resta el margen inferior (24 px).
     expect(box.style.maxHeight).toBe(`${window.innerHeight - 24}px`);
     expect(box.style.height).toBe("");
@@ -190,6 +194,9 @@ describe("Explorador › listado", () => {
     ]);
     expect(links[3]).toHaveAttribute("aria-current", "page");
     expect(links[2]).toHaveAttribute("title", "Documentos");
+    // La flecha, detrás de cada miga menos la última: ninguna línea empieza por ella.
+    expect(links.map((link) => link.nextElementSibling?.tagName)).toEqual(["svg", "svg", "svg", undefined]);
+    for (const link of links) expect(link.previousElementSibling).toBeNull();
 
     fireEvent.click(within(nav).getByRole("link", { name: "Documentos" }));
     await waitFor(() => expect(location()).toBe("/s/s1/Documentos"));
@@ -250,7 +257,10 @@ describe("Explorador › listado", () => {
     expect(await screen.findByText("zeta.pdf")).toBeInTheDocument();
     const cursors = entryCalls(calls).map((call) => call.params.cursor);
     expect(cursors).toEqual([undefined, "c1"]);
-    expect(screen.getByRole("grid")).toHaveAttribute("aria-rowcount", "4");
+    expect(screen.getByRole("grid", { name: "Archivos de peliculas" })).toHaveAttribute(
+      "aria-rowcount",
+      "3",
+    );
   });
 });
 
@@ -370,14 +380,14 @@ describe("Explorador › selección y descargas", () => {
   });
 
   test("Supr actúa sobre la fila a la que se llegó con las flechas", async () => {
-    setup();
+    const { calls } = setup();
     const documentos = await row("Documentos");
     documentos.focus();
     fireEvent.keyDown(documentos, { key: "ArrowRight" });
     const fotos = await row("Fotos");
     await waitFor(() => expect(fotos).toHaveFocus());
     fireEvent.keyDown(fotos, { key: "Delete" });
-    expect(screen.getByRole("dialog")).toHaveAccessibleName("Eliminar «Fotos»");
+    expect(trashRequests(calls)).toEqual([["Fotos"]]);
   });
 
   test("Descargar un solo archivo usa la descarga directa", async () => {
@@ -459,6 +469,7 @@ describe("Explorador › permisos", () => {
       "Subir",
       "Nueva carpeta",
       "Descargar carpeta",
+      "Orden: Nombre: A–Z",
     ]);
     for (const name of ["Descargar", "Renombrar", "Mover", "Eliminar"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
@@ -548,10 +559,15 @@ describe("Explorador › errores", () => {
     expect(alert).toHaveTextContent("Puede que se haya movido, renombrado o eliminado.");
     // Sin el mensaje del servidor repetido.
     expect(alert).not.toHaveTextContent("No existe.");
+    // De lo que no existe no se dice ni el permiso ni cuántos elementos tiene.
+    const header = screen.getByRole("heading", { level: 1, name: "Borrada" }).parentElement!;
+    await waitFor(() => expect(within(header).queryByTitle(/^Permiso/)).toBeNull());
+    expect(header).toHaveTextContent(/^Borrada$/);
     expect(within(alert).getByRole("link", { name: "Ir a Inicio" })).toHaveAttribute("href", "/");
     fireEvent.click(within(alert).getByRole("link", { name: "Ir a «peliculas»" }));
     await waitFor(() => expect(location()).toBe("/s/s1/"));
     expect(await row("Fotos")).toBeInTheDocument();
+    expect(screen.getByTitle(/^Permiso/)).toBeInTheDocument();
   });
 
   test("404 en la raíz: solo la salida a Inicio", async () => {
@@ -770,11 +786,12 @@ describe("Explorador › móvil", () => {
     const informe = await row("informe.pdf");
     expect(screen.queryByRole("columnheader")).not.toBeInTheDocument();
     expect(informe).toHaveTextContent(`1,5 MB · ${formatDate(MODIFIED)}`);
-    expect(screen.getByLabelText("Ordenar por")).toHaveValue("name");
+    expect(screen.getByRole("button", { name: "Orden: Nombre: A–Z" })).toBeInTheDocument();
     // Un solo scroll: la lista no tiene caja con desplazamiento propio.
-    const box = screen.getByRole("grid").parentElement!;
-    expect(box).not.toHaveClass("overflow-auto");
-    expect(box.style.maxHeight).toBe("");
+    for (const grid of screen.getAllByRole("grid")) {
+      expect(grid.closest(".overflow-auto")).toBeNull();
+      expect(grid.closest("[style*='max-height']")).toBeNull();
+    }
   });
 
   test("toda la celda de la casilla selecciona (no abre) y conserva el nombre accesible", async () => {

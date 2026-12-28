@@ -28,12 +28,27 @@ export function Section({ title, description, actions, children }: SectionProps)
   );
 }
 
+interface PageHeaderProps {
+  title: string;
+  /** Delante del título (la inicial de un usuario). */
+  lead?: ReactNode;
+  /** Debajo del título, en pequeño. */
+  detail?: ReactNode;
+  children?: ReactNode;
+}
+
 /** Cabecera de página: su título es también el de la pestaña. */
-export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
+export function PageHeader({ title, lead, detail, children }: PageHeaderProps) {
   useDocumentTitle(title);
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-2xl font-semibold">{title}</h1>
+      <div className="flex min-w-0 items-center gap-3">
+        {lead}
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold wrap-anywhere">{title}</h1>
+          {detail && <p className="text-sm text-muted">{detail}</p>}
+        </div>
+      </div>
       {children}
     </div>
   );

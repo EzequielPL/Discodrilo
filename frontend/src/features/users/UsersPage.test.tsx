@@ -234,10 +234,31 @@ describe("Admin › Usuarios", () => {
     });
   });
 
-  test("borrar muestra el error 409 del último admin", async () => {
+  test("al único administrador no se le puede borrar, y dice por qué", async () => {
+    mockApi({ "GET /me": { body: adminMe }, "GET /admin/users": { body: users } });
+    renderApp("/admin/usuarios");
+    fireEvent.click(await screen.findByRole("button", { name: "Acciones de ana" }));
+    const item = screen.getByRole("menuitem", { name: /^Borrar usuario\s*Es el único administrador\.$/ });
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    // Con el teclado se llega a ella, para leer el motivo.
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "End" });
+    expect(item).toHaveFocus();
+    fireEvent.click(item);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+
+    // A un usuario normal, sí.
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Acciones de luis" }));
+    const other = screen.getByRole("menuitem", { name: "Borrar usuario" });
+    expect(other).not.toHaveAttribute("aria-disabled");
+  });
+
+  test("con dos administradores se puede borrar uno; si ya es el último, lo dice el servidor", async () => {
     mockApi({
       "GET /me": { body: adminMe },
-      "GET /admin/users": { body: users },
+      // La lista puede estar anticuada: el otro dejó de ser administrador en otra sesión.
+      "GET /admin/users": { body: { users: [users.users[0], { ...users.users[1], role: "admin" }] } },
       "DELETE /admin/users/u1": apiError(409, "CONFLICT", "No se puede borrar al último administrador."),
     });
     renderApp("/admin/usuarios");

@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { ChevronLeft } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { Alert } from "@/components/ui/Alert";
@@ -20,7 +21,7 @@ import {
 import type { Role, UserDetail } from "@/types/api";
 import { PermissionsEditor } from "./PermissionsEditor";
 import { toPermissionMap, type PermissionMap } from "./permissions";
-import { ROLE_LABELS, useRefreshUser, userKey, usersKey } from "./queries";
+import { ROLE_LABELS, isLastAdmin, useRefreshUser, userKey, usersKey } from "./queries";
 
 export function UserDetailPage() {
   const { id = "" } = useParams();
@@ -28,11 +29,13 @@ export function UserDetailPage() {
 
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link to="/admin/usuarios" className="text-accent underline-offset-4 hover:underline">
-          ← Usuarios
-        </Link>
-      </p>
+      <Link
+        to="/admin/usuarios"
+        className="mb-2 -ml-1 inline-flex min-h-11 items-center gap-1 rounded-sm pr-2 text-sm text-muted hover:text-accent md:min-h-8"
+      >
+        <ChevronLeft aria-hidden="true" className="size-4" />
+        Usuarios
+      </Link>
       {user.isPending && <Loading />}
       {user.isError &&
         (isApiError(user.error, "NOT_FOUND") ? (
@@ -60,9 +63,18 @@ function UserDetail({ user }: { user: UserDetail }) {
 
   return (
     <>
-      <PageHeader title={user.username}>
-        <p className="text-sm text-muted">Creado: {formatDate(user.created_at)}</p>
-      </PageHeader>
+      <PageHeader
+        title={user.username}
+        detail={`Creado: ${formatDate(user.created_at)}`}
+        lead={
+          <span
+            aria-hidden="true"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-selection text-lg font-semibold text-accent"
+          >
+            {user.username.charAt(0).toUpperCase()}
+          </span>
+        }
+      />
       <div className="flex flex-col gap-6">
         <ProfileForm
           user={user}
@@ -87,9 +99,7 @@ function UserDetail({ user }: { user: UserDetail }) {
  */
 function useIsLastAdmin(user: Pick<UserDetail, "id" | "role">): boolean {
   const users = useQuery({ queryKey: usersKey, queryFn: api.users, enabled: user.role === "admin" });
-  if (user.role !== "admin" || !users.isSuccess) return false;
-  const admins = users.data.users.filter((item) => item.role === "admin");
-  return admins.length === 1 && admins[0]?.id === user.id;
+  return users.isSuccess && isLastAdmin(user, users.data.users);
 }
 
 interface ProfileFormProps {
@@ -167,8 +177,13 @@ function ProfileForm({ user, pendingPermissions, onBecomeAdmin }: ProfileFormPro
         {changed && update.isError && <Alert tone="error">{errorMessage(update.error)}</Alert>}
         {saved && !changed && <Alert tone="success">Cambios guardados.</Alert>}
         <div>
-          {/* Solo con algo que guardar (ADR 0027 §118). */}
-          <Button type="submit" disabled={!changed} pending={update.isPending}>
+          {/* Solo con algo que guardar (ADR 0027 §118), y en verde solo entonces (§121). */}
+          <Button
+            type="submit"
+            variant={changed ? "primary" : "secondary"}
+            disabled={!changed}
+            pending={update.isPending}
+          >
             Guardar datos
           </Button>
         </div>
@@ -254,7 +269,7 @@ function ResetPasswordForm({ userId }: { userId: string }) {
         {reset.isError && <Alert tone="error">{errorMessage(reset.error)}</Alert>}
         {reset.isSuccess && <Alert tone="success">Contraseña restablecida.</Alert>}
         <div>
-          <Button type="submit" pending={reset.isPending}>
+          <Button type="submit" variant="secondary" pending={reset.isPending}>
             Restablecer contraseña
           </Button>
         </div>

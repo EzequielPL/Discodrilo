@@ -89,6 +89,30 @@ test.describe("Usuarios", () => {
     }
   });
 
+  test("al único administrador no se le puede borrar, y dice por qué (§119)", async ({ page }) => {
+    // Otras pruebas crean administradores a la vez: aquí solo cuenta «admin».
+    await page.route("**/api/v1/admin/users", async (route) => {
+      const response = await route.fetch();
+      const { users } = (await response.json()) as { users: { username: string; role: string }[] };
+      const only = users.filter((user) => user.username === "admin" || user.role !== "admin");
+      await route.fulfill({ response, json: { users: only } });
+    });
+    await page.goto("/admin/usuarios");
+    await page.getByRole("button", { name: "Acciones de admin", exact: true }).click();
+    const menu = page.getByRole("menu", { name: "Acciones de admin", exact: true });
+    const remove = menu.getByRole("menuitem", { name: /^Borrar usuario\s*Es el único administrador\.$/ });
+    await expect(remove).toHaveAttribute("aria-disabled", "true");
+    await expect(remove).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("End");
+    await expect(remove).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      await expectNoSeriousViolations(page, `borrar desactivado (${scheme})`);
+    }
+  });
+
   test("escritorio: sigue siendo una tabla", async ({ page }, info) => {
     test.skip(isMobile(info), "Solo en el proyecto «escritorio»");
     await page.goto("/admin/usuarios");

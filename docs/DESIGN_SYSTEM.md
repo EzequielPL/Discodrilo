@@ -90,7 +90,8 @@ sistema, como exige §6.
   explorador y el Inicio, §51, y `max-w-4xl` en el resto); los formularios
   limitan su ancho dentro, alineados a la izquierda.
 - Un solo botón primario por barra («Subir» en el explorador); las acciones sobre
-  la selección solo aparecen cuando hay selección.
+  la selección solo aparecen cuando hay selección. En la ficha de usuario, «Mi
+  cuenta» y el visor, uno por página (§121).
 - Avisos (toasts): arriba en móvil (`top-20`), abajo a la derecha desde `sm`
   (por encima del panel de subidas, §91, y de la barra de permisos sin guardar, que
   publica su alto como `--save-bar-space`, §112). Aspecto en §96, al final.
@@ -264,6 +265,14 @@ sistema, como exige §6.
   40 px con `PanelLeftClose`. Contraído (`w-rail`, 64 px): símbolo de 32 px, que lo
   despliega (zona de 44 px, `hover:bg-selection`), y los iconos en el mismo sitio;
   una línea `line` en lugar de los títulos «Discos» y «Carpetas» (§101).
+- **Discos y carpetas del menú** (§122): filas de 36 px separadas 2 px (las secciones, 40 y
+  4 px). Título de 32 px con el recuento en `font-normal`; si hay de los dos es un botón con
+  `ChevronDown` a la derecha, girado −90° al plegar, y `hover:text-fg`. Barra de
+  desplazamiento `scrollbar-quiet`: 4 px, redondeada, `control`, solo con el ratón encima
+  o el foco dentro; con `scrollbar-in-gutter` ocupa el margen de la columna.
+- **Ficha de usuario** (§123): «‹ Usuarios» en `text-sm text-muted`, acento al pasar el
+  ratón; debajo, la inicial en un círculo de 44 px (`selection`, `accent`,
+  `font-semibold`), el `h1` y «Creado: …» en `text-sm text-muted`.
 - **Logotipo** (§88 y §97): `Brand`, SVG en línea de 32 px de alto con el nombre en `fg`;
   `BrandSymbol` (`logo.svg`), solo el símbolo: el cocodrilo de las subidas (§95), de
   frente y asomando del agua, sobre un cuadrado de radio 20/80. Colores propios, iguales
@@ -302,7 +311,7 @@ sistema, como exige §6.
 - **Movimiento** (§79): salvo el ancho del menú lateral (150 ms, §87), solo se
   animan `transform` y `opacity` (barra de progreso
   con `scaleX`, botón flotante con `translate`); los botones bajan 1 px al
-  pulsarlos. `::selection` con el acento al 30 % y `scrollbar-color` con `control`.
+  pulsarlos. `::selection` con el acento al 30 % y `scrollbar-color` con `control` (en el menú lateral, §122).
 - **Menú contextual** (§80): panel `surface`, borde `line`, `rounded-lg`, `p-1` y
   `shadow-lg`; opciones de 36 px (`min-h-9`, solo puntero) con icono `muted`,
   texto `fg` y atajo a la derecha en `kbd` monoespaciada `muted`; grupos

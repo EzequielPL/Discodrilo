@@ -564,11 +564,7 @@ frontend, sin cambios de API; sustituyen lo que se indica):
     con un degradado abajo mientras quede más, y deja ver al menos dos. Si ni
     así cabe (ventana muy baja), se desplaza la columna entera. La carpeta
     abierta se trae a la vista dentro de la lista.
-    - **Filtro**: con más de 8 carpetas aparece «Filtrar carpetas» (campo de
-      búsqueda bajo el título «Carpetas»). Filtra por nombre sin distinguir
-      mayúsculas ni acentos (mismo plegado que la búsqueda, §49); Escape lo
-      borra; sin coincidencias, «Ninguna carpeta coincide.». Las secciones no
-      se filtran.
+    - (Filtro, retirado por §122.)
     - **Sin carpetas**: bajo «Carpetas», el mismo caso que el Inicio vacío (§7):
       «No hay carpetas montadas.» (admin) o «Todavía no tienes acceso a ninguna
       carpeta.» (usuario). Solo cuando la lista ha llegado, no mientras carga ni
@@ -741,7 +737,7 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     de pantalla; el contenido ocupa lo que se libera. Contraída, el símbolo es el
     botón que la despliega. Las carpetas comparten icono (los discos llevan otro desde
     §101) y se distinguen por el
-    `title`; el filtro no se ve ni se aplica hasta desplegarla. El ancho se anima
+    `title`. El ancho se anima
     150 ms, única excepción a §79. La elección se recuerda en el navegador
     (`localStorage`, sin datos del usuario). En móvil sigue la franja de iconos (§64).
 88. **Logotipo completo en SVG**: símbolo y nombre son un solo dibujo (el nombre, en
@@ -934,8 +930,8 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     - La línea del admin distingue discos y carpetas montadas sin añadir, y no cuenta las que
       ya se ven desde su disco.
 101. **Menú lateral con discos** (corrige §67 y §87): «Discos» y «Carpetas» son dos listas
-    con su título, y una línea las separa de las secciones. Las dos se desplazan juntas y
-    comparten el filtro, que cuenta ambas («Filtrar discos y carpetas»). Un disco lleva
+    con su título, y una línea las separa de las secciones. Las dos se desplazan juntas
+    (sin filtro y plegables desde §122). Un disco lleva
     icono de disco en todas partes: menú (también contraído), Inicio, Ajustes, permisos y
     «Mover a…».
 102. **Ajustes y permisos** (corrige §99):
@@ -1053,7 +1049,8 @@ archivos siguen siempre en tabla y «Vista» solo cambia las carpetas (§109).
        primero» las carpetas, que no tienen tamaño, no salen al revés.
      - La barra no se parte en dos líneas: según se estrecha se quedan en icono, con su
        nombre en el `title`, el orden, «Descargar carpeta» y «Nueva carpeta».
-111. **Las carpetas se pliegan en las dos vistas** (corrige §103 y §109): con muchas, los
+111. **Las carpetas se pliegan en las dos vistas** (corrige §103 y §109; corregido por
+     §120 si no hay archivos): con muchas, los
      archivos quedaban fuera de la vista en Lista, sin nada que dijera que estaban debajo.
      - Se ven 8 (en móvil, 4 en Cuadrícula y 8 en Lista) y «Ver las N carpetas» o «Ver
        menos».
@@ -1133,3 +1130,42 @@ archivos siguen siempre en tabla y «Vista» solo cambia las carpetas (§109).
        react-router solo admite un `useBlocker` a la vez. El servidor no cambia.
      - Con la barra de permisos a la vista, abrir el menú del usuario ya no desplaza la
        página: el sitio que se reserva para ella (§112) es solo del contenido.
+119. **No se ofrece borrar al único administrador** (complementa §61 y §117): el menú «⋯» lo
+     ofrecía, pedía confirmación y el servidor siempre lo rechazaba.
+     - «Borrar usuario» sale desactivado, con el motivo debajo: «Es el único
+       administrador.». Con el teclado se llega a la opción, para poder leerlo.
+     - Se calcula con la misma lista de la página. Si está anticuada, sigue el 409 del
+       servidor (RF-3), que no cambia.
+120. **Sin archivos, todas las carpetas a la vista** (corrige §111): se pliegan para dejar
+     sitio a los archivos; en una carpeta que solo tiene carpetas, plegarlas dejaba la
+     pantalla casi vacía.
+     - Se decide con los totales del servidor, así que vale también con el listado a medio
+       cargar. No sale «Ver las N carpetas», y las páginas se piden al desplazarse.
+     - En cuanto hay un archivo, se aplica §111.
+121. **Un solo botón principal por página** (complementa §73): en la ficha de usuario, «Mi
+     cuenta» y el visor había varios verdes a la vez y no se sabía cuál era el importante.
+     - Ficha de usuario: «Guardar datos» es principal solo con cambios. «Restablecer
+       contraseña» es secundario.
+     - «Mi cuenta»: el principal es «Cambiar contraseña». «Crear token» es secundario.
+     - Visor sin vista previa: el principal es el «Descargar» de la barra, siempre en el
+       mismo sitio. El del mensaje es secundario.
+122. **Discos y carpetas del menú, sin filtro y plegables** (corrige §67, §87 y §101; a
+     petición): el campo «Filtrar…» y la barra de desplazamiento pesaban más que las
+     propias carpetas.
+     - Sin filtro. A cambio caben más: filas de 36 px casi juntas (las secciones siguen en
+       40 px) y cada título dice cuántos hay («Carpetas 10»).
+     - Si hay discos y carpetas, cada título pliega lo suyo. Se recuerda en el navegador,
+       como el ancho del menú. Si lo abierto está en un grupo plegado, su fila sigue a la
+       vista. Con uno solo de los dos no hay nada que plegar.
+     - Con el menú contraído a iconos no hay títulos: se ven todos.
+     - La barra de desplazamiento es fina y en reposo no se ve. Aparece con el ratón encima
+       o el foco del teclado dentro, sin mover nada: va en el margen de la columna. En
+       reposo, el degradado dice que hay más; lo abierto se trae a la vista por encima de él.
+     - Con varias decenas de carpetas toca desplazarse: el buscador general busca dentro de
+       ellas, no por su nombre.
+123. **Cabecera de la ficha de usuario**: el enlace «← Usuarios», en verde, destacaba tanto
+     como el nombre.
+     - «‹ Usuarios» va encima, discreto; en acento solo al pasar el ratón. En móvil mide
+       44 px de alto.
+     - Debajo, la inicial en un círculo, como al pie del menú (§89), el nombre como título
+       y «Creado: …» bajo él, en vez de al otro extremo.

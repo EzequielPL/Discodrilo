@@ -214,7 +214,7 @@ describe("Admin › Usuario", () => {
 
     test("al salir pregunta: se puede seguir aquí o salir sin guardar, también con «Atrás»", async () => {
       const { choose, router } = await editor();
-      const link = screen.getByRole("link", { name: "← Usuarios" });
+      const link = within(screen.getByRole("main")).getByRole("link", { name: "Usuarios" });
       choose("Editar");
       fireEvent.click(link);
       const dialog = await screen.findByRole("dialog", { name: "¿Salir sin guardar?" });
@@ -285,7 +285,7 @@ describe("Admin › Usuario", () => {
 
       test("salir con el nombre o el rol a medias pregunta, junto con los permisos", async () => {
         const { choose } = await editor();
-        const link = screen.getByRole("link", { name: "← Usuarios" });
+        const link = within(screen.getByRole("main")).getByRole("link", { name: "Usuarios" });
         setName("luisa");
         fireEvent.click(link);
         let dialog = await screen.findByRole("dialog", { name: "¿Salir sin guardar?" });

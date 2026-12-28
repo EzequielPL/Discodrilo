@@ -207,7 +207,7 @@ Añadido a petición el 2026-12-25 (ADR 0034). Solo para el admin; nada nuevo en
 | Elige tus carpetas | Segundo paso de la bienvenida, solo admin: disco o carpeta que se comparte; «Ahora no» (añadida a petición el 2026-12-25) |
 | Login | Error de credenciales; bloqueo con cuenta atrás; sesión caducada |
 | Inicio | Buscador; discos (permiso, uso, espacio libre y total, casi lleno) y carpetas (permiso, solo lectura, disco, espacio libre); vacío sin carpetas asignadas; vacío sin carpetas añadidas (admin); discos y carpetas montadas sin añadir (admin) |
-| Navegador | Listado con las carpetas en cuadrícula o en lista, plegadas si son muchas, y los archivos siempre en lista; ordenar, acciones según permiso, menú Subir (archivos/carpeta), aviso de solo lectura, vacío, cargando, error |
+| Navegador | Listado con las carpetas en cuadrícula o en lista, plegadas si son muchas y hay archivos debajo, y los archivos siempre en lista; ordenar, acciones según permiso, menú Subir (archivos/carpeta), aviso de solo lectura, vacío, cargando, error |
 | Navegador (móvil) | Barra de secciones al pie (a petición el 2026-12-28), lista compacta, menú por elemento, selección por pulsación larga, botón flotante de subida |
 | Overlay de arrastre | Solo con permiso `editar` |
 | Panel de subidas | Progreso, pausa, error con motivo, conflicto pendiente, completado, minimizado, oculto; aviso al cerrar la pestaña |

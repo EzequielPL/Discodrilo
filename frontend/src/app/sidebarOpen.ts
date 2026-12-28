@@ -25,3 +25,28 @@ export function useSidebarOpen(): [boolean, () => void] {
   }
   return [open, toggle];
 }
+
+const FOLDED_KEY = "discodrilo:menu-plegados";
+
+function readFolded(): string[] {
+  try {
+    return (localStorage.getItem(FOLDED_KEY) ?? "").split(",").filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+/** Grupos plegados del menú lateral («discos», «carpetas»); se recuerdan igual (ADR 0027 §122). */
+export function useFoldedGroups(): [string[], (id: string) => void] {
+  const [folded, setFolded] = useState(readFolded);
+  function toggle(id: string) {
+    const next = folded.includes(id) ? folded.filter((other) => other !== id) : [...folded, id];
+    setFolded(next);
+    try {
+      localStorage.setItem(FOLDED_KEY, next.join(","));
+    } catch {
+      // Sin almacenamiento solo dura hasta recargar.
+    }
+  }
+  return [folded, toggle];
+}

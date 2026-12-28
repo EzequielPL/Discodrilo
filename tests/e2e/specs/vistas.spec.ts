@@ -120,6 +120,17 @@ test("cuadrícula al empezar, «Ver las N carpetas» y la vista elegida se recue
   await expect(view(page).getByRole("radio", { name: "Cuadrícula" })).toBeChecked();
   await expect(grid(page, `Carpetas de ${other.name}`)).toBeVisible();
 
+  // Sin archivos debajo se ven todas, en las dos vistas y sin botón (§120).
+  const only = testFolder(info, "vistas-solo-carpetas", {});
+  for (const name of names) mkdirSync(join(only.dir, name), { recursive: true });
+  await page.goto(explorerUrl(id, only.path));
+  const onlyFolders = grid(page, `Carpetas de ${only.name}`).locator("[data-index]");
+  for (const title of ["Lista", "Cuadrícula"]) {
+    await view(page).getByTitle(title).click();
+    await expect(onlyFolders).toHaveCount(10);
+    await expect(page.getByRole("button", { name: /^Ver / })).toHaveCount(0);
+  }
+
   // En una carpeta vacía no hay nada que cambiar.
   await page.goto(explorerUrl(id, `${other.path}/${FOLDERS[0]}`));
   await expect(page.getByText("Esta carpeta está vacía")).toBeVisible();

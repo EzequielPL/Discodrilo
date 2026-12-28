@@ -5,7 +5,8 @@
 // Detalles (precisiones de 2026-12-11, §37–43): áreas de 44 px, insignias de
 // permiso, borrado múltiple con «Deshacer» (§113), «Renombrar» y Papelera según acceso.
 // Barra móvil al pie (§114) y sesión en la cabecera (§115).
-// Menú lateral (§67, §101): con muchos discos y carpetas solo se desplaza su lista; filtro.
+// Menú lateral (§67, §101): con muchos discos y carpetas solo se desplaza su lista; se
+// pliegan y la barra no se ve en reposo (§122).
 // Usuario al pie del menú (§89).
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -257,11 +258,11 @@ test.describe("menú lateral", () => {
   // ADR 0027 §67: si las carpetas no caben, solo su lista se desplaza y las
   // secciones siguen a la vista, también al desplazar la página. La lista de
   // carpetas se simula (las reales se detectan al arrancar el servidor).
-  test("con muchas carpetas solo se desplaza su lista; filtro", async ({ page }) => {
-    const shares = Array.from({ length: 20 }, (_, index) => ({
+  test("con muchas carpetas solo se desplaza su lista; se pliegan", async ({ page }) => {
+    const shares = Array.from({ length: 22 }, (_, index) => ({
       id: `simulada-${index}`,
-      name: `Carpeta ${String(index + 1).padStart(2, "0")}`,
-      kind: "folder",
+      name: index < 2 ? `Disco ${index + 1}` : `Carpeta ${String(index - 1).padStart(2, "0")}`,
+      kind: index < 2 ? "disk" : "folder",
       access: "edit",
       read_only: false,
       free_bytes: null,
@@ -303,11 +304,33 @@ test.describe("menú lateral", () => {
       expect(again.y + again.height).toBeLessThanOrEqual(user.y);
     }
 
-    // Filtro (a partir de 9 carpetas): los resultados, desde el principio.
-    await nav.getByRole("searchbox", { name: "Filtrar carpetas" }).fill("carpeta 1");
-    await expect(folders.getByRole("link")).toHaveCount(10);
-    expect(await scroller.evaluate((box) => box.scrollTop)).toBe(0);
-    await expectNoSeriousViolations(page, "menú lateral con filtro");
+    // La barra no se ve en reposo: solo con el ratón encima o el foco del teclado dentro.
+    const thumb = () =>
+      scroller.evaluate((box) => getComputedStyle(box, "::-webkit-scrollbar-thumb").backgroundColor);
+    const hidden = "rgba(0, 0, 0, 0)";
+    await page.mouse.move(900, 300);
+    await expect.poll(thumb).toBe(hidden);
+    await scroller.hover();
+    await expect.poll(thumb).not.toBe(hidden);
+    await page.mouse.move(900, 300);
+    await expect.poll(thumb).toBe(hidden);
+    await nav.getByRole("link", { name: "Inicio" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(nav.getByRole("button", { name: "Discos 2" })).toBeFocused();
+    await expect.poll(thumb).not.toBe(hidden);
+
+    // Cada título pliega lo suyo; al recargar sigue igual (§122).
+    await expectNoSeriousViolations(page, "menú lateral con grupos");
+    const toggle = nav.getByRole("button", { name: "Carpetas 20" });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(folders).toBeHidden();
+    await expect(fade).toBeHidden();
+    await expectNoSeriousViolations(page, "menú lateral con carpetas plegadas");
+    await page.reload();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
+    await expect(folders.getByRole("link")).toHaveCount(20);
   });
 
   // §87: menú de todo el alto de la ventana, que se contrae a solo iconos.

@@ -139,6 +139,14 @@ describe("Explorador › tarjetas de carpetas", () => {
     expect(screen.queryByRole("heading", { name: "Archivos" })).not.toBeInTheDocument();
   });
 
+  test.each(["cuadricula", "lista"])("sin archivos se ven todas, sin botón (%s)", async (view) => {
+    localStorage.setItem("discodrilo:vista-carpetas", view);
+    setup(folders(10));
+    await dataRows();
+    expect(shown(cards())).toHaveLength(10);
+    expect(screen.queryByRole("button", { name: /^Ver/ })).not.toBeInTheDocument();
+  });
+
   test("sin carpetas, solo la tabla, sin encabezados", async () => {
     setup(FILES);
     await dataRows();
@@ -423,6 +431,20 @@ describe("Explorador › páginas con las carpetas plegadas", () => {
     expect(cards()).toHaveAttribute("aria-rowcount", "13");
     expect(table()).toHaveAttribute("aria-rowcount", "3");
     expect(pages(calls)).toBe(2);
+  });
+
+  test("sin archivos, las de la página siguiente también se ven", async () => {
+    const all = folders(12);
+    const only = { total: 12, folders: 12 };
+    const { calls } = setup([], {
+      "GET /shares/s1/entries": (_init, url) =>
+        url.searchParams.get("cursor") === "c1"
+          ? page(all.slice(5), only)
+          : page(all.slice(0, 5), { ...only, next_cursor: "c1" }),
+    });
+    await waitFor(() => expect(within(cards()).getAllByRole("row")).toHaveLength(12));
+    expect(pages(calls)).toBe(2);
+    expect(screen.queryByRole("heading", { name: "Archivos" })).not.toBeInTheDocument();
   });
 
   test("si una página falla se avisa y no se repite hasta pulsar «Reintentar»", async () => {

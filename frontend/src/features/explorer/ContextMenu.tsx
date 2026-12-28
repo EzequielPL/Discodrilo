@@ -204,11 +204,10 @@ export function ContextMenu({ label, heading, groups, anchor, offset, onClose }:
               aria-keyshortcuts={shortcut?.aria}
               onClick={onSelect}
               // 36 px (a escala 1): densidad de menú de escritorio, solo para puntero.
-              // El anillo de foco, por dentro y, en Eliminar, en su color (con `!`: la
-              // regla global de :focus-visible de index.css está fuera de las capas).
-              className={`group flex min-h-9 items-center gap-3 rounded-sm px-3 text-left outline-offset-[-2px]! ${
+              // El anillo de foco, por dentro y, en Eliminar, en su color.
+              className={`group flex min-h-9 items-center gap-3 rounded-sm px-3 text-left outline-offset-[-2px] ${
                 danger
-                  ? "text-danger hover:bg-danger-soft focus-visible:bg-danger-soft focus-visible:outline-danger!"
+                  ? "text-danger hover:bg-danger-soft focus-visible:bg-danger-soft focus-visible:outline-danger"
                   : "text-fg hover:bg-selection focus-visible:bg-selection"
               }`}
             >

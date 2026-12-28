@@ -163,7 +163,11 @@ export function FolderCards({
               >
                 <EntryIcon entry={entry} selected={selected} />
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium" title={entry.name}>
+                  {/* En móvil, dos líneas: en una se cortaban nombres cortos (ADR 0027 §130). */}
+                  <p
+                    className={`text-sm font-medium ${compact ? "line-clamp-2 wrap-anywhere leading-tight" : "truncate"}`}
+                    title={entry.name}
+                  >
                     {entry.name}
                   </p>
                   <p className="truncate text-xs text-muted">

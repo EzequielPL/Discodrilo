@@ -35,7 +35,7 @@ export function BatchSummary({
   return (
     <div className="flex flex-col gap-3 text-sm">
       <p role="status">
-        {okLabel}: {ok}. Con error: {failed.length}.
+        {okLabel}: {ok}.{failed.length > 0 && ` Con error: ${failed.length}.`}
       </p>
       {failed.length > 0 && (
         <Alert tone="error">

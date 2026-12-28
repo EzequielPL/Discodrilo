@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::extract::{ApiJson, ApiQuery, Authenticated};
 use super::files::EntryBody;
 use crate::error::{AppError, AppResult, ErrorCode};
+use crate::filesystem::MoveConflict;
 use crate::shares::manage::{self, ItemOutcome};
 use crate::trash::{self, TrashEntry};
 use crate::AppState;
@@ -83,6 +84,8 @@ pub async fn rename(
 pub struct MoveRequest {
     paths: Vec<String>,
     destination: String,
+    #[serde(default)]
+    on_conflict: MoveConflict,
 }
 
 #[derive(Serialize)]
@@ -110,6 +113,7 @@ pub async fn move_items(
         &share_id,
         &request.paths,
         &request.destination,
+        request.on_conflict,
     )
     .await?;
     let results = outcomes

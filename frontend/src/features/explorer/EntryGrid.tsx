@@ -245,7 +245,6 @@ export function EntryGrid({
                   <input
                     ref={selectAllRef}
                     type="checkbox"
-                    className="size-4 accent-accent"
                     aria-label={
                       hasNextPage ? "Seleccionar los archivos cargados" : "Seleccionar todos los archivos"
                     }
@@ -305,7 +304,7 @@ export function EntryGrid({
               {...list.rowProps(index, entry)}
               data-highlighted={highlighted || undefined}
               aria-rowindex={item.index + (compact ? 1 : 2)}
-              className={`absolute left-0 top-0 w-full select-none border-b border-line text-sm outline-offset-[-2px]! transition-colors duration-150 ${
+              className={`absolute left-0 top-0 w-full select-none border-b border-line text-sm outline-offset-[-2px] transition-colors duration-150 ${
                 compact ? "flex items-center" : columnsClass
               } ${
                 // Selección: fondo y barra de acento a la izquierda (el fondo solo
@@ -335,7 +334,6 @@ export function EntryGrid({
                     <input
                       type="checkbox"
                       tabIndex={-1}
-                      className="size-4 accent-accent"
                       aria-label={`Seleccionar ${entry.name}`}
                       checked={selected}
                       disabled={entry.disabled}

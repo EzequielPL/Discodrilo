@@ -11,7 +11,7 @@
    donde no se admite, comprobación justo antes del `rename`.
 3. **Conflictos**: renombrar o mover sobre algo existente → 409; cambiar solo
    mayúsculas se permite; mover una carpeta dentro de sí misma → 400. Mover
-   devuelve resultado por elemento (ADR 0011).
+   devuelve resultado por elemento (ADR 0011). Para guardar los dos, ver el punto 19.
 4. **Restaurar con conflicto**: el sufijo va antes de la extensión
    (`foto (restaurado).jpg`, `Fotos (restaurado)`); si también existe,
    `foto (restaurado 2).jpg`, etc. Los padres que faltan se recrean; si uno es un
@@ -73,3 +73,10 @@ Interfaz de la papelera (no cambia el comportamiento):
     share. `DELETE /trash` vacía de una vez las de todos los shares montados y
     escribibles, solo admin (los demás reciben `FORBIDDEN`), y suma los purgados y los
     fallidos: un fallo no detiene el resto. Sin tablas ni migraciones nuevas.
+
+## Precisiones (2026-12-28)
+19. **Mover guardando los dos**: `on_conflict: "rename"` en la petición mueve con el primer
+    nombre libre (`acta (1).txt`), como al subir; en una carpeta el número va al final
+    (`Fotos 2024.06 (1)`). Sin pedirlo sigue siendo 409. No existe la opción de reemplazar.
+    Si ningún nombre libre cabe en 255 bytes, 409 y no se mueve. MCP `move` no cambia:
+    siempre 409.

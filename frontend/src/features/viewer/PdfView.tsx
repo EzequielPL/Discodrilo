@@ -431,7 +431,7 @@ export function PdfView({ url, onDownload }: PdfViewProps) {
           const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
           zoomTo(Math.abs(zoom - 1) < 1e-9 ? 2 : 1, point);
         }}
-        className="min-h-0 flex-1 touch-pan-x touch-pan-y overflow-auto overscroll-contain bg-bg"
+        className="min-h-0 flex-1 touch-pan-x touch-pan-y overflow-auto overscroll-contain bg-bg -outline-offset-2"
       >
         {/* `w-max min-w-full`: centradas si caben; si no (zoom), desplazamiento horizontal. */}
         <div className="flex w-max min-w-full flex-col items-center gap-3 p-4">

@@ -78,7 +78,7 @@ export function TextView({ shareId, path, onDownload }: TextViewProps) {
       <pre
         tabIndex={0}
         aria-label="Contenido del archivo"
-        className={`min-h-0 flex-1 overflow-auto bg-surface py-4 font-mono text-sm leading-relaxed ${
+        className={`min-h-0 flex-1 overflow-auto bg-surface -outline-offset-2 py-4 font-mono text-sm leading-relaxed ${
           wrap ? "px-[max(1rem,calc((100%_-_56.25rem)/2))] whitespace-pre-wrap break-words" : "px-4 whitespace-pre"
         }`}
       >

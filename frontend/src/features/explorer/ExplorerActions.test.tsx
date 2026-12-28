@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Entry } from "@/types/api";
 import {
+  captureDownloads,
   dataRows,
   dir,
   file,
@@ -148,6 +149,45 @@ describe("Explorador › Renombrar", () => {
     });
   });
 
+  test("avisa si el archivo pierde su extensión, sin impedirlo", async () => {
+    const { calls } = setup({ "POST /shares/s1/rename": { body: file("informe") } });
+    fireEvent.click(await row("informe.pdf"));
+    fireEvent.click(screen.getByRole("button", { name: "Renombrar" }));
+    const input = within(dialog()).getByLabelText("Nuevo nombre");
+    const notice = within(dialog()).getByRole("status");
+    const cases: [string, boolean][] = [
+      ["informe 1.5.pdf", false],
+      ["informe.PDF", false],
+      ["informe.txt", true],
+      ["informe 1.5", true],
+      // Un nombre que no vale ya tiene su propio error.
+      ["", false],
+      ["informe", true],
+    ];
+    for (const [value, lost] of cases) {
+      fireEvent.change(input, { target: { value } });
+      expect(notice.textContent).toBe(
+        lost
+          ? "El nombre ya no acaba en «.pdf». El archivo no cambia por dentro, pero puede que no se abra bien."
+          : "",
+      );
+    }
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Renombrar" }));
+    expect(await toasts().findByText("«informe.pdf» se renombró como «informe».")).toBeInTheDocument();
+    expect(posts(calls, "/shares/s1/rename")).toHaveLength(1);
+  });
+
+  test.each([dir("Fotos 2024.old"), file("LEEME"), file("Informe 1.5")])(
+    "sin extensión que perder no avisa: $name",
+    async (entry) => {
+      setup({ "GET /shares/s1/entries": page([entry]) });
+      fireEvent.click(await row(entry.name));
+      fireEvent.click(screen.getByRole("button", { name: "Renombrar" }));
+      fireEvent.change(within(dialog()).getByLabelText("Nuevo nombre"), { target: { value: "otro" } });
+      expect(within(dialog()).getByRole("status")).toBeEmptyDOMElement();
+    },
+  );
+
   test("en una carpeta se selecciona el nombre entero; 409 se muestra en el campo", async () => {
     setup({ "POST /shares/s1/rename": apiError(409, "CONFLICT", "Ya existe.") });
     fireEvent.click(await row("Documentos"));
@@ -190,18 +230,133 @@ describe("Explorador › Mover a…", () => {
     };
   }
 
+  const TAKEN = { code: "CONFLICT", message: "Ya existe un elemento con ese nombre." };
+  const ok = (path: string, newPath: string) => ({ path, ok: true, new_path: newPath, error: null });
+  const failed = (path: string, error = TAKEN) => ({ path, ok: false, new_path: null, error });
+
+  /** Selecciona `names` y los mueve a «Fotos». */
+  async function moveToFotos(...names: string[]) {
+    for (const name of names) fireEvent.click(await row(name), { ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+    const folders = await within(dialog()).findByRole("list", { name: "Carpetas" });
+    fireEvent.click(within(folders).getByRole("button", { name: /Fotos/ }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Mover aquí" }));
+  }
+
+  /** `move` y `rename` contestan por turnos con lo que se les da. */
+  function replies(...results: object[][]): Routes {
+    return {
+      ...moveRoutes({}),
+      "POST /shares/s1/move": results.map((items) => ({ body: { results: items } })),
+    };
+  }
+
+  test("un nombre ocupado: ofrece guardar los dos y, al deshacer, vuelve con el suyo", async () => {
+    const { calls } = setup({
+      ...replies(
+        [failed("informe.pdf")],
+        [ok("informe.pdf", "Fotos/informe (1).pdf")],
+        [ok("Fotos/informe (1).pdf", "informe (1).pdf")],
+      ),
+      "POST /shares/s1/rename": { body: file("informe.pdf") },
+    });
+    await moveToFotos("informe.pdf");
+    await waitFor(() => expect(dialog()).toHaveAccessibleName("Ya existe «informe.pdf»"));
+    expect(dialog()).toHaveTextContent(
+      "En «peliculas/Fotos» ya hay un elemento con ese nombre. No se ha reemplazado nada.",
+    );
+    expect(dialog()).toHaveTextContent(
+      "Si guardas los dos, el que mueves se llamará, por ejemplo, «informe (1).pdf».",
+    );
+    expect(dialog()).not.toHaveTextContent("Movidos");
+    expect(within(dialog()).queryByRole("button", { name: "Deshacer" })).not.toBeInTheDocument();
+    const both = within(dialog()).getByRole("button", { name: "Guardar los dos" });
+    expect(both).toHaveFocus();
+    fireEvent.click(both);
+
+    expect(
+      await toasts().findByText("«informe.pdf» se movió a «peliculas/Fotos» como «informe (1).pdf»."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.click(toasts().getByRole("button", { name: "Deshacer" }));
+    expect(await toasts().findByText("«informe.pdf» volvió a «peliculas».")).toBeInTheDocument();
+    expect(posts(calls, "/shares/s1/move").map((call) => call.body)).toEqual([
+      { paths: ["informe.pdf"], destination: "Fotos" },
+      { paths: ["informe.pdf"], destination: "Fotos", on_conflict: "rename" },
+      { paths: ["Fotos/informe (1).pdf"], destination: "", on_conflict: "rename" },
+    ]);
+    expect(posts(calls, "/shares/s1/rename")[0]?.body).toEqual({
+      path: "informe (1).pdf",
+      new_name: "informe.pdf",
+    });
+    await waitFor(async () => expect(await row("informe.pdf")).toHaveFocus());
+  });
+
+  test("varios: guarda los dos solo de los que chocan y cuenta el resto", async () => {
+    const other = { code: "SHARE_READ_ONLY", message: "Solo lectura." };
+    const { calls } = setup(
+      replies(
+        [failed("Documentos"), failed("informe.pdf"), failed("notas.txt", other)],
+        [ok("Documentos", "Fotos/Documentos (1)"), failed("informe.pdf")],
+        [ok("Fotos/Documentos (1)", "Documentos (1)")],
+      ),
+    );
+    await moveToFotos("Documentos", "informe.pdf", "notas.txt");
+    await waitFor(() => expect(dialog()).toHaveAccessibleName("Ya existen 2 elementos con ese nombre"));
+    expect(dialog()).toHaveTextContent("«Documentos (1)»");
+    expect(within(dialog()).getByRole("alert")).toHaveTextContent("notas.txt: Solo lectura.");
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Guardar los dos" }));
+
+    // Si aun así alguno choca, no lo ofrece otra vez.
+    await waitFor(() => expect(dialog()).toHaveAccessibleName("Resultado del movimiento"));
+    expect(dialog()).toHaveTextContent("Movidos: 1. Con error: 2.");
+    expect(within(dialog()).queryByRole("button", { name: "Guardar los dos" })).not.toBeInTheDocument();
+    expect(within(dialog()).getByRole("button", { name: "Cerrar" })).toHaveFocus();
+    expect(posts(calls, "/shares/s1/move")[1]?.body).toEqual({
+      paths: ["Documentos", "informe.pdf"],
+      destination: "Fotos",
+      on_conflict: "rename",
+    });
+
+    // Sin poder recuperar su nombre (aquí `rename` no contesta), lo dice.
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Deshacer" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      await toasts().findByText("«Documentos» volvió a «peliculas», pero se llama «Documentos (1)»."),
+    ).toBeInTheDocument();
+  });
+
+  test("Deshacer varios: si alguno no vuelve, dice cuántos y por qué", async () => {
+    const { calls } = setup(
+      replies(
+        [ok("informe.pdf", "Fotos/informe.pdf"), ok("notas.txt", "Fotos/notas.txt")],
+        [
+          ok("Fotos/informe.pdf", "informe.pdf"),
+          failed("Fotos/notas.txt", { code: "NOT_FOUND", message: "No existe." }),
+        ],
+      ),
+    );
+    await moveToFotos("informe.pdf", "notas.txt");
+    expect(
+      await toasts().findByText("Se movieron 2 elementos a «peliculas/Fotos»."),
+    ).toBeInTheDocument();
+    fireEvent.click(toasts().getByRole("button", { name: "Deshacer" }));
+    expect(
+      await within(screen.getByTestId("toasts-assertive")).findByText(
+        "Volvieron 1 de 2 elementos a «peliculas». Del resto: No existe.",
+      ),
+    ).toBeInTheDocument();
+    expect(posts(calls, "/shares/s1/rename")).toHaveLength(0);
+  });
+
   test("deshabilita destinos inválidos y muestra el resumen por elemento", async () => {
     const { calls } = setup(
       moveRoutes({
         body: {
           results: [
             { path: "Documentos", ok: true, new_path: "Fotos/Documentos", error: null },
-            {
-              path: "informe.pdf",
-              ok: false,
-              new_path: null,
-              error: { code: "CONFLICT", message: "Ya existe un elemento con ese nombre." },
-            },
+            failed("informe.pdf", { code: "CONFLICT", message: "Esta carpeta también se comparte." }),
           ],
         },
       }),
@@ -234,7 +389,9 @@ describe("Explorador › Mover a…", () => {
 
     expect(await within(picker).findByText("Movidos: 1. Con error: 1.")).toBeInTheDocument();
     expect(picker).toHaveTextContent("No se pudo procesar 1 elemento:");
-    expect(picker).toHaveTextContent("informe.pdf: Ya existe un elemento con ese nombre.");
+    expect(picker).toHaveTextContent("informe.pdf: Esta carpeta también se comparte.");
+    // Ese 409 no es del nombre: no se arregla guardando los dos.
+    expect(within(picker).queryByRole("button", { name: "Guardar los dos" })).not.toBeInTheDocument();
     expect(posts(calls, "/shares/s1/move")[0]?.body).toEqual({
       paths: ["Documentos", "informe.pdf"],
       destination: "Fotos",
@@ -602,7 +759,23 @@ describe("Explorador › móvil", () => {
     const carpeta = await row("Carpeta");
     fireEvent.click(within(carpeta).getByRole("button", { name: "Acciones de Carpeta" }));
     const items = within(screen.getByRole("menu")).getAllByRole("menuitem");
-    expect(items.map((item) => item.textContent)).toEqual(["Abrir", "Seleccionar"]);
+    expect(items.map((item) => item.textContent)).toEqual(["Abrir", "Descargar", "Seleccionar"]);
+  });
+
+  test("«Descargar» de una carpeta en el menú ⋯ la prepara en ZIP (ADR 0027 §129)", async () => {
+    const downloads = captureDownloads();
+    const { calls } = setup({
+      "POST /shares/s1/archive": {
+        status: 201,
+        body: { archive_id: "a1", expires_at: "2026-12-06T10:05:00Z", name: "Fotos.zip" },
+      },
+    });
+    const fotos = await row("Fotos");
+    fireEvent.click(within(fotos).getByRole("button", { name: "Acciones de Fotos" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Descargar" }));
+    await waitFor(() => expect(downloads).toEqual(["/api/v1/shares/s1/archive/a1"]));
+    expect(posts(calls, "/shares/s1/archive")[0]?.body).toEqual({ paths: ["Fotos"] });
+    expect(fotos).toHaveAttribute("aria-selected", "false");
   });
 
   test("la barra de selección mueve y elimina", async () => {

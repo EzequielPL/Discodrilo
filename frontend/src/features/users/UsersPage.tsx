@@ -172,7 +172,7 @@ function UserLink({ user }: { user: UserSummary }) {
 }
 
 const MENU_ITEM =
-  "flex min-h-11 items-center gap-3 rounded-sm px-3 text-left outline-offset-[-2px]! sm:min-h-9";
+  "flex min-h-11 items-center gap-3 rounded-sm px-3 text-left outline-offset-[-2px] sm:min-h-9";
 
 interface UserActionsProps {
   user: UserSummary;

@@ -62,6 +62,14 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * El nombre ya está ocupado. Un 409 también avisa de que la carpeta se comparte por
+ * separado: eso no se arregla con otro nombre.
+ */
+export function isNameTaken(error: { code: string; message: string }): boolean {
+  return error.code === "CONFLICT" && error.message.startsWith("Ya existe");
+}
+
 /** El servidor no responde (red caída, proxy sin backend…). */
 export class NetworkError extends Error {
   constructor() {
@@ -290,9 +298,10 @@ export const api = {
     request<Entry>("POST", `/shares/${id(shareId)}/rename`, {
       body: { path, new_name: newName },
     }),
-  move: (shareId: string, paths: string[], destination: string) =>
+  /** `rename`: si el nombre está ocupado, se mueve con otro (ADR 0025 §19). */
+  move: (shareId: string, paths: string[], destination: string, onConflict?: "rename") =>
     request<BatchResult<MoveItemResult>>("POST", `/shares/${id(shareId)}/move`, {
-      body: { paths, destination },
+      body: { paths, destination, ...(onConflict && { on_conflict: onConflict }) },
     }),
   trash: (shareId: string, paths: string[]) =>
     request<BatchResult<TrashItemResult>>("POST", `/shares/${id(shareId)}/trash`, {

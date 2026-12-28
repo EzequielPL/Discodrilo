@@ -56,6 +56,11 @@ export function parentPath(path: string): string {
   return splitPath(path).slice(0, -1).join("/");
 }
 
+/** Una carpeta del share, para decir a dónde va o vuelve algo: «share/carpeta». */
+export function destinationText(shareName: string, path: string): string {
+  return path ? `«${shareName}/${path}»` : `«${shareName}»`;
+}
+
 /** Foco al llegar a una carpeta: primera fila al entrar, o la fila de la que se viene al volver. */
 export type Arrival = { kind: "first" } | { kind: "entry"; path: string } | null;
 

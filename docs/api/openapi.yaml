@@ -1404,7 +1404,9 @@ paths:
         `destination` es la **carpeta** destino (`""` para la raíz); se resuelve
         como en el listado (un symlink interno a carpeta vale). Cada elemento se
         mueve con un `rename` atómico conservando su nombre; un symlink se mueve
-        como enlace. Nunca sobrescribe.
+        como enlace. Nunca sobrescribe. Con `on_conflict: rename`, si el nombre está
+        ocupado usa el primero libre (`acta (1).txt`; en una carpeta el número va al
+        final) y `new_path` lo dice (ADR 0025 §19).
 
         Los elementos se procesan en el orden de la petición y `results` sigue
         ese orden. No hay atomicidad entre elementos: los que ya se
@@ -1412,7 +1414,8 @@ paths:
         (`ok: false`, la respuesta sigue siendo 200):
         - `NOT_FOUND`: no existe, tiene un componente oculto o ya no existe
           porque un elemento anterior de la misma petición lo movió.
-        - `CONFLICT`: el destino ya contiene un elemento con ese nombre. Mover a
+        - `CONFLICT`: el destino ya contiene un elemento con ese nombre (con
+          `on_conflict: rename`, solo si no cabe ningún nombre libre). Mover a
           su carpeta actual no hace nada y responde `ok: true` con la misma ruta.
           También si es una carpeta que se comparte por separado o contiene una (también
           como otro montaje): hay que quitarla antes en Ajustes, y el mensaje la nombra.
@@ -1424,7 +1427,8 @@ paths:
         - `INSUFFICIENT_STORAGE` o `INTERNAL`: fallo de disco.
 
         Los errores de la petición completa (tabla de abajo) se comprueban antes
-        de mover nada. MCP `move` usa el mismo servicio con un único elemento.
+        de mover nada. MCP `move` usa el mismo servicio con un único elemento y
+        siempre `on_conflict: fail`.
       parameters:
         - $ref: "#/components/parameters/ShareId"
         - $ref: "#/components/parameters/CsrfHeader"
@@ -3930,6 +3934,13 @@ components:
         destination:
           $ref: "#/components/schemas/SharePath"
           description: Carpeta destino del mismo share; "" para la raíz.
+        on_conflict:
+          type: string
+          enum: [fail, rename]
+          default: fail
+          description: >-
+            Si el nombre ya está ocupado en el destino: `fail` da `CONFLICT` en ese
+            elemento; `rename` lo mueve con otro nombre. Reemplazar no se admite.
     MoveResult:
       type: object
       required: [path, ok, new_path, error]

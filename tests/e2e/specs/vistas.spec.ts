@@ -131,9 +131,15 @@ test("cuadrícula al empezar, «Ver las N carpetas» y la vista elegida se recue
     await expect(page.getByRole("button", { name: /^Ver / })).toHaveCount(0);
   }
 
-  // En una carpeta vacía no hay nada que cambiar.
+  // En una carpeta vacía no hay nada que cambiar, ni sin subcarpetas (§131).
   await page.goto(explorerUrl(id, `${other.path}/${FOLDERS[0]}`));
   await expect(page.getByText("Esta carpeta está vacía")).toBeVisible();
+  await expect(view(page)).toHaveCount(0);
+  const plain = testFolder(info, "vistas-solo-archivos", { "a.txt": "a
+" });
+  await page.goto(explorerUrl(id, plain.path));
+  await expect(row(page, "a.txt")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Orden:/ })).toBeVisible();
   await expect(view(page)).toHaveCount(0);
 });
 

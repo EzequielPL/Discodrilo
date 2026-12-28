@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { formatDate } from "@/lib/format";
 import type { Entry, SearchResult } from "@/types/api";
 import {
+  captureDownloads,
   dataRows,
   dir,
   file,
@@ -48,17 +49,6 @@ function setup(routes: Parameters<typeof mockApi>[0] = {}, route = "/s/s1/") {
 
 function entryCalls(calls: ReturnType<typeof mockApi>["calls"]) {
   return calls.filter((call) => call.path.endsWith("/entries"));
-}
-
-/** Captura las descargas nativas (clic en un enlace temporal). */
-function captureDownloads() {
-  const urls: string[] = [];
-  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
-    this: HTMLAnchorElement,
-  ) {
-    urls.push(this.getAttribute("href") ?? "");
-  });
-  return urls;
 }
 
 function location() {

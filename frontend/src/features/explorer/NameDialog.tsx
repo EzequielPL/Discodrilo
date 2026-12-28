@@ -1,11 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
+import { TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { TextField } from "@/components/ui/Field";
 import { errorMessage } from "@/components/ui/QueryState";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, isNameTaken } from "@/lib/api";
 import { validateEntryName } from "@/lib/validation";
 import type { Entry } from "@/types/api";
 
@@ -28,8 +29,7 @@ type NameDialogProps = {
 /** Errores del servidor que corresponden al campo de nombre. */
 function fieldError(error: unknown, name: string): string | null {
   if (!(error instanceof ApiError)) return null;
-  // Un 409 también avisa de que la carpeta se comparte por separado: eso no es del nombre.
-  if (error.code === "CONFLICT" && error.message.startsWith("Ya existe")) {
+  if (isNameTaken(error)) {
     return `Ya existe un elemento llamado «${name}» en esta carpeta.`;
   }
   if (error.status === 400 && error.code === "INVALID_INPUT") return error.message;
@@ -41,6 +41,22 @@ function stemEnd(entry: Entry): number {
   if (entry.kind === "dir") return entry.name.length;
   const dot = entry.name.lastIndexOf(".");
   return dot > 0 ? dot : entry.name.length;
+}
+
+/** Extensión de un archivo, o null si lo que sigue al punto no lo parece («Informe 1.5»). */
+function extensionOf(name: string): string | null {
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0) return null;
+  const extension = name.slice(dot + 1);
+  return /^(?!\d+$)[\p{L}\p{N}]{1,10}$/u.test(extension) ? extension : null;
+}
+
+/** Extensión que pierde el archivo con el nombre nuevo (ADR 0027 §128); null si la conserva. */
+function lostExtension(entry: Entry, name: string): string | null {
+  if (entry.kind === "dir" || validateEntryName(name) !== null) return null;
+  const extension = extensionOf(entry.name);
+  if (extension === null) return null;
+  return extensionOf(name)?.toLowerCase() === extension.toLowerCase() ? null : extension;
 }
 
 /**
@@ -97,23 +113,38 @@ export function NameDialog(props: NameDialogProps) {
       ? `Nueva carpeta en «${props.parentName}»`
       : "Nueva carpeta";
   const title = mode === "create" ? createTitle : "Renombrar";
+  const lost = mode === "rename" ? lostExtension(entry, name) : null;
 
   return (
     <Dialog title={title} onClose={onClose}>
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-        <TextField
-          ref={inputRef}
-          label={mode === "create" ? "Nombre de la carpeta" : "Nuevo nombre"}
-          value={name}
-          autoComplete="off"
-          spellCheck={false}
-          error={clientError ?? serverField}
-          onChange={(event) => {
-            setName(event.target.value);
-            setClientError(null);
-            if (mutation.isError) mutation.reset();
-          }}
-        />
+        <div>
+          <TextField
+            ref={inputRef}
+            label={mode === "create" ? "Nombre de la carpeta" : "Nuevo nombre"}
+            value={name}
+            autoComplete="off"
+            spellCheck={false}
+            error={clientError ?? serverField}
+            onChange={(event) => {
+              setName(event.target.value);
+              setClientError(null);
+              if (mutation.isError) mutation.reset();
+            }}
+          />
+          {/* Avisa sin impedirlo. Siempre presente, para que se anuncie al aparecer. */}
+          <div role="status">
+            {lost && (
+              <p className="mt-2 flex items-start gap-2 text-sm">
+                <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+                <span className="min-w-0">
+                  El nombre ya no acaba en «.{lost}». El archivo no cambia por dentro, pero puede
+                  que no se abra bien.
+                </span>
+              </p>
+            )}
+          </div>
+        </div>
         {serverOther && <Alert tone="error">{serverOther}</Alert>}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>

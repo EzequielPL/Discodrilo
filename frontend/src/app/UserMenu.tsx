@@ -130,7 +130,7 @@ export function UserMenu(props: Props) {
 
 // Como las opciones del menú contextual (§80); en móvil, de 44 px.
 const ITEM =
-  "group flex min-h-11 items-center gap-3 rounded-sm px-3 text-left text-fg outline-offset-[-2px]! hover:bg-selection focus-visible:bg-selection aria-disabled:cursor-not-allowed aria-disabled:opacity-60 md:min-h-9";
+  "group flex min-h-11 items-center gap-3 rounded-sm px-3 text-left text-fg outline-offset-[-2px] hover:bg-selection focus-visible:bg-selection aria-disabled:cursor-not-allowed aria-disabled:opacity-60 md:min-h-9";
 
 function ItemIcon({ icon: IconComponent }: { icon: LucideIcon }) {
   return (

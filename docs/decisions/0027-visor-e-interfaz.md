@@ -1169,3 +1169,26 @@ archivos siguen siempre en tabla y «Vista» solo cambia las carpetas (§109).
        44 px de alto.
      - Debajo, la inicial en un círculo, como al pie del menú (§89), el nombre como título
        y «Creado: …» bajo él, en vez de al otro extremo.
+124. **Cancelar una subida pregunta si se pierde algo** (complementa §91): la «✕» está junto a
+     «Pausar» y un clic de más tiraba lo ya subido.
+     - Pregunta si ya hay una parte en el servidor o si solo falta decidir un conflicto. Dice
+       cuánto se ha subido y que el archivo del dispositivo no se toca. Sin nada subido,
+       cancela sin preguntar.
+     - La subida sigue mientras tanto. Si termina con la pregunta abierta, se cierra sola.
+125. **Mover a donde ya hay otro con ese nombre** (complementa §116; ADR 0025 §19): solo decía
+     que había fallado.
+     - «Ya existe «acta.txt»», con «Guardar los dos» como principal y un ejemplo del nombre
+       que tendrá. Lo demás ya se ha movido y se cuenta debajo. No se ofrece reemplazar.
+     - Los conflictos que no son del nombre (una carpeta que se comparte por separado) siguen
+       en el resumen, con su motivo.
+126. **«Deshacer» tras mover** (como §113 al eliminar): en el aviso y en el resultado, si algo
+     se movió.
+     - Vuelve a su carpeta con el nombre que tenía, aunque al mover se le hubiera cambiado. Si
+       mientras tanto otro lo ha ocupado, vuelve con otro nombre y se dice cuál.
+     - Si alguno no puede volver, dice cuántos volvieron y por qué no el resto.
+127. **Token recién creado** (complementa §121): «Copiar» es el botón principal y «Ya lo he
+     copiado», el secundario. Se muestra una sola vez y lo importante es copiarlo.
+128. **Aviso al perder la extensión**: al renombrar un archivo, si el nombre nuevo quita o
+     cambia la extensión, se avisa debajo del campo. No lo impide.
+     - No cuentan las mayúsculas (`.JPG`), las carpetas ni lo que no parece extensión
+       («Informe 1.5»).

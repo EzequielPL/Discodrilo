@@ -31,8 +31,9 @@ import { useFoldedGroups, useSidebarOpen } from "./sidebarOpen";
 import { UserMenu } from "./UserMenu";
 
 // `relative`: los textos sr-only (position: absolute) y el contador quedan dentro.
+// El foco, por dentro: la columna recorta lo que se sale (ADR 0027 §133).
 const ITEM_BASE =
-  "relative flex w-full items-center gap-2 whitespace-nowrap rounded-sm px-3 text-left text-sm font-medium text-fg hover:bg-selection aria-[current=page]:bg-selection aria-[current=page]:text-accent";
+  "relative flex w-full items-center gap-2 whitespace-nowrap rounded-sm px-3 text-left text-sm font-medium text-fg -outline-offset-2 hover:bg-selection aria-[current=page]:bg-selection aria-[current=page]:text-accent";
 const ITEM = `${ITEM_BASE} min-h-10`;
 // Discos y carpetas, más juntos: suelen ser los más numerosos (ADR 0027 §122). Al traer a
 // la vista el abierto, queda por encima del degradado (`scroll-mb-8`, su alto).

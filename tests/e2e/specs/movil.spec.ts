@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { explorerUrl, isMobile, longPress, row, shareId, testFolder } from "../support/api";
 import { SHARES, authFile } from "../support/entorno";
 
@@ -59,6 +61,43 @@ test("móvil: lista compacta, menú por elemento, pulsación larga y botón flot
   await expect(page.getByRole("button", { name: "Subir" })).toHaveCount(0);
   await selection.getByRole("button", { name: "Quitar selección" }).click();
   await expect(target).toHaveAttribute("aria-selected", "false");
+});
+
+test("móvil: una carpeta se descarga desde su menú y su nombre cabe en dos líneas (ADR 0027 §129 y §130)", async ({
+  page,
+}, info) => {
+  const folder = testFolder(info, "movil-carpetas", { "uno.txt": "1
+" });
+  const names = ["Facturas 2024", "Fotos escaneadas", "presupuestos_definitivos_revisados_2024"];
+  for (const name of names) {
+    mkdirSync(join(folder.dir, name), { recursive: true });
+    writeFileSync(join(folder.dir, name, "dentro.txt"), "x
+");
+  }
+  await page.goto(explorerUrl(await shareId(), folder.path));
+  const cut = (name: string) =>
+    row(page, name)
+      .getByTitle(name)
+      .evaluate((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth);
+  await expect(row(page, names[0])).toBeVisible();
+  expect(await cut(names[0])).toBe(false);
+  expect(await cut(names[1])).toBe(false);
+  // Lo que no cabe ni en dos líneas se corta, sin salirse de la tarjeta.
+  for (const name of names) {
+    const over = await row(page, name).evaluate((card) => {
+      const box = card.getBoundingClientRect();
+      return [...card.querySelectorAll("p")].some((text) => {
+        const inner = text.getBoundingClientRect();
+        return inner.top < box.top || inner.bottom > box.bottom || inner.right > box.right;
+      });
+    });
+    expect(over, name).toBe(false);
+  }
+
+  await page.getByRole("button", { name: `Acciones de ${names[0]}` }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Descargar" }).click();
+  expect((await download).suggestedFilename()).toBe(`${names[0]}.zip`);
 });
 
 test("móvil: el menú principal es una barra al pie, sin carpetas (ADR 0027 §114)", async ({ page }) => {

@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use super::{access, ShareAccess};
 use crate::auth::Principal;
 use crate::error::{AppError, AppResult};
-use crate::filesystem::{Entry, EntryKind, FsError, Location, SharePath};
+use crate::filesystem::{Entry, EntryKind, FsError, Location, MoveConflict, SharePath};
 use crate::permissions::Capability;
 use crate::AppState;
 
@@ -135,13 +135,14 @@ pub async fn rename(
 }
 
 /// Mueve varios elementos a `destination`, que debe ser una carpeta del mismo share.
-/// Devuelve la ruta nueva de cada uno.
+/// Devuelve la ruta nueva de cada uno; con [`MoveConflict::Rename`] puede cambiar el nombre.
 pub async fn move_items(
     state: &AppState,
     principal: &Principal,
     share_id: &str,
     paths: &[String],
     destination: &str,
+    on_conflict: MoveConflict,
 ) -> AppResult<Vec<ItemOutcome<String>>> {
     let access = access(state, principal, share_id, Capability::Modify).await?;
     validate_batch(paths)?;
@@ -156,7 +157,7 @@ pub async fn move_items(
     let mut outcomes = Vec::with_capacity(paths.len());
     for raw in paths {
         let result = match item_path(raw) {
-            Ok(path) => move_one(state, &access, path, destination.clone()).await,
+            Ok(path) => move_one(state, &access, path, destination.clone(), on_conflict).await,
             Err(error) => Err(error),
         };
         outcomes.push(ItemOutcome {
@@ -172,10 +173,11 @@ async fn move_one(
     access: &ShareAccess,
     path: SharePath,
     destination: SharePath,
+    on_conflict: MoveConflict,
 ) -> AppResult<String> {
     ensure_not_shared(state, access, &path).await?;
     let moved = access
-        .run(move |root| root.move_to(&path, &destination))
+        .run(move |root| root.move_to(&path, &destination, on_conflict))
         .await?;
     Ok(moved.to_string())
 }

@@ -42,6 +42,10 @@ describe("Mi cuenta › tokens MCP", () => {
     expect(dialog).toHaveTextContent("no se volverá a mostrar");
     expect(calls.find((c) => c.method === "POST")?.headers["X-CSRF-Token"]).toBe("csrf-ana");
 
+    // «Copiar» es la acción principal: la última y la única rellena (ADR 0027 §127).
+    const actions = within(dialog).getAllByRole("button");
+    expect(actions.map((button) => button.textContent)).toEqual(["Ya lo he copiado", "Copiar"]);
+    expect(actions.map((button) => button.classList.contains("bg-accent"))).toEqual([false, true]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Copiar" }));
     expect(await within(dialog).findByText("Token copiado al portapapeles.")).toBeInTheDocument();
     expect(writeText).toHaveBeenCalledWith("dsc_SECRETO_DE_PRUEBA");

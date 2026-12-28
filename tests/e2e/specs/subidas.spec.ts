@@ -180,6 +180,39 @@ test("historial: también las canceladas, cada usuario ve el suyo y se puede bor
   await context.close();
 });
 
+test("cancelar con una parte ya subida pregunta antes", async ({ page }, info) => {
+  const folder = testFolder(info, "subida-cancelar");
+  // Llega el primer trozo de 8 MiB; el segundo se queda esperando.
+  let patches = 0;
+  await page.route("**/api/v1/uploads/**", async (route) => {
+    if (route.request().method() !== "PATCH" || ++patches === 1) await route.continue();
+  });
+  await page.goto(explorerUrl(await shareId(), folder.path));
+  await expect(page.getByText("Esta carpeta está vacía")).toBeVisible();
+  await page.getByTestId("subir-archivos").setInputFiles({
+    name: "video.bin",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.alloc(12 * 1024 * 1024, 1),
+  });
+  await expect.poll(() => patches).toBe(2);
+
+  const cancel = panel(page).getByRole("button", { name: "Cancelar video.bin" });
+  const dialog = page.getByRole("dialog", { name: "Cancelar subida" });
+  await cancel.click();
+  await expect(dialog).toContainText("Se borrará del servidor lo que ya se ha subido de «video.bin»");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await expectNoSeriousViolations(page, `cancelar subida (${colorScheme})`);
+  }
+  // «Volver» no la toca (ADR 0027 §124).
+  await dialog.getByRole("button", { name: "Volver" }).click();
+  await expect(dialog).toHaveCount(0);
+  await cancel.click();
+  await dialog.getByRole("button", { name: "Cancelar subida" }).click();
+  await expect(cancel).toHaveCount(0);
+  expect(existsSync(join(folder.dir, "video.bin"))).toBe(false);
+});
+
 test("un 502 del proxy a mitad de subida la reanuda, sin crear otra", async ({ page }, info) => {
   const folder = testFolder(info, "subida-502");
   const answers: string[] = [];
@@ -277,13 +310,14 @@ test("tras recargar, la subida cortada sigue desde «Transferencias» (ADR 0027 
   const folder = testFolder(info, "a-medias-recarga");
   const { path, content } = bigFile(info, "video.bin");
   await uploadHalf(page, explorerUrl(await shareId(), folder.path), path);
-  await page.unrouteAll({ behavior: "ignoreErrors" });
   let created = 0;
   page.on("request", (request) => {
     if (request.method() === "POST" && request.url().endsWith("/uploads")) created += 1;
   });
 
   await page.goto("/transferencias");
+  // Después de salir de la página: antes, el trozo retenido llegaría al servidor.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
   const item = halfway(page, folder.name);
   await expect(item).toContainText("8 MB de 20 MB · Se guarda hasta el", { timeout: 15_000 });
 

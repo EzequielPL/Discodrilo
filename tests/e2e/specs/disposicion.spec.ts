@@ -342,6 +342,41 @@ test.describe("columnas del explorador (§70)", () => {
   }
 });
 
+/** Cuánto recorta algún contenedor el contorno de foco de lo que tiene el foco, en px. */
+function cutOutline(page: Page) {
+  return page.evaluate(() => {
+    const target = document.activeElement as HTMLElement;
+    const style = getComputedStyle(target);
+    if (style.outlineStyle === "none") return Infinity;
+    const extra = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+    const own = target.getBoundingClientRect();
+    let cut = 0;
+    for (let box = target.parentElement; box && box !== document.body; box = box.parentElement) {
+      if (getComputedStyle(box).overflowX === "visible") continue;
+      const left = box.getBoundingClientRect().left + box.clientLeft;
+      cut = Math.max(cut, left - (own.left - extra), own.right + extra - (left + box.clientWidth));
+    }
+    return cut;
+  });
+}
+
+test("el contorno de foco se ve entero en el menú lateral y en las filas (§133)", async ({ browser }, info) => {
+  test.skip(isMobile(info), "Solo en el proyecto «escritorio»");
+  const context = await browser.newContext({ ...info.project.use, baseURL: BASE_URL, storageState: authFile("editora") });
+  const page = await context.newPage();
+  const folder = nestedFolder(info, "foco", { "a.txt": "a", "b.txt": "b" });
+  await page.goto(explorerUrl(await shareId(), folder));
+  await expect(row(page, "a.txt")).toBeVisible();
+  const share = page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: SHARES.fotos });
+  // Tras una tecla, `focus()` cuenta como foco del teclado.
+  await page.keyboard.press("Tab");
+  for (const target of [share, row(page, "a.txt"), row(page, "b.txt")]) {
+    await target.focus();
+    expect(await cutOutline(page)).toBeLessThanOrEqual(0.5);
+  }
+  await context.close();
+});
+
 test.describe("sin carpetas asignadas", () => {
   test("Inicio: título de página y estado vacío, sin ilustración de subir (§60, §75)", async ({ browser }, info) => {
     const user = await userWithoutAccess(browser, info);

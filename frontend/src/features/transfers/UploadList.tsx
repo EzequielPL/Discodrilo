@@ -10,6 +10,8 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { useState } from "react";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { formatBytes } from "@/lib/format";
 import type { UploadConflict, UploadPolicy } from "@/types/api";
 import { CONFLICT_MESSAGES } from "./errors";
@@ -175,8 +177,18 @@ function UploadRow({ item }: { item: UploadItem }) {
   const folder = folderOf(item.path);
   const { icon: Icon, tone } = rowLook(item);
   const busy = item.status === "verifying" || item.status === "resolving";
+  const canCancel = item.status !== "completed" && !busy;
+  const [confirming, setConfirming] = useState(false);
+  // Ha terminado con la pregunta abierta: ya no hay nada que cancelar.
+  if (confirming && !canCancel) setConfirming(false);
   // Sin barra lo terminado, lo fallido (el motivo manda) y el conflicto.
   const showBar = item.status !== "completed" && item.status !== "conflict" && item.status !== "error";
+
+  /** Pregunta solo si se pierde algo de lo ya subido (ADR 0027 §124). */
+  function cancel() {
+    if (item.bytesSent > 0 || item.status === "conflict") setConfirming(true);
+    else void uploads.cancel(item.id);
+  }
 
   return (
     <li className="flex flex-col gap-1.5 px-3 py-2" aria-busy={busy || undefined}>
@@ -211,8 +223,8 @@ function UploadRow({ item }: { item: UploadItem }) {
               Reintentar
             </button>
           )}
-          {item.status !== "completed" && item.status !== "conflict" && !busy && (
-            <IconButton icon={X} label={`Cancelar ${item.name}`} onClick={() => void uploads.cancel(item.id)} />
+          {canCancel && item.status !== "conflict" && (
+            <IconButton icon={X} label={`Cancelar ${item.name}`} onClick={cancel} />
           )}
         </div>
       </div>
@@ -234,7 +246,7 @@ function UploadRow({ item }: { item: UploadItem }) {
           <button
             type="button"
             aria-label={`Cancelar ${item.name}`}
-            onClick={() => void uploads.cancel(item.id)}
+            onClick={cancel}
             className="min-h-11 rounded-sm border border-line px-3 text-xs font-medium text-fg hover:bg-selection sm:min-h-9"
           >
             Cancelar
@@ -249,6 +261,24 @@ function UploadRow({ item }: { item: UploadItem }) {
             tone={item.retrying ? "warning" : "accent"}
           />
         </div>
+      )}
+      {confirming && (
+        <ConfirmDialog
+          title="Cancelar subida"
+          confirmLabel="Cancelar subida"
+          cancelLabel="Volver"
+          onConfirm={() => {
+            setConfirming(false);
+            void uploads.cancel(item.id);
+          }}
+          onCancel={() => setConfirming(false)}
+        >
+          <p className="wrap-anywhere">
+            Se borrará del servidor lo que ya se ha subido de «{item.name}» (
+            {formatBytes(item.bytesSent)} de {formatBytes(item.size)}). El archivo de tu dispositivo
+            no se toca.
+          </p>
+        </ConfirmDialog>
       )}
     </li>
   );

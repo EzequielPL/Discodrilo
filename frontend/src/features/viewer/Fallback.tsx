@@ -18,7 +18,8 @@ interface FallbackProps {
 
 /**
  * Mensaje centrado en el visor con la descarga como alternativa, con la
- * maquetación común de estados (ADR 0027 §71).
+ * maquetación común de estados (ADR 0027 §71). El botón va en secundario: el
+ * «Descargar» principal es el de la barra (§121).
  */
 export function Fallback({ title, children, onDownload, tone = "info", icon }: FallbackProps) {
   const props = {
@@ -26,7 +27,7 @@ export function Fallback({ title, children, onDownload, tone = "info", icon }: F
     title,
     description: children,
     actions: onDownload && (
-      <Button onClick={onDownload}>
+      <Button variant="secondary" onClick={onDownload}>
         <Download aria-hidden="true" className="size-4" />
         Descargar
       </Button>

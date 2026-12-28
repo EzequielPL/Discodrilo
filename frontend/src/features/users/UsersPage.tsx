@@ -13,7 +13,7 @@ import { useCompactLayout } from "@/features/explorer/hooks";
 import { api } from "@/lib/api";
 import type { UserSummary } from "@/types/api";
 import { CreateUserForm } from "./CreateUserForm";
-import { ROLE_LABELS, usersKey } from "./queries";
+import { ROLE_LABELS, isLastAdmin, usersKey } from "./queries";
 import { useUserAccess, type UserAccess } from "./useUserAccess";
 
 export function UsersPage() {
@@ -174,8 +174,15 @@ function UserLink({ user }: { user: UserSummary }) {
 const MENU_ITEM =
   "flex min-h-11 items-center gap-3 rounded-sm px-3 text-left outline-offset-[-2px]! sm:min-h-9";
 
+interface UserActionsProps {
+  user: UserSummary;
+  /** Es el único administrador: el servidor no deja borrarlo (RF-3). */
+  lastAdmin: boolean;
+  onDelete: (user: UserSummary) => void;
+}
+
 /** Lo que se puede hacer con un usuario: borrar no compite con entrar en su ficha. */
-function UserActions({ user, onDelete }: { user: UserSummary; onDelete: (user: UserSummary) => void }) {
+function UserActions({ user, lastAdmin, onDelete }: UserActionsProps) {
   const { open, close, buttonRef, menuRef, buttonProps, menuProps } = useMenuButton();
   const label = `Acciones de ${user.username}`;
   return (
@@ -210,14 +217,24 @@ function UserActions({ user, onDelete }: { user: UserSummary; onDelete: (user: U
             type="button"
             role="menuitem"
             tabIndex={-1}
+            // `aria-disabled` y no `disabled`: con el teclado se llega y se lee el motivo.
+            aria-disabled={lastAdmin || undefined}
             onClick={() => {
+              if (lastAdmin) return;
               close();
               onDelete(user);
             }}
-            className={`${MENU_ITEM} text-danger hover:bg-danger-soft focus-visible:bg-danger-soft`}
+            className={`${MENU_ITEM} ${
+              lastAdmin
+                ? "cursor-not-allowed py-2 text-muted focus-visible:bg-selection"
+                : "text-danger hover:bg-danger-soft focus-visible:bg-danger-soft"
+            }`}
           >
             <Trash2 aria-hidden="true" className="size-4 shrink-0" />
-            Borrar usuario
+            <span>
+              Borrar usuario
+              {lastAdmin && <span className="block text-xs">Es el único administrador.</span>}
+            </span>
           </button>
         </div>
       )}
@@ -242,7 +259,11 @@ function UsersCards({ users, access, onDelete }: UsersListProps) {
               <PermissionSummary user={user} access={access} />
             </div>
           </div>
-          <UserActions user={user} onDelete={onDelete} />
+          <UserActions
+            user={user}
+            lastAdmin={isLastAdmin(user, users)}
+            onDelete={onDelete}
+          />
         </li>
       ))}
     </ul>
@@ -283,7 +304,11 @@ function UsersGrid({ users, access, onDelete }: UsersListProps) {
                 <PermissionSummary user={user} access={access} />
               </td>
               <td className="px-4 py-2">
-                <UserActions user={user} onDelete={onDelete} />
+                <UserActions
+                  user={user}
+                  lastAdmin={isLastAdmin(user, users)}
+                  onDelete={onDelete}
+                />
               </td>
             </tr>
           ))}

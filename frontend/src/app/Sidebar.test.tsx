@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { adminMe, mockApi, renderApp, userMe } from "../../tests/utils";
 
 const shares = {
@@ -77,20 +77,60 @@ describe("discos y carpetas en el menú (ADR 0034 §11)", () => {
     expect(within(nav).queryByText("Carpetas")).not.toBeInTheDocument();
   });
 
-  test("el filtro cuenta y busca en los dos, y oculta el que no tiene resultados", async () => {
-    const { nav, names } = await menu([
+  // ADR 0027 §122.
+  test("cada título dice cuántos hay y pliega su grupo; se recuerda", async () => {
+    const list = [
       share("d1", "Disco D", "disk"),
-      ...Array.from({ length: 8 }, (_, index) => share(`s${index}`, `Carpeta ${index}`, "folder")),
-    ]);
-    const filter = within(nav).getByRole("searchbox", { name: "Filtrar discos y carpetas" });
-    fireEvent.change(filter, { target: { value: "disco" } });
-    expect(names("Discos")).toEqual(["Disco D"]);
+      share("s1", "fotos", "folder"),
+      share("s2", "música", "folder"),
+    ];
+    const { nav, names } = await menu(list);
+    const folders = within(nav).getByRole("button", { name: "Carpetas 2" });
+    expect(within(nav).getByRole("button", { name: "Discos 1" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(folders).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(folders);
+    expect(folders).toHaveAttribute("aria-expanded", "false");
     expect(within(nav).queryByRole("list", { name: "Carpetas" })).not.toBeInTheDocument();
-    fireEvent.change(filter, { target: { value: "carpeta 3" } });
-    expect(names("Carpetas")).toEqual(["Carpeta 3"]);
-    expect(within(nav).queryByRole("list", { name: "Discos" })).not.toBeInTheDocument();
-    fireEvent.change(filter, { target: { value: "zzz" } });
-    expect(within(nav).getByRole("status")).toHaveTextContent("Ningún disco ni carpeta coincide.");
+    expect(names("Discos")).toEqual(["Disco D"]);
+
+    // Contraído a iconos no hay título que pulsar: se ven todas. Al desplegarlo, sigue plegado.
+    fireEvent.click(within(nav).getByRole("button", { name: "Menú lateral" }));
+    expect(names("Carpetas")).toEqual(["fotos", "música"]);
+    fireEvent.click(within(nav).getByRole("button", { name: "Menú lateral" }));
+    expect(within(nav).queryByRole("list", { name: "Carpetas" })).not.toBeInTheDocument();
+
+    cleanup();
+    const { nav: again, names: namesAgain } = await menu(list);
+    const reopened = within(again).getByRole("button", { name: "Carpetas 2" });
+    expect(reopened).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(reopened);
+    expect(namesAgain("Carpetas")).toEqual(["fotos", "música"]);
+  });
+
+  test("plegado, la carpeta abierta sigue a la vista", async () => {
+    localStorage.setItem("discodrilo:menu-plegados", "carpetas");
+    mockApi({
+      "GET /me": { body: userMe },
+      "GET /shares": {
+        body: {
+          shares: [
+            share("d1", "Disco D", "disk"),
+            share("s1", "fotos", "folder"),
+            share("s2", "música", "folder"),
+          ],
+        },
+      },
+      "GET /shares/s2/entries": { body: { entries: [], total: 0, folders: 0, next_cursor: null } },
+    });
+    renderApp("/s/s2/");
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+    const folders = await within(nav).findByRole("list", { name: "Carpetas" });
+    const links = within(folders).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual(["música"]);
+    expect(links[0]).toHaveAttribute("aria-current", "page");
   });
 });
 
@@ -182,24 +222,6 @@ describe("contraer el menú lateral en escritorio (ADR 0027 §87)", () => {
     fireEvent.click(toggleOf(again));
     expect(toggleOf(again)).toHaveAttribute("aria-expanded", "true");
     expect(toggleOf(again)).toHaveFocus();
-  });
-
-  test("contraído se ven todas las carpetas y, al desplegarlo, el filtro sigue puesto", async () => {
-    const many = Array.from({ length: 9 }, (_, index) => ({ ...shares.shares[0], id: `m${index}`, name: `c${index}` }));
-    mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: { shares: many } } });
-    renderApp("/cuenta");
-    const nav = await screen.findByRole("navigation", { name: "Principal" });
-    fireEvent.change(await within(nav).findByRole("searchbox"), { target: { value: "c3" } });
-    const folders = () => within(within(nav).getByRole("list", { name: "Carpetas" })).getAllByRole("link");
-    expect(folders()).toHaveLength(1);
-
-    fireEvent.click(toggleOf(nav));
-    expect(within(nav).queryByRole("searchbox")).not.toBeInTheDocument();
-    expect(folders()).toHaveLength(9);
-
-    fireEvent.click(toggleOf(nav));
-    expect(within(nav).getByRole("searchbox")).toHaveValue("c3");
-    expect(folders()).toHaveLength(1);
   });
 
   test("con el almacenamiento del navegador bloqueado también funciona", async () => {
@@ -474,35 +496,14 @@ describe("carpetas del menú de escritorio (ADR 0027 §67)", () => {
     }
   });
 
-  test("sin filtro con pocas carpetas", async () => {
-    mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: many(8) } });
+  test("aunque sean muchas, sin filtro; si no hay discos, el título no se pliega", async () => {
+    mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: many(30) } });
     renderApp("/cuenta");
     const nav = await screen.findByRole("navigation", { name: "Principal" });
     const folders = await within(nav).findByRole("list", { name: "Carpetas" });
-    expect(within(folders).getAllByRole("link")).toHaveLength(8);
-    expect(within(nav).queryByRole("searchbox", { name: "Filtrar carpetas" })).toBeNull();
-  });
-
-  test("con muchas, filtra sin distinguir mayúsculas ni acentos; Escape lo borra", async () => {
-    mockApi({ "GET /me": { body: adminMe }, "GET /shares": { body: many(9) } });
-    renderApp("/cuenta");
-    const nav = await screen.findByRole("navigation", { name: "Principal" });
-    const folders = await within(nav).findByRole("list", { name: "Carpetas" });
-    const filter = within(nav).getByRole("searchbox", { name: "Filtrar carpetas" });
-
-    fireEvent.change(filter, { target: { value: "PELICU" } });
-    expect(within(folders).getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Películas",
-    ]);
-    // Las secciones no se filtran.
-    expect(within(nav).getByRole("link", { name: "Usuarios" })).toBeInTheDocument();
-
-    fireEvent.change(filter, { target: { value: "zzz" } });
-    expect(within(folders).queryAllByRole("link")).toHaveLength(0);
-    expect(within(nav).getByRole("status")).toHaveTextContent("Ninguna carpeta coincide.");
-
-    fireEvent.keyDown(filter, { key: "Escape" });
-    expect(filter).toHaveValue("");
-    expect(within(folders).getAllByRole("link")).toHaveLength(9);
+    expect(within(folders).getAllByRole("link")).toHaveLength(30);
+    expect(within(nav).getByText("30")).toBeInTheDocument();
+    expect(within(nav).queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("button", { name: /^Carpetas/ })).not.toBeInTheDocument();
   });
 });

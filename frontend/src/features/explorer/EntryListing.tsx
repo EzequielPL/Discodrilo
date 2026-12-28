@@ -56,7 +56,7 @@ interface EntryListingProps {
  * Contenido de una carpeta: primero las carpetas y debajo la tabla de archivos, cada
  * uno en su sitio (ADR 0027 §109). La vista solo cambia las carpetas: en Lista, su
  * propia tabla; en Cuadrícula, tarjetas. En las dos se ven las primeras, y el resto
- * con «Ver las N carpetas» (§111).
+ * con «Ver las N carpetas» (§111); sin archivos debajo, todas (§120).
  *
  * Desplazamiento: en escritorio, una caja que se ajusta al contenido y, si no
  * cabe, ocupa el alto que queda en la ventana con su propio scroll (cabecera de
@@ -104,19 +104,22 @@ export function EntryListing({
   const cards = view === "cuadricula" && hasFolders;
 
   const [expanded, setExpanded] = useState(false);
+  // Sin archivos debajo no hay nada a lo que dejar sitio (ADR 0027 §120).
+  const foldable = total > folders;
+  const folded = foldable && !expanded;
   const limit = cards && compact ? COMPACT_SHOWN_CARDS : SHOWN_FOLDERS;
   const collapsedCount = Math.min(limit, loadedFolders);
   // No se actúa sobre una carpeta que no se ve: si una plegada queda seleccionada
   // (Ctrl+A, reordenar) o tiene que recibir el foco, se despliegan.
   if (
-    !expanded &&
+    folded &&
     entries
       .slice(collapsedCount, loadedFolders)
       .some((entry) => selection.has(entry.path) || entry.path === focusPath)
   ) {
     setExpanded(true);
   }
-  const shown = expanded ? loadedFolders : collapsedCount;
+  const shown = folded ? collapsedCount : loadedFolders;
   const shownFolders = useMemo(() => entries.slice(0, shown), [entries, shown]);
   const files = useMemo(() => entries.slice(loadedFolders), [entries, loadedFolders]);
 
@@ -179,9 +182,8 @@ export function EntryListing({
 
   // Las carpetas van primero en las páginas: con ellas plegadas, se piden más hasta
   // que llegan archivos. `hasNextPage` ya es falso si una página ha fallado.
-  const folded = !expanded;
   const onlyFoldersLoaded = loadedFolders === entries.length;
-  const filesPending = onlyFoldersLoaded && total > folders;
+  const filesPending = onlyFoldersLoaded && foldable;
   const loadMore = useCallback(() => {
     if (hasNextPage && !isFetchingNextPage) fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
@@ -292,7 +294,7 @@ export function EntryListing({
             label={`Carpetas de ${folderName}`}
             folders={shownFolders}
             total={folders}
-            expanded={expanded}
+            expanded={!folded}
             columns={columns}
             gridRef={cardsRef}
             loadMore={onlyFoldersLoaded ? loadMore : undefined}
@@ -310,7 +312,7 @@ export function EntryListing({
             />
           </TableFrame>
         )}
-        {folders > limit && (
+        {foldable && folders > limit && (
           <button
             ref={toggleRef}
             type="button"

@@ -82,7 +82,13 @@ function CreateTokenForm() {
             error={nameError}
           />
         </div>
-        <Button type="submit" pending={create.isPending} pendingLabel="Creando…" className="sm:mt-6">
+        <Button
+          type="submit"
+          variant="secondary"
+          pending={create.isPending}
+          pendingLabel="Creando…"
+          className="sm:mt-6"
+        >
           Crear token
         </Button>
       </form>

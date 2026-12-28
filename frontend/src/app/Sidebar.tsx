@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowUpDown,
+  ChevronDown,
   Folder,
   HardDrive,
   House,
   Lock,
   PanelLeftClose,
-  Search,
   Settings,
   Trash2,
   Users,
@@ -18,7 +18,6 @@ import { Brand, BrandSymbol } from "@/components/ui/Brand";
 import { Button } from "@/components/ui/Button";
 import { useCurrentUser } from "@/features/auth/session";
 import { useMobileNavigation } from "@/features/explorer/hooks";
-import { fold } from "@/features/explorer/highlight";
 import { explorerHref } from "@/features/explorer/paths";
 import { useFolderMenu } from "@/features/explorer/useFolderMenu";
 import { canEditShare } from "@/features/shares/access";
@@ -28,12 +27,16 @@ import { trashShares } from "@/features/trash/access";
 import { NotificationsButton } from "@/features/updates/Notifications";
 import { api } from "@/lib/api";
 import type { Share } from "@/types/api";
-import { useSidebarOpen } from "./sidebarOpen";
+import { useFoldedGroups, useSidebarOpen } from "./sidebarOpen";
 import { UserMenu } from "./UserMenu";
 
 // `relative`: los textos sr-only (position: absolute) y el contador quedan dentro.
-const ITEM =
-  "relative flex min-h-10 w-full items-center gap-2 whitespace-nowrap rounded-sm px-3 text-left text-sm font-medium text-fg hover:bg-selection aria-[current=page]:bg-selection aria-[current=page]:text-accent";
+const ITEM_BASE =
+  "relative flex w-full items-center gap-2 whitespace-nowrap rounded-sm px-3 text-left text-sm font-medium text-fg hover:bg-selection aria-[current=page]:bg-selection aria-[current=page]:text-accent";
+const ITEM = `${ITEM_BASE} min-h-10`;
+// Discos y carpetas, más juntos: suelen ser los más numerosos (ADR 0027 §122). Al traer a
+// la vista el abierto, queda por encima del degradado (`scroll-mb-8`, su alto).
+const SHARE_ITEM = `${ITEM_BASE} min-h-9 scroll-mb-8`;
 
 // Barra móvil: icono con su nombre debajo; el activo (cualquier `aria-current`) lleva
 // el icono en una píldora verde (ADR 0027 §114).
@@ -43,8 +46,8 @@ const MOBILE_ITEM =
 /**
  * Menú principal (UI_SPECIFICATION, ADR 0027 §8). En escritorio, columna de todo
  * el alto de la ventana, que se puede contraer a solo iconos (§87), con la marca,
- * Inicio, los discos y las carpetas autorizados (en dos grupos con el mismo desplazamiento
- * y un filtro si son muchos, §67 y ADR 0034 §11), Transferencias, Papelera, Usuarios y Ajustes
+ * Inicio, los discos y las carpetas autorizados (en dos grupos que se pliegan y comparten
+ * desplazamiento, §67, §122 y ADR 0034 §11), Transferencias, Papelera, Usuarios y Ajustes
  * (los dos, admin), y al pie el usuario, con «Mi cuenta» y «Cerrar sesión» (§89), y las
  * notificaciones (§115; ADR 0031). En móvil (por debajo de `md`), una barra al pie con
  * solo las secciones (§114): las carpetas ya están en el Inicio, y el usuario y las
@@ -84,9 +87,6 @@ interface NavProps {
   active: number;
 }
 
-/** A partir de cuántos discos y carpetas aparece el filtro (ADR 0027 §67). */
-export const FOLDER_FILTER_THRESHOLD = 8;
-
 /**
  * Columna de escritorio. Se queda a la vista al desplazar la página y, si hay
  * muchos discos o carpetas, solo sus listas se desplazan, juntas (con un degradado abajo mientras
@@ -110,24 +110,29 @@ function DesktopNav({
   const [open, toggle] = useSidebarOpen();
   const folderMenu = useFolderMenu();
   const contentId = useId();
-  const [filter, setFilter] = useState("");
-  const filterable = shares.length > FOLDER_FILTER_THRESHOLD;
-  // Contraída no se ve el filtro: se muestran todas (al desplegarla, sigue puesto).
-  const needle = filterable && open ? fold(filter.trim()) : "";
-  const visible = needle ? shares.filter((share) => fold(share.name).includes(needle)) : shares;
+  const [folded, toggleFolded] = useFoldedGroups();
+  const currentShare = useMatch("/s/:shareId/*")?.params.shareId;
   const isDisk = (share: Share) => share.kind === "disk";
-  const hasDisks = shares.some(isDisk);
-  const filterLabel = hasDisks ? "Filtrar discos y carpetas" : "Filtrar carpetas";
-  const groups = [
-    { title: "Discos", icon: HardDrive, all: shares.filter(isDisk), shown: visible.filter(isDisk) },
+  const present = [
+    { id: "discos", title: "Discos", icon: HardDrive, shares: shares.filter(isDisk) },
     {
+      id: "carpetas",
       title: "Carpetas",
       icon: Folder,
-      all: shares.filter((share) => !isDisk(share)),
-      shown: visible.filter((share) => !isDisk(share)),
+      shares: shares.filter((share) => !isDisk(share)),
     },
-  ].filter(({ all }) => all.length > 0);
-  const { ref: listRef, more } = useMoreBelow<HTMLDivElement>(visible.length);
+  ].filter((group) => group.shares.length > 0);
+  // Solo se pliegan si hay de los dos. Contraída no hay títulos que pulsar: se muestran
+  // todos (al desplegarla, siguen como estaban).
+  const foldable = open && present.length > 1;
+  const groups = present.map((group) => {
+    const expanded = !foldable || !folded.includes(group.id);
+    // Plegado, lo abierto sigue a la vista.
+    const shown = expanded ? group.shares : group.shares.filter(({ id }) => id === currentShare);
+    return { ...group, expanded, shown };
+  });
+  const rows = groups.reduce((total, { shown }) => total + shown.length, 0);
+  const { ref: listRef, more } = useMoreBelow<HTMLDivElement>(rows);
   const { pathname } = useLocation();
   // Lo abierto, a la vista dentro de las listas (si quedaba abajo): al llegar la lista,
   // al cambiar de página y al contraer o desplegar el menú.
@@ -189,7 +194,7 @@ function DesktopNav({
           {/* Si ni con la lista al mínimo cabe (ventana muy baja), se desplaza la columna. */}
           <div
             id={contentId}
-            className={`flex min-h-0 flex-col gap-1 overflow-y-auto p-3 ${open ? "" : "scrollbar-none"}`}
+            className={`flex min-h-0 flex-col gap-1 overflow-y-auto p-3 ${open ? "scrollbar-quiet" : "scrollbar-none"}`}
           >
             <ul className="flex shrink-0 flex-col gap-1">
               <li>
@@ -213,65 +218,35 @@ function DesktopNav({
               </div>
             )}
             {shares.length > 0 && (
-              <>
-                {filterable && open && (
-                  <div role="search" className="relative mt-3 shrink-0 px-1">
-                    <Search
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted"
+              // Lo único que se encoge: deja ver al menos dos elementos bajo su título
+              // (con dos o menos, todos) y el resto se desplaza aquí dentro.
+              <div className={`relative mb-2 flex flex-col ${rows > 2 ? "min-h-30" : "shrink-0"}`}>
+                <div
+                  ref={listRef}
+                  className={`flex min-h-0 flex-col overflow-y-auto ${open ? "scrollbar-quiet scrollbar-in-gutter" : "scrollbar-none"}`}
+                >
+                  {groups.map((group) => (
+                    <ShareGroup
+                      key={group.id}
+                      title={group.title}
+                      icon={group.icon}
+                      count={group.shares.length}
+                      shares={group.shown}
+                      open={open}
+                      expanded={group.expanded}
+                      onToggle={foldable ? () => toggleFolded(group.id) : undefined}
+                      openMenu={folderMenu.openFor}
                     />
-                    <input
-                      type="search"
-                      aria-label={filterLabel}
-                      placeholder={filterLabel}
-                      value={filter}
-                      onChange={(event) => {
-                        setFilter(event.target.value);
-                        // Los resultados, desde el principio de la lista.
-                        if (listRef.current) listRef.current.scrollTop = 0;
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === "Escape" && filter) {
-                          event.preventDefault();
-                          setFilter("");
-                        }
-                      }}
-                      className="min-h-9 w-full rounded-sm border border-control bg-surface pl-8 pr-2 text-sm text-fg"
-                    />
-                  </div>
-                )}
-                {/* Lo único que se encoge: deja ver al menos dos elementos bajo su título
-                    (con dos o menos, todos) y el resto se desplaza aquí dentro. */}
-                <div className={`relative mb-2 flex flex-col ${visible.length > 2 ? "min-h-30" : "shrink-0"}`}>
-                  <div
-                    ref={listRef}
-                    className={`flex min-h-0 flex-col overflow-y-auto ${open ? "" : "scrollbar-none"}`}
-                  >
-                    {groups.map(({ title, icon, shown }) => (
-                      <ShareGroup
-                        key={title}
-                        title={title}
-                        icon={icon}
-                        shares={shown}
-                        open={open}
-                        openMenu={folderMenu.openFor}
-                      />
-                    ))}
-                  </div>
-                  {more && (
-                    <span
-                      aria-hidden="true"
-                      data-testid="carpetas-degradado"
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-sidebar"
-                    />
-                  )}
-                  {visible.length === 0 && (
-                    <p role="status" className="px-3 py-2 text-sm text-muted">
-                      {hasDisks ? "Ningún disco ni carpeta coincide." : "Ninguna carpeta coincide."}
-                    </p>
-                  )}
+                  ))}
                 </div>
-              </>
+                {more && (
+                  <span
+                    aria-hidden="true"
+                    data-testid="carpetas-degradado"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-sidebar"
+                  />
+                )}
+              </div>
             )}
             <ul className="mt-1 flex shrink-0 flex-col gap-1 border-t border-line pt-3">
               <li>
@@ -330,38 +305,77 @@ function DesktopNav({
 }
 
 /**
- * «Discos» o «Carpetas» del menú. Contraído, una línea del mismo alto que el título.
- * Sin resultados del filtro se oculta, sin desmontarse.
+ * «Discos» o «Carpetas» del menú, con cuántos son; con `onToggle`, el título lo pliega.
+ * Contraído el menú, una línea del mismo alto que el título.
  */
 function ShareGroup({
   title,
   icon: ShareIcon,
+  count,
   shares,
   open,
+  expanded,
+  onToggle,
   openMenu,
 }: {
   title: string;
   icon: LucideIcon;
+  /** Los del grupo, aunque esté plegado. */
+  count: number;
+  /** Los que se muestran. */
   shares: Share[];
   open: boolean;
+  expanded: boolean;
+  onToggle: (() => void) | undefined;
   openMenu: ReturnType<typeof useFolderMenu>["openFor"];
 }) {
   const labelId = useId();
+  const listId = useId();
+  const headingClass =
+    "mt-2 mb-0.5 flex min-h-8 w-full items-center gap-1.5 px-3 text-left text-xs font-medium text-muted";
+  const heading = (
+    <>
+      <span id={labelId}>{title}</span>{" "}
+      <span className="font-normal tabular-nums">{count}</span>
+    </>
+  );
   return (
-    <div hidden={shares.length === 0} className="relative shrink-0">
-      <span
-        id={labelId}
-        className={open ? "mt-3 mb-1 block px-3 pt-1 text-xs font-medium text-muted" : "sr-only"}
+    <div className="relative shrink-0">
+      {!open && (
+        <>
+          <span id={labelId} className="sr-only">
+            {title}
+          </span>
+          <span aria-hidden="true" className="mx-2 mt-6 mb-4.25 block h-px bg-line" />
+        </>
+      )}
+      {open && !onToggle && <div className={headingClass}>{heading}</div>}
+      {open && onToggle && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={onToggle}
+          className={`${headingClass} rounded-sm -outline-offset-2 hover:text-fg`}
+        >
+          {heading}
+          <ChevronDown
+            aria-hidden="true"
+            className={`ml-auto size-4 shrink-0 transition-transform duration-150 ease-out ${expanded ? "" : "-rotate-90"}`}
+          />
+        </button>
+      )}
+      <ul
+        id={listId}
+        aria-labelledby={labelId}
+        hidden={shares.length === 0}
+        className="flex flex-col gap-0.5"
       >
-        {title}
-      </span>
-      {!open && <span aria-hidden="true" className="mx-2 mt-5 mb-3.75 block h-px bg-line" />}
-      <ul aria-labelledby={labelId} className="flex flex-col gap-1">
         {shares.map((share) => (
           <li key={share.id} className="min-w-0">
             <NavLink
               to={explorerHref(share.id)}
-              className={ITEM}
+              className={SHARE_ITEM}
               title={share.name}
               onContextMenu={openMenu({
                 shareId: share.id,

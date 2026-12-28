@@ -117,6 +117,47 @@ body {
   scrollbar-width: none;
 }
 
+/* Barra fina que solo se ve con el ratón encima o el foco del teclado dentro (ADR 0027
+   §122). Ocupa siempre su sitio: al aparecer no mueve nada. Con `scrollbar-color`, Chrome
+   y Safari no aplican `::-webkit-scrollbar`; Firefox solo tiene lo primero. */
+@utility scrollbar-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  &:hover,
+  &:has(:focus-visible) {
+    scrollbar-color: var(--color-control) transparent;
+  }
+  @supports selector(::-webkit-scrollbar) {
+    scrollbar-width: auto;
+    &,
+    &:hover,
+    &:has(:focus-visible) {
+      scrollbar-color: auto;
+    }
+    &::-webkit-scrollbar {
+      width: 0.75rem;
+    }
+    &::-webkit-scrollbar-thumb {
+      border: 0.25rem solid transparent;
+      border-radius: 9999px;
+      background-clip: content-box;
+    }
+    &:hover::-webkit-scrollbar-thumb,
+    &:has(:focus-visible)::-webkit-scrollbar-thumb {
+      background-color: var(--color-control);
+    }
+  }
+}
+
+/* La barra de arriba, en el margen (`p-3`) del contenedor: lo desplazable queda alineado
+   con lo que no se desplaza, haya barra o no. */
+@utility scrollbar-in-gutter {
+  @supports selector(::-webkit-scrollbar) {
+    margin-right: -0.75rem;
+    scrollbar-gutter: stable;
+  }
+}
+
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;

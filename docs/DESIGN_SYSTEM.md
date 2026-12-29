@@ -259,8 +259,8 @@ sistema, como exige §6.
   `size-5` en las filas y `size-4` en menús y selectores; decorativos, el tipo va en
   texto. Carpeta, imagen, vídeo, audio, PDF, texto, hoja, código, comprimido, enlace,
   enlace no disponible y genérico.
-- **Fila seleccionada** (§74; las carpetas, en §103): `bg-selection` más una barra de acento de 3 px a la
-  izquierda (`shadow-[inset_3px_0_0_var(--color-accent)]`); paso del ratón
+- **Fila seleccionada** (§74 y §152; las carpetas, en §103): `bg-selection` y la casilla marcada o,
+  en las carpetas, la Marca en lugar del icono; sin línea a la izquierda. Paso del ratón
   `hover:bg-fg/4`, neutro y distinto de la selección.
 - **Inicio** (§75; con discos y carpetas desde §100): `h1` `text-2xl font-semibold` y debajo
   el mosaico (o el estado vacío). Sin franja, cifras ni ilustración.
@@ -318,7 +318,7 @@ sistema, como exige §6.
 - **Movimiento** (§79): salvo el ancho del menú lateral (150 ms, §87), solo se
   animan `transform` y `opacity` (barra de progreso
   con `scaleX`, botón flotante con `translate`); los botones bajan 1 px al
-  pulsarlos. `::selection` con el acento al 30 % y `scrollbar-color` con `control` (en el menú lateral, §122).
+  pulsarlos. `::selection` con el acento al 30 % y `scrollbar-color` con `control` (en el menú lateral, §122, y en el explorador, §152, `scrollbar-quiet`).
 - **Menú contextual** (§80): panel `surface`, borde `line`, `rounded-lg`, `p-1` y
   `shadow-lg`; opciones de 36 px (`min-h-9`, solo puntero) con icono `muted`,
   texto `fg` y atajo a la derecha en `kbd` monoespaciada `muted`; grupos

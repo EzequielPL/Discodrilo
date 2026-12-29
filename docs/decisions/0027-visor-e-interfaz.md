@@ -632,7 +632,7 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     (`EntryIcon`), en la Papelera, en el selector de «Mover» y en el cuadrado de
     icono de las tarjetas del Inicio, que pasa a `muted` sobre `sidebar` siempre
     (el permiso lo dice la insignia; el montaje `ro` sigue con `FolderLock`).
-74. **Fila seleccionada** (complementa §20): `bg-selection` sola apenas se
+74. **Fila seleccionada** (complementa §20; la barra de acento se quitó en §152): `bg-selection` sola apenas se
     distinguía (1.12:1 en claro, 1.16:1 en oscuro, frente a `surface`) y el paso
     del ratón usaba el mismo color al 60 %. Ahora la fila seleccionada (o
     resaltada tras crearla en móvil) añade una barra de acento de 3 px a la
@@ -1317,3 +1317,11 @@ archivos siguen siempre en tabla y «Vista» solo cambia las carpetas (§109).
        §122. Así se ven cuatro archivos.
      - Con «Ver las N carpetas» se despliegan todas, como antes. En Lista, en móvil y en
        carpetas sin archivos no cambia.
+152. **Selección sin línea y lista sin barra en reposo** (corrige §74 y amplía §122; a petición):
+     - La fila seleccionada pierde la línea de acento de la izquierda. Quedan el fondo y una
+       marca que no depende del color: la casilla en los archivos y la Marca en lugar del
+       icono en las carpetas. La carpeta recién creada se resalta un momento solo con el fondo.
+     - Un fondo más intenso (acento al 20 %) se descartó: el tamaño y la fecha bajaban de
+       4,5:1.
+     - La barra de desplazamiento del explorador es la discreta del menú lateral: solo se ve
+       con el ratón encima o el foco del teclado dentro, y al salir no mueve nada.

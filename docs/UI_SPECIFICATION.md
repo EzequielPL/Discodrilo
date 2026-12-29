@@ -22,10 +22,10 @@ Fuente normativa: sección 7 de REQUIREMENTS.md. Navegación: Inicio, discos y c
 | Mi cuenta | Cambiar contraseña, que se puede ver (ADR 0027 §135), crear/copiar una vez/revocar tokens MCP, con «Copiar» como botón principal (ADR 0027 §127), último uso |
 | Notificaciones | Solo admin: campana con contador al pie del menú lateral, junto al usuario (en móvil, en la cabecera; ADR 0027 §115); panel con la versión nueva, «Cómo actualizar» y «Ver novedades»; vacío/desactivadas/carga/error (ADR 0027 §96) |
 | Ajustes › Discos y carpetas | Solo admin: carpetas compartidas con su disco y ruta, «Solo lectura» y, si falta, «No montada» o «No encontrada» con «Reintentar»; «Añadir carpeta» y «Quitar» con confirmación; vacío/carga/error (ADR 0027 §99, ADR 0034) |
-| Ajustes › Discos | Solo admin: libre, total y usado de cada disco, con barra; «Solo lectura», «Sin añadir», «Espacio desconocido»; «Cómo conectar otro disco»; vacío/carga/error (ADR 0027 §99 y §102) |
+| Ajustes › Discos | Solo admin: libre, total y usado de cada disco, con barra; «Solo lectura», «Sin añadir», «Espacio desconocido»; «Cómo conectar otro disco o carpeta»; vacío/carga/error (ADR 0027 §99 y §102) |
 | Ajustes › Actualizaciones | Solo admin: versión instalada, última y última comprobación, «Buscar ahora» e interruptor de avisos; carga/error (ADR 0027 §96) |
 | Añadir carpeta | Solo admin: discos y, dentro, sus carpetas, con migas; se añade la carpeta abierta y el botón la nombra; lo ya añadido lo dice y se puede abrir; sin permiso de lectura, no; vacío/carga/error/más de 1000 (ADR 0027 §99 y §102) |
-| Cómo conectar otro disco | Solo admin: ruta en el servidor, nombre y «Solo lectura»; la línea para `docker run` o Compose con «Copiar» y los pasos siguientes; nada se envía (ADR 0027 §102) |
+| Cómo conectar otro disco o carpeta | Solo admin: cuándo no hace falta; ruta en el servidor, nombre y «Solo lectura»; las líneas para Compose o, con el nombre del contenedor, la consulta que escribe la orden `docker run` completa y un ejemplo con lo montado; los pasos siguientes; nada se envía (ADR 0027 §102 y §153) |
 | Cómo actualizar | Solo admin: diálogo con los pasos y sus órdenes para copiar (copia de `/data`, Compose o `docker run`) (ADR 0027 §98, ADR 0032) |
 | Error | 404, servidor inalcanzable, «Sin permiso» con «Ir a Inicio» (ADR 0027 §149), fallo de la interfaz con «Recargar» (ADR 0027 §112), toasts de éxito/error/información con barra de tiempo |
 

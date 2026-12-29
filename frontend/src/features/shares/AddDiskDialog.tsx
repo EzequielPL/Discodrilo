@@ -6,11 +6,13 @@ import { TextField } from "@/components/ui/Field";
 import { Switch } from "@/components/ui/Switch";
 import {
   composeEntry,
-  dockerRunLine,
+  containerError,
   hostPath,
+  inspectCommand,
   nameError,
   pathError,
   suggestedName,
+  volumeArgument,
   type Mount,
 } from "./mountCommand";
 
@@ -21,14 +23,15 @@ interface AddDiskDialogProps {
 }
 
 /**
- * Guía «Cómo conectar otro disco»: Discodrilo no puede montarlo, así que prepara la línea que
- * falta y dice qué hacer con ella. No envía nada al servidor.
+ * Guía «Cómo conectar otro disco o carpeta»: Discodrilo no puede montarlo, así que prepara las
+ * órdenes y dice qué hacer con ellas. No envía nada al servidor.
  */
 export function AddDiskDialog({ mounted, onClose }: AddDiskDialogProps) {
   // `null`: sin tocar. La ruta vacía no empieza con un error y el nombre sigue a la ruta.
   const [typedPath, setTypedPath] = useState<string | null>(null);
   const [typedName, setTypedName] = useState<string | null>(null);
   const [readOnly, setReadOnly] = useState(false);
+  const [container, setContainer] = useState("discodrilo");
 
   const path = typedPath ?? "";
   const name = typedName ?? suggestedName(path);
@@ -37,15 +40,21 @@ export function AddDiskDialog({ mounted, onClose }: AddDiskDialogProps) {
   const mount = source && !wrongName ? { source, name: name.trim(), readOnly } : null;
 
   return (
-    <Dialog title="Cómo conectar otro disco" onClose={onClose} size="lg">
+    <Dialog title="Cómo conectar otro disco o carpeta" onClose={onClose} size="lg">
+      {mounted.length > 0 && (
+        <p className="text-sm wrap-anywhere">
+          Si la carpeta está dentro de algo que ya está montado ({mounted.join(", ")}), no necesitas
+          esta guía: ciérrala y pulsa «Añadir carpeta».
+        </p>
+      )}
       <p className="text-sm">
         Discodrilo solo ve los discos y las carpetas que montas en su contenedor. Escribe cuál
-        quieres y copia la línea que tienes que añadir.
+        quieres conectar y sigue los pasos.
       </p>
       <TextField
         data-autofocus
         label="Ruta en el servidor"
-        hint="Por ejemplo, D:\ en Windows o /mnt/datos en Linux. No sale de tu navegador."
+        hint="Por ejemplo, D:\ o D:\Fotos en Windows, o /mnt/datos en Linux. Comprueba que existe: si no, Docker puede crear una carpeta vacía. La ruta no sale de tu navegador."
         // Con una sola letra aún se está escribiendo «D:».
         error={typedPath === null || path.trim().length === 1 ? null : pathError(path)}
         value={path}
@@ -71,7 +80,12 @@ export function AddDiskDialog({ mounted, onClose }: AddDiskDialogProps) {
       />
 
       {mount ? (
-        <Steps mount={mount} />
+        <Steps
+          mount={mount}
+          mounted={mounted}
+          container={container}
+          onContainerChange={setContainer}
+        />
       ) : (
         <p className="text-sm text-muted">
           Cuando completes la ruta y el nombre, aquí verás los pasos.
@@ -87,9 +101,20 @@ export function AddDiskDialog({ mounted, onClose }: AddDiskDialogProps) {
   );
 }
 
-function Steps({ mount }: { mount: Mount }) {
+interface OrderProps {
+  mount: Mount;
+  mounted: string[];
+  container: string;
+}
+
+function Steps({
+  mount,
+  mounted,
+  container,
+  onContainerChange,
+}: OrderProps & { onContainerChange: (name: string) => void }) {
   const entry = composeEntry(mount);
-  const line = dockerRunLine(mount);
+  const wrongContainer = containerError(container);
   return (
     <>
       <section className="flex flex-col gap-3 text-sm">
@@ -114,37 +139,88 @@ function Steps({ mount }: { mount: Mount }) {
           <Command label="Volver a crear con Compose" text="docker compose up -d" />
         </Option>
         <Option title="Opción B: con docker run o Docker Desktop">
-          <p>
-            Para el contenedor y cámbiale el nombre. Si el tuyo no se llama <code>discodrilo</code>,
-            cámbialo en las órdenes; si queda un <code>discodrilo-anterior</code> de otra vez,
-            elimínalo antes con la última:
-          </p>
-          <Command
-            label="Parar el contenedor y cambiarle el nombre"
-            text={"docker stop discodrilo\ndocker rename discodrilo discodrilo-anterior"}
+          <TextField
+            label="Nombre del contenedor"
+            hint="El que tiene ahora en Docker. Las órdenes de abajo ya lo llevan."
+            error={wrongContainer}
+            value={container}
+            onChange={(event) => onContainerChange(event.target.value)}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
           />
-          <p>
-            Repite la orden <code>docker run</code> que usaste al instalar, con el mismo volumen de{" "}
-            <code>/data</code>, y añade esto junto a los demás <code>-v</code>:
-          </p>
-          <Command key={line} label="Línea para docker run" text={line} />
-          <p>Si no tienes la orden, consulta los puertos, las carpetas y las variables del anterior:</p>
-          <Command
-            label="Consultar el contenedor anterior"
-            text="docker inspect discodrilo-anterior"
-          />
-          <p>Cuando compruebes que todo funciona, elimina el contenedor anterior:</p>
-          <Command label="Eliminar el contenedor anterior" text="docker rm discodrilo-anterior" />
+          {!wrongContainer && (
+            <DockerRunSteps mount={mount} mounted={mounted} container={container.trim()} />
+          )}
         </Option>
       </section>
       <section className="flex flex-col gap-2 text-sm">
         <h3 className="text-base font-semibold">2. Añádelo en Discodrilo</h3>
         <p className="wrap-anywhere">
-          Recarga esta página y, en «Discos y carpetas», pulsa «Añadir carpeta»: «{mount.name}» saldrá en la
-          lista. Añádelo entero o elige una de sus carpetas.
+          Recarga esta página y, en «Discos y carpetas», pulsa «Añadir carpeta»: «{mount.name}»
+          saldrá en la lista. Añádelo entero o elige una de sus carpetas.
         </p>
       </section>
     </>
+  );
+}
+
+function DockerRunSteps({ mount, mounted, container }: OrderProps) {
+  const inspect = inspectCommand(container, mount);
+  const previous = `${container}-anterior`;
+  return (
+    <>
+      <p>
+        Pega esto en la terminal del servidor; en Windows, en PowerShell. No cambia nada: escribe la
+        orden completa para crear el contenedor, con lo que ya tienes y lo nuevo. Es larga, pero no
+        hace falta leerla: «Copiar» la copia entera.
+      </p>
+      <Command key={inspect} label="Consulta que escribe la orden completa" text={inspect} short />
+      <p>Saldrá una orden como la de este ejemplo, con tus datos en lugar de cada «…»:</p>
+      <Example mount={mount} mounted={mounted} container={container} />
+      <p>
+        Copia la que salga en la terminal, no el ejemplo, y comprueba que no falta nada de esto. Las
+        opciones especiales, como una red propia o un límite de memoria, no salen: si las usas,
+        añádelas.
+      </p>
+      <p className="wrap-anywhere">
+        Para el contenedor y cámbiale el nombre. Si queda un <code>{previous}</code> de otra vez,
+        elimínalo antes con la última orden:
+      </p>
+      <Command
+        key={container}
+        label="Parar el contenedor y cambiarle el nombre"
+        text={`docker stop ${container}\ndocker rename ${container} ${previous}`}
+      />
+      <p>Pega ahora la orden que copiaste, tal cual, sin cambiar ningún nombre.</p>
+      <p>Cuando compruebes que todo funciona, elimina el contenedor anterior:</p>
+      <Command
+        key={previous}
+        label="Eliminar el contenedor anterior"
+        text={`docker rm ${previous}`}
+      />
+    </>
+  );
+}
+
+/** Cómo es la orden que escribe Docker. Sin «Copiar»: le faltan los datos que solo él sabe. */
+function Example({ mount, mounted, container }: OrderProps) {
+  const targets = ["/data", ...mounted.map((name) => `/shares/${name}`)];
+  return (
+    <div
+      role="group"
+      aria-label="Ejemplo de la orden"
+      className="rounded-sm border border-dashed border-line px-3 py-2 font-mono text-xs/5 wrap-anywhere text-muted"
+    >
+      <p>docker run -d --name {container} …</p>
+      {targets.map((target) => (
+        <p key={target}>{`-v '…:${target}'`}</p>
+      ))}
+      <p className="font-semibold text-fg">
+        {volumeArgument(mount)} <span className="font-sans font-normal">← lo nuevo</span>
+      </p>
+      <p>…</p>
+    </div>
   );
 }
 

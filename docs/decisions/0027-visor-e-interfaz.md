@@ -943,7 +943,7 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     - Al quitar algo contenido en otro, el diálogo dice que se seguirá viendo ahí dentro.
     - Al dar permiso sobre un disco, la ficha del usuario avisa de que incluye todas sus
       carpetas y nombra las que se comparten aparte.
-    - **«Cómo conectar otro disco»** (antes «Añadir un disco», §149): guía que, con la ruta y el nombre, escribe la línea de
+    - **«Cómo conectar otro disco»** (antes «Añadir un disco», §149; la orden completa, en §153): guía que, con la ruta y el nombre, escribe la línea de
       `docker run` o de Compose para copiarla. Se calcula en el navegador y no se envía: la
       ruta es del host. Montar sigue siendo cosa del admin (sin acceso a Docker, ADR 0032).
 103. **Dos vistas de carpetas y selección sin casillas** (corrige §22, §25 y §74 para las
@@ -1325,3 +1325,18 @@ archivos siguen siempre en tabla y «Vista» solo cambia las carpetas (§109).
        4,5:1.
      - La barra de desplazamiento del explorador es la discreta del menú lateral: solo se ve
        con el ratón encima o el foco del teclado dentro, y al salir no mueve nada.
+153. **La guía da la orden completa** (cambia §102; a petición): con solo la línea nueva había que
+     recordar la orden de instalación, y olvidar un montaje o el volumen de `/data` deja sin
+     carpetas o sin usuarios.
+     - Pasa a «Cómo conectar otro disco o carpeta» y empieza diciendo cuándo no hace falta: lo que
+       está dentro de algo ya montado se añade con «Añadir carpeta».
+     - Con `docker run`, una consulta de solo lectura (`docker inspect --format`) escribe en la
+       terminal la orden entera: nombre, reinicio, puertos, variables, montajes, lo nuevo y la
+       imagen. Discodrilo solo conoce los nombres de los montajes; las rutas del host salen en la
+       terminal del admin y no pasan por la API.
+     - Debajo, un ejemplo con los nombres de lo montado y lo nuevo resaltado, para comprobar que no
+       falta nada. Lo que no se sabe es «…» y no tiene «Copiar».
+     - «Nombre del contenedor» (`discodrilo`) cambia todas las órdenes: a mano es fácil cambiarlo
+       también en la imagen.
+     - Vale en bash y en PowerShell (5.1 y 7), no en `cmd`. No copia opciones especiales (red
+       propia, límites): la guía lo avisa. Compose sigue igual.

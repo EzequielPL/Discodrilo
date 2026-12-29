@@ -10,6 +10,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
+import { ToastSpaceContext, useMeasureToastSpace } from "./toastSpace";
 
 export type ToastTone = "success" | "error" | "info";
 
@@ -68,6 +69,8 @@ const ToastContext = createContext<ToastApi | null>(null);
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
+  const stackRef = useRef<HTMLDivElement>(null);
+  const space = useMeasureToastSpace(stackRef, items.length > 0);
 
   const remove = useCallback((id: number) => {
     setItems((current) => current.filter((item) => item.id !== id));
@@ -87,8 +90,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   return (
     <ToastContext.Provider value={api}>
-      {children}
-      <div className="pointer-events-none fixed inset-x-4 top-20 z-50 flex flex-col items-stretch gap-3 sm:inset-x-auto sm:top-auto sm:bottom-[calc(max(var(--upload-panel-space,0px),var(--nav-space))+var(--save-bar-space,0px)+1rem)] sm:right-4 sm:w-88">
+      <ToastSpaceContext.Provider value={space}>{children}</ToastSpaceContext.Provider>
+      <div
+        ref={stackRef}
+        className="pointer-events-none fixed inset-x-4 top-20 z-50 flex flex-col items-stretch gap-3 sm:inset-x-auto sm:top-auto sm:bottom-[calc(max(var(--upload-panel-space,0px),var(--nav-space))+var(--save-bar-space,0px)+1rem)] sm:right-4 sm:w-88"
+      >
         <ToastRegion
           live="polite"
           items={items.filter((item) => item.tone !== "error")}

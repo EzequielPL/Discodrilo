@@ -21,7 +21,7 @@ interface AddDiskDialogProps {
 }
 
 /**
- * Guía «Añadir un disco»: Discodrilo no puede montarlo, así que prepara la línea que
+ * Guía «Cómo conectar otro disco»: Discodrilo no puede montarlo, así que prepara la línea que
  * falta y dice qué hacer con ella. No envía nada al servidor.
  */
 export function AddDiskDialog({ mounted, onClose }: AddDiskDialogProps) {
@@ -37,7 +37,7 @@ export function AddDiskDialog({ mounted, onClose }: AddDiskDialogProps) {
   const mount = source && !wrongName ? { source, name: name.trim(), readOnly } : null;
 
   return (
-    <Dialog title="Añadir un disco" onClose={onClose} size="lg">
+    <Dialog title="Cómo conectar otro disco" onClose={onClose} size="lg">
       <p className="text-sm">
         Discodrilo solo ve los discos y las carpetas que montas en su contenedor. Escribe cuál
         quieres y copia la línea que tienes que añadir.

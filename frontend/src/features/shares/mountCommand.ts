@@ -1,5 +1,5 @@
 /**
- * Textos de la guía «Añadir un disco»: el argumento de `docker run` y la entrada de
+ * Textos de la guía «Cómo conectar otro disco»: el argumento de `docker run` y la entrada de
  * Compose. Todo se queda en el navegador: la ruta del servidor no se envía a nadie.
  */
 

@@ -245,13 +245,13 @@ test("Ajustes: discos montados, dónde está cada carpeta y «Quitar disco»", a
 });
 
 const openGuide = async (page: Page) => {
-  await page.getByRole("button", { name: "Añadir un disco" }).click();
-  const guide = page.getByRole("dialog", { name: "Añadir un disco" });
+  await page.getByRole("button", { name: "Cómo conectar otro disco" }).click();
+  const guide = page.getByRole("dialog", { name: "Cómo conectar otro disco" });
   await expect(guide.getByLabel("Ruta en el servidor")).toBeFocused();
   return guide;
 };
 
-test("«Añadir un disco»: la ruta y el nombre cambian las órdenes, sin salir del navegador", async ({
+test("«Cómo conectar otro disco»: la ruta y el nombre cambian las órdenes, sin salir del navegador", async ({
   page,
 }) => {
   await simulate(page);
@@ -298,12 +298,12 @@ test("«Añadir un disco»: la ruta y el nombre cambian las órdenes, sin salir 
 
   await guide.getByRole("button", { name: "Cerrar", exact: true }).last().click();
   await expect(guide).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Añadir un disco" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Cómo conectar otro disco" })).toBeFocused();
   expect(requests).toEqual([]);
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`«Añadir un disco» cabe en la ventana sin cortar ninguna orden (${colorScheme})`, async ({
+  test(`«Cómo conectar otro disco» cabe en la ventana sin cortar ninguna orden (${colorScheme})`, async ({
     page,
   }, info) => {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });

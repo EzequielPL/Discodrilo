@@ -225,7 +225,7 @@ Añadido a petición el 2026-12-25 (ADR 0034). Solo para el admin; nada nuevo en
 | Notificaciones | Panel del admin: versión nueva con «Cómo actualizar»; vacío; avisos desactivados (añadida a petición el 2026-12-24) |
 | Ajustes | Admin: carpetas compartidas (añadir, quitar, no disponible), discos con su espacio (a petición el 2026-12-25), versión instalada y última, buscar ahora, avisos (añadida a petición el 2026-12-24) |
 | Añadir carpeta | Admin: selector de discos y carpetas; ya añadida, sin permiso de lectura (añadida a petición el 2026-12-25) |
-| Añadir un disco | Admin: guía con la ruta y el nombre, y la línea de `docker run` o Compose para copiar (añadida a petición el 2026-12-26) |
+| Cómo conectar otro disco | Admin: guía con la ruta y el nombre, y la línea de `docker run` o Compose para copiar (añadida a petición el 2026-12-26) |
 | Cómo actualizar | Pasos con órdenes para copiar: copia de `/data`, Compose y `docker run` (añadida a petición el 2026-12-24) |
 | Error | 404; servidor inalcanzable |
 | Avisos (toasts) | Éxito, error e información |

@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { adminMe, apiError, mockApi, renderApp, userMe } from "../../../tests/utils";
 
 describe("RequireAuth", () => {
@@ -46,9 +46,11 @@ describe("RequireAuth", () => {
     mockApi({ "GET /me": { body: userMe } });
     renderApp("/admin/usuarios");
     expect(await screen.findByRole("heading", { name: "Sin permiso" })).toBeInTheDocument();
+    expect(screen.getByRole("main")).toHaveTextContent("solo está disponible para administradores");
     const nav = screen.getByRole("navigation", { name: "Principal" });
     expect(nav).not.toHaveTextContent("Usuarios");
-    expect(nav).toHaveTextContent("Transferencias");
+    fireEvent.click(within(screen.getByRole("main")).getByRole("link", { name: "Ir a Inicio" }));
+    expect(screen.getByTestId("location")).toHaveTextContent(/^\/$/);
   });
 
   test("ruta desconocida muestra la página 404", async () => {

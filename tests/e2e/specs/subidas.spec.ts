@@ -526,11 +526,15 @@ async function dropRealFile(page: Page, file: string): Promise<DropLog> {
   return page.evaluate(() => (window as unknown as { __soltar: DropLog }).__soltar);
 }
 
-/** Registra las peticiones de subida (plan y tus) que haga la página. */
+/**
+ * Registra las peticiones de subida (plan y tus) que haga la página. Los `GET` solo leen:
+ * el menú mira si hay algo en «Transferencias» (§149).
+ */
 function uploadRequests(page: Page) {
   const seen: string[] = [];
   page.on("request", (request) => {
-    if (/\/upload-plan|\/uploads/.test(request.url())) seen.push(`${request.method()} ${request.url()}`);
+    if (request.method() === "GET" || !/\/upload-plan|\/uploads/.test(request.url())) return;
+    seen.push(`${request.method()} ${request.url()}`);
   });
   return seen;
 }

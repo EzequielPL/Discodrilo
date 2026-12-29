@@ -374,7 +374,7 @@ describe("Explorador › Mover a…", () => {
     // La carpeta actual de los elementos tampoco.
     const submit = within(picker).getByRole("button", { name: "Mover aquí" });
     expect(submit).toBeDisabled();
-    expect(submit).toHaveAccessibleDescription("Los elementos ya están en esta carpeta.");
+    expect(submit).toHaveAccessibleDescription("Ya están en esta carpeta: elige otra.");
 
     fireEvent.click(within(folders).getByRole("button", { name: /Fotos/ }));
     expect(await within(picker).findByRole("button", { name: /2024/ })).toBeEnabled();

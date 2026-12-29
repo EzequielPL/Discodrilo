@@ -2,7 +2,7 @@
 // tabla propia, con los archivos siempre en la suya.
 
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   explorerUrl,
@@ -144,6 +144,64 @@ test("cuadrícula al empezar, «Ver las N carpetas» y la vista elegida se recue
 
 /** Un clic en el nombre abre (ADR 0027 §142): para seleccionar, la esquina. */
 const BLANK = { position: { x: 8, y: 8 } };
+
+test("ventana baja: dos líneas de carpetas con su propio desplazamiento (§151)", async ({
+  page,
+}, info) => {
+  test.skip(isMobile(info), "En móvil hay un solo desplazamiento");
+  const names = Array.from({ length: 8 }, (_, i) => `carpeta ${i + 1}`);
+  const folder = mixedFolder(info, "ventana-baja", names);
+  for (let i = 1; i <= 4; i += 1) writeFileSync(join(folder.dir, `7 más ${i}.txt`), "x\n");
+  const cards = grid(page, `Carpetas de ${folder.name}`);
+  const files = grid(page, `Archivos de ${folder.name}`);
+  const zone = cards.locator("..");
+  const inner = () =>
+    zone.evaluate((node) => ({ over: node.scrollHeight - node.clientHeight, top: node.scrollTop }));
+  const fits = (child: Locator, parent: Locator) => async () => {
+    const [a, b] = [(await child.boundingBox())!, (await parent.boundingBox())!];
+    return a.y >= b.y - 1 && a.y + a.height <= b.y + b.height + 1;
+  };
+
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(explorerUrl(await shareId(), folder.path));
+  await expect(cards.getByRole("row")).toHaveCount(8);
+  await expect.poll(async () => (await inner()).over).toBeGreaterThan(0);
+  await expectNoOverflow(page, "ventana baja");
+  // Tampoco dentro de la caja del listado.
+  const box = page.locator("div:has(> [data-testid=hueco-avisos])");
+  expect(await box.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+
+  // El teclado llega a la última carpeta y sale a los archivos; la vista la acompaña.
+  await row(page, names[0]).focus();
+  for (let i = 0; i < 2; i += 1) await page.keyboard.press("ArrowDown");
+  await expect(row(page, names[6])).toBeFocused();
+  await expect.poll(fits(row(page, names[6]), zone)).toBe(true);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  await expect(row(page, "5 a.txt")).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Home");
+  await expect(row(page, names[0])).toBeFocused();
+  await expect.poll(async () => (await inner()).top).toBe(0);
+  await expect(page.getByRole("heading", { name: "Carpetas" })).toBeInViewport();
+
+  // La rueda, sobre las carpetas, las mueve solo a ellas.
+  const before = (await files.boundingBox())!.y;
+  await row(page, names[0]).hover();
+  await page.mouse.wheel(0, 60);
+  await expect.poll(async () => (await inner()).top).toBeGreaterThan(0);
+  expect((await files.boundingBox())!.y).toBe(before);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await expectNoSeriousViolations(page, `carpetas en ventana baja (${colorScheme})`);
+  }
+
+  // Con sitio de sobra se ven todas.
+  await page.setViewportSize({ width: 1024, height: 1100 });
+  await expect.poll(async () => (await inner()).over).toBe(0);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await expect.poll(async () => (await inner()).over).toBe(0);
+});
 
 for (const mode of VIEWS) {
   test(`escritorio: carpetas con el ratón y el teclado, sin casillas (${mode})`, async ({

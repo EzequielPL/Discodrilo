@@ -97,6 +97,8 @@ interface EntryGridProps {
   compact: boolean;
   rem: number;
   box: HTMLElement | null;
+  /** Hueco para los avisos al final del listado. */
+  room: number;
   list: EntryList;
   scrollers: RefObject<Scrollers>;
   hasNextPage: boolean;
@@ -129,6 +131,7 @@ export function EntryGrid({
   compact,
   rem,
   box,
+  room,
   list,
   scrollers,
   hasNextPage,
@@ -150,6 +153,7 @@ export function EntryGrid({
     active: active - first,
     // Sobre la de carpetas, además, su encabezado.
     paddingStart: headerPx(rem) + (checkboxes ? 0 : Math.round(HEADING_REM * rem)),
+    paddingEnd: room,
   });
   useEffect(() => {
     const target = scrollers.current;

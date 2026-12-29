@@ -476,10 +476,10 @@ describe("Explorador › permisos", () => {
     expect(within(group).queryByRole("button", { name: "Renombrar" })).not.toBeInTheDocument();
     expect(within(group).getByRole("button", { name: "Mover" })).toBeEnabled();
     expect(within(group).getByRole("button", { name: "Descargar" })).not.toHaveClass("bg-accent");
-    // Con selección, «Nueva carpeta» se oculta (deja sitio a la barra contextual) y
-    // «Descargar carpeta» se queda, como antes.
+    // Con selección se ocultan las dos de la carpeta: dejan sitio a la barra contextual y
+    // solo queda un «Descargar» (ADR 0027 §149).
     expect(within(toolbar).queryByRole("button", { name: "Nueva carpeta" })).not.toBeInTheDocument();
-    expect(within(toolbar).getByRole("button", { name: "Descargar carpeta" })).toBeVisible();
+    expect(within(toolbar).queryByRole("button", { name: "Descargar carpeta" })).not.toBeInTheDocument();
 
     // Quitar selección: la barra contextual desaparece y el foco vuelve a la lista.
     fireEvent.click(within(group).getByRole("button", { name: "Quitar selección" }));

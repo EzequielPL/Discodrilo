@@ -26,7 +26,7 @@ test.describe("abrir carpetas", () => {
       for (const name of ["uno", "dos", "tres", "cuatro"]) mkdirSync(join(folder.dir, name), { recursive: true });
       const url = explorerUrl(await shareId(), folder.path);
       const toolbar = page.getByRole("toolbar", { name: "Acciones" });
-      for (const width of [768, 1024, 1280, 1366, 1440]) {
+      for (const width of [768, 1024, 1220, 1280, 1366, 1440]) {
         await page.setViewportSize({ width, height: 800 });
         await page.goto(url);
         const target = row(page, "tres");
@@ -163,10 +163,10 @@ for (const role of ["admin", "editora"] as const satisfies Role[]) {
         for (const name of ["Descargar", "Renombrar", "Mover", "Eliminar"]) {
           await expect(selection.getByRole("button", { name, exact: true })).toBeEnabled();
         }
-        // Con selección, «Nueva carpeta» se oculta para dejar sitio a la barra
-        // contextual; «Descargar carpeta» se queda, como antes.
+        // Con selección se ocultan las dos de la carpeta: dejan sitio a la barra
+        // contextual y solo queda un «Descargar» (ADR 0027 §149).
         await expect(newFolder).toHaveCount(0);
-        await expect(download).toBeVisible();
+        await expect(download).toHaveCount(0);
       }
     });
 

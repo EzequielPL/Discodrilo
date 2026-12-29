@@ -21,6 +21,7 @@ import { useFolderMenu } from "@/features/explorer/useFolderMenu";
 import { canEditShare } from "@/features/shares/access";
 import { ShareIcon } from "@/features/shares/ShareIcon";
 import { summarize } from "@/features/transfers/state";
+import { useHasTransfers } from "@/features/transfers/useHasTransfers";
 import { useUploads } from "@/features/transfers/UploadsProvider";
 import { trashShares } from "@/features/trash/access";
 import { NotificationsButton } from "@/features/updates/Notifications";
@@ -52,7 +53,8 @@ const MOBILE_ITEM =
  * notificaciones (§115; ADR 0031). En móvil (por debajo de `md`), una barra al pie con
  * solo las secciones (§114): las carpetas ya están en el Inicio, y el usuario y las
  * notificaciones, en la cabecera.
- * «Papelera» solo aparece si el usuario puede usar alguna (§42).
+ * «Papelera» solo aparece si el usuario puede usar alguna (§42), y «Transferencias», si
+ * puede subir a alguna carpeta o ha subido algo (§149).
  */
 export function Sidebar() {
   const me = useCurrentUser();
@@ -65,14 +67,18 @@ export function Sidebar() {
   // Oculta hasta saber si hay alguna papelera (sin parpadeo para quien no la tiene).
   const hasTrash = trashShares(list).length > 0;
   const admin = me.role === "admin";
+  const hasTransfers = useHasTransfers(admin, shares.data?.shares);
 
   if (mobile) {
-    return <MobileNav hasTrash={hasTrash} admin={admin} active={active} />;
+    return (
+      <MobileNav hasTransfers={hasTransfers} hasTrash={hasTrash} admin={admin} active={active} />
+    );
   }
   return (
     <DesktopNav
       shares={list}
       loaded={shares.isSuccess}
+      hasTransfers={hasTransfers}
       hasTrash={hasTrash}
       admin={admin}
       active={active}
@@ -81,6 +87,7 @@ export function Sidebar() {
 }
 
 interface NavProps {
+  hasTransfers: boolean;
   hasTrash: boolean;
   admin: boolean;
   /** Subidas en curso (contador de Transferencias). */
@@ -99,6 +106,7 @@ interface NavProps {
 function DesktopNav({
   shares,
   loaded,
+  hasTransfers,
   hasTrash,
   admin,
   active,
@@ -247,16 +255,18 @@ function DesktopNav({
               </div>
             )}
             <ul className="mt-1 flex shrink-0 flex-col gap-1 border-t border-line pt-3">
-              <li>
-                <NavLink to="/transferencias" className={ITEM} title={hint("Transferencias")}>
-                  <Icon>
-                    <ArrowUpDown className="size-4" />
-                  </Icon>
-                  <ItemText open={open}>Transferencias</ItemText>
-                  {/* Contraída, sobre la esquina del icono, como en la barra móvil. */}
-                  <ActiveUploads count={active} className={open ? "" : "absolute top-0 right-0"} />
-                </NavLink>
-              </li>
+              {hasTransfers && (
+                <li>
+                  <NavLink to="/transferencias" className={ITEM} title={hint("Transferencias")}>
+                    <Icon>
+                      <ArrowUpDown className="size-4" />
+                    </Icon>
+                    <ItemText open={open}>Transferencias</ItemText>
+                    {/* Contraída, sobre la esquina del icono, como en la barra móvil. */}
+                    <ActiveUploads count={active} className={open ? "" : "absolute top-0 right-0"} />
+                  </NavLink>
+                </li>
+              )}
               {hasTrash && (
                 <li>
                   <NavLink to="/papelera" className={ITEM} title={hint("Papelera")}>
@@ -437,7 +447,7 @@ function useMoreBelow<T extends HTMLElement>(count: number) {
  * cuelgan de él y la barra indica en qué sección se está; la carpeta concreta la dicen
  * las migas y el título.
  */
-function MobileNav({ hasTrash, admin, active }: NavProps) {
+function MobileNav({ hasTransfers, hasTrash, admin, active }: NavProps) {
   const inShare = useMatch("/s/:shareId/*") !== null;
   return (
     <nav
@@ -449,12 +459,14 @@ function MobileNav({ hasTrash, admin, active }: NavProps) {
         <li>
           <MobileLink to="/" end icon={House} label="Inicio" section={inShare} />
         </li>
-        <li>
-          <MobileLink to="/transferencias" icon={ArrowUpDown} label="Transferencias">
-            {/* Sobre la esquina del icono, sin mover nada. */}
-            <ActiveUploads count={active} className="absolute top-0 left-1/2 ml-0.5" />
-          </MobileLink>
-        </li>
+        {hasTransfers && (
+          <li>
+            <MobileLink to="/transferencias" icon={ArrowUpDown} label="Transferencias">
+              {/* Sobre la esquina del icono, sin mover nada. */}
+              <ActiveUploads count={active} className="absolute top-0 left-1/2 ml-0.5" />
+            </MobileLink>
+          </li>
+        )}
         {hasTrash && (
           <li>
             <MobileLink to="/papelera" icon={Trash2} label="Papelera" />

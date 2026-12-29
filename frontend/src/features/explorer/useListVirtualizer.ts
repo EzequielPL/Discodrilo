@@ -17,6 +17,8 @@ interface ListVirtualizerOptions {
   active: number;
   /** Alto que tapa la cabecera fija: no se deja debajo lo que se lleva a la vista. */
   paddingStart: number;
+  /** Alto que tapa un aviso al pie de la caja. */
+  paddingEnd: number;
 }
 
 /** Virtualizador de una zona del listado: las líneas de tarjetas o las filas. */
@@ -28,6 +30,7 @@ export function useListVirtualizer({
   size,
   active,
   paddingStart,
+  paddingEnd,
 }: ListVirtualizerOptions) {
   // Distancia de la zona al principio de lo que se desplaza. Se mide tras cada
   // render (sin dependencias a propósito): la mueven un aviso, una barra o las
@@ -71,6 +74,7 @@ export function useListVirtualizer({
     enabled: !compact,
     getScrollElement: () => box,
     scrollPaddingStart: paddingStart,
+    scrollPaddingEnd: paddingEnd,
   });
   const windowVirtualizer = useWindowVirtualizer({ ...shared, enabled: compact });
   const virtualizer = compact ? windowVirtualizer : boxVirtualizer;

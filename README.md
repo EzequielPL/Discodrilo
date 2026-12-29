@@ -239,8 +239,8 @@ elige a la persona y marca `ver` o `editar` en «Permisos».
 
 Para no repetir los dos primeros pasos con cada carpeta, monta el disco o la carpeta que
 las contiene (`-v /srv:/shares/Servidor`, o `-v 'D:\:/shares/Disco D'` en Windows) y
-elige después en la web cuáles se comparten. En «Ajustes» › «Discos», «Añadir un disco» te
-escribe esa línea para copiarla.
+elige después en la web cuáles se comparten. En «Ajustes» › «Discos», «Cómo conectar
+otro disco» te escribe esa línea para copiarla.
 
 No se pierde nada al recrearlo: los archivos siguen en tus carpetas, y los usuarios y
 permisos en `discodrilo-data`. Eso sí, conserva esa línea y las de las demás carpetas.

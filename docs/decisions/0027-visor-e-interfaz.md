@@ -225,7 +225,7 @@ Pulido de la interfaz (no cambia lo anterior; lo completa):
     elemento el nombre ya está en el título y no se lista.
 41. **Renombrar**: el título es solo «Renombrar»; el nombre actual está en el campo
     (seleccionado sin la extensión), así que no se repite.
-42. **Papelera en el menú** («Mi cuenta» está en el menú del usuario desde §115): solo aparece si el usuario puede usar alguna papelera,
+42. **Papelera en el menú** («Mi cuenta» está en el menú del usuario desde §115; «Transferencias», según §149): solo aparece si el usuario puede usar alguna papelera,
     es decir, si tiene `editar` en algún share no `ro` (la misma regla que
     `Capability::Restore` del backend y que el selector de la página). Mientras
     cargan los shares no se muestra. La ruta `/papelera` sigue existiendo y su
@@ -704,8 +704,8 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     abría una carpeta distinta. Ahora, en escritorio, la barra con selección se queda
     siempre en una línea y las etiquetas se reducen a su icono (con `title` y nombre
     accesible) según el ancho de la barra, no el de la ventana (`@container`):
-    - por debajo de 61,5rem, «Descargar carpeta»;
-    - por debajo de 52,5rem, también Descargar, Renombrar, Mover y Eliminar;
+    - por debajo de 49,5rem, Descargar, Renombrar, Mover y Eliminar («Descargar
+      carpeta» se oculta con selección desde §149);
     - por debajo de 34rem, además, menos espacio entre botones.
 
     A 1440 px se ven todas. Medido entre 640 y 1920 px: mismo alto con y sin
@@ -943,7 +943,7 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     - Al quitar algo contenido en otro, el diálogo dice que se seguirá viendo ahí dentro.
     - Al dar permiso sobre un disco, la ficha del usuario avisa de que incluye todas sus
       carpetas y nombra las que se comparten aparte.
-    - **«Añadir un disco»**: guía que, con la ruta y el nombre, escribe la línea de
+    - **«Cómo conectar otro disco»** (antes «Añadir un disco», §149): guía que, con la ruta y el nombre, escribe la línea de
       `docker run` o de Compose para copiarla. Se calcula en el navegador y no se envía: la
       ruta es del host. Montar sigue siendo cosa del admin (sin acceso a Docker, ADR 0032).
 103. **Dos vistas de carpetas y selección sin casillas** (corrige §22, §25 y §74 para las
@@ -1293,3 +1293,27 @@ archivos siguen siempre en tabla y «Vista» solo cambia las carpetas (§109).
        rol.»; el error del servidor añade «o eliminarlo». El código 409 no cambia.
      - Se quitan las frases que repetían lo que ya se ve en la carpeta vacía, la papelera
        vacía y el login bloqueado.
+149. **Menos cosas que no sirven en ese momento** (corrige §42, §81, §91, §102, §125 y §143):
+     - Con selección, «Descargar carpeta» se oculta también en escritorio: eran dos
+       «Descargar» y se confundían. Con su sitio, los textos de las acciones caben desde
+       49,5rem de barra (antes, 52,5). Sigue en el menú contextual.
+     - «Transferencias» solo sale en el menú a quien puede subir a alguna carpeta. Quien solo
+       puede ver la tiene mientras conserve algo ahí o la página esté abierta. La dirección
+       funciona igual: ocultarla no es un permiso.
+     - «Sin permiso» usa la maquetación de los demás estados y ofrece «Ir a Inicio».
+     - «Añadir un disco» pasa a «Cómo conectar otro disco»: la web no lo añade, lo explica.
+     - Al mover, si se está en la carpeta de origen: «Ya está en esta carpeta: elige otra.»
+150. **El aviso no tapa las últimas filas** (complementa §96 y §113): con «Deshacer» dura 10 s
+     en la esquina de abajo, encima de las últimas filas del explorador, y ni bajando del todo
+     se llegaba a ellas.
+     - Mientras tape alguna, la lista se alarga por el final para poder subirlas. Ninguna fila
+       se mueve al salir el aviso ni al irse: si se está abajo, el hueco espera a que se suba.
+     - Con el teclado, la fila enfocada tampoco queda debajo. Una lista corta no se alarga.
+     - En móvil no hace falta: los avisos salen arriba.
+151. **Dos líneas de carpetas en ventanas bajas** (complementa §111): a 1024×768, ocho carpetas
+     en tres líneas dejaban a la vista dos archivos.
+     - En Cuadrícula, si la lista mide menos de 36rem de alto y hay más de dos líneas, se ven
+       dos y el borde de la tercera; el resto se desplaza dentro, con la barra discreta de
+       §122. Así se ven cuatro archivos.
+     - Con «Ver las N carpetas» se despliegan todas, como antes. En Lista, en móvil y en
+       carpetas sin archivos no cambia.

@@ -21,7 +21,7 @@ export function TokensSection() {
   return (
     <Section
       title="Tokens MCP"
-      description="Permiten a un cliente MCP actuar con tus permisos. El secreto solo se muestra una vez, al crearlo."
+      description="Permiten a un cliente MCP actuar con tus permisos. El token solo se muestra una vez, al crearlo."
     >
       <div className="flex flex-col gap-5">
         <CreateTokenForm />

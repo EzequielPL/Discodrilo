@@ -275,7 +275,7 @@ function ShareChoice({
       {[{ id: null, name: "Todas" }, ...shares].map((share) => (
         <label
           key={share.id ?? ""}
-          className="relative inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-full bg-sidebar px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-selection has-[:checked]:bg-accent has-[:checked]:text-on-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent sm:min-h-8"
+          className="relative inline-flex min-h-11 shrink-0 items-center rounded-full bg-sidebar px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-selection has-[:checked]:bg-accent has-[:checked]:text-on-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent sm:min-h-8"
         >
           <input
             type="radio"

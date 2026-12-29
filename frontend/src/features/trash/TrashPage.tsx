@@ -238,11 +238,7 @@ function TrashList({ shares }: { shares: Share[] }) {
       ) : trash.isError && !trash.data ? (
         <TrashListError error={trash.error} onRetry={() => void trash.refetch()} />
       ) : entries.length === 0 ? (
-        <EmptyState
-          icon={Trash2}
-          title="La papelera está vacía"
-          description={`Lo que elimines en ${target ? `«${target.name}»` : "tus carpetas"} aparecerá aquí durante 30 días.`}
-        />
+        <EmptyState icon={Trash2} title="La papelera está vacía" />
       ) : (
         <ul aria-label="Elementos en la papelera" className="flex flex-col gap-2">
           {entries.map((entry) => (

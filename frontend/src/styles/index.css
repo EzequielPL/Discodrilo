@@ -171,6 +171,15 @@ body {
     outline-offset: 2px;
   }
 
+  /* Mano en lo que se pulsa y prohibido si está desactivado (ADR 0027 §141): Tailwind deja
+     los botones con la flecha. Los enlaces ya la traen del navegador. */
+  :where(button, select, label:has(input:is([type="checkbox"], [type="radio"]))) {
+    cursor: pointer;
+    &:is(:disabled, [aria-disabled="true"], :has(input:disabled)) {
+      cursor: not-allowed;
+    }
+  }
+
   /* Casillas y botones de opción con los colores del tema (ADR 0027 §132). La señal es una
      forma y no una imagen: toma el color de su token. */
   input:where([type="checkbox"], [type="radio"]) {

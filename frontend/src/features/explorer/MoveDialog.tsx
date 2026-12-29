@@ -243,7 +243,7 @@ export function MoveDialog({
                     disabled={blocked}
                     onClick={() => setBrowse(dir.path)}
                     title={blocked ? "No se puede mover una carpeta dentro de sí misma" : undefined}
-                    className="flex min-h-11 w-full items-center gap-3 px-3 text-left text-sm -outline-offset-2 hover:bg-selection disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                    className="flex min-h-11 w-full items-center gap-3 px-3 text-left text-sm -outline-offset-2 hover:bg-selection disabled:opacity-50 disabled:hover:bg-transparent"
                   >
                     <FileIcon name="folder" className="size-4" />
                     <span className="min-w-0 flex-1 truncate">{dir.name}</span>

@@ -26,9 +26,30 @@ describe("Admin › Usuario", () => {
     });
     renderApp("/admin/usuarios/u2");
     expect(await screen.findByRole("heading", { name: "luis" })).toBeInTheDocument();
-    expect(screen.getByText(/la matriz de permisos no se aplica/)).toBeInTheDocument();
+    expect(screen.getByText(/no hace falta darles permisos/)).toBeInTheDocument();
     expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Guardar permisos" })).not.toBeInTheDocument();
+  });
+
+  test("la contraseña propia se cambia en Mi cuenta; la de otro se restablece aquí (§146)", async () => {
+    mockApi({
+      "GET /me": { body: adminMe },
+      [`GET /admin/users/${adminMe.id}`]: {
+        body: { ...baseUser, id: adminMe.id, username: "ana", role: "admin", permissions: [] },
+      },
+      "GET /admin/users/u2": { body: baseUser },
+      "GET /admin/shares": { body: shares },
+    });
+    const { router } = renderApp(`/admin/usuarios/${adminMe.id}`);
+    expect(await screen.findByRole("heading", { name: "Contraseña" })).toBeInTheDocument();
+    const account = () =>
+      within(screen.getByRole("main")).queryByRole("link", { name: "Mi cuenta" });
+    expect(account()).toHaveAttribute("href", "/cuenta");
+    expect(screen.queryByRole("button", { name: /Restablecer/ })).not.toBeInTheDocument();
+
+    await act(() => router.navigate("/admin/usuarios/u2"));
+    expect(await screen.findByRole("button", { name: /Restablecer/ })).toBeInTheDocument();
+    expect(account()).not.toBeInTheDocument();
   });
 
   test("usuario normal: matriz con carpetas no disponibles y envío de la matriz completa", async () => {
@@ -330,7 +351,7 @@ describe("Admin › Usuario", () => {
 
         fireEvent.click(save());
         fireEvent.click(screen.getByRole("button", { name: "Pasar a administrador" }));
-        expect(await screen.findByText(/la matriz de permisos no se aplica/)).toBeInTheDocument();
+        expect(await screen.findByText(/no hace falta darles permisos/)).toBeInTheDocument();
         expect(patches(calls)).toEqual([expect.objectContaining({ body: { role: "admin" } })]);
         expect(bar()).not.toBeInTheDocument();
       });
@@ -414,8 +435,9 @@ describe("Admin › Usuario", () => {
     ).toBeChecked();
   });
 
-  describe("aviso «No se puede degradar al último administrador»", () => {
-    const LAST_ADMIN_HINT = "No se puede degradar al último administrador.";
+  describe("aviso del único administrador", () => {
+    const LAST_ADMIN_HINT =
+      "Es el único administrador. Nombra a otro antes de cambiarle el rol.";
     const summary = (id: string, username: string, role: "admin" | "user") => ({
       id,
       username,
@@ -476,13 +498,13 @@ describe("Admin › Usuario", () => {
         body: { ...baseUser, id: "u1", username: "ana", role: "admin", permissions: [] },
       },
       "GET /admin/shares": { body: shares },
-      "PATCH /admin/users/u1": apiError(409, "CONFLICT", "No se puede degradar al último administrador."),
+      "PATCH /admin/users/u1": apiError(409, "CONFLICT", "Es el único administrador. Nombra a otro antes de cambiarle el rol o eliminarlo."),
     });
     renderApp("/admin/usuarios/u1");
     fireEvent.change(await screen.findByLabelText("Rol"), { target: { value: "user" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar datos" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "No se puede degradar al último administrador.",
+      "Es el único administrador. Nombra a otro antes de cambiarle el rol o eliminarlo.",
     );
   });
 });

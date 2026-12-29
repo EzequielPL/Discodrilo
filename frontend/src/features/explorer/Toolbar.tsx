@@ -21,8 +21,10 @@ import { Button } from "@/components/ui/Button";
  */
 const FOLDER_LABEL = "@max-[61.5rem]:sr-only";
 const FOLDER_BUTTON = "@max-[61.5rem]:px-3! @max-[34rem]:px-2!";
-/** Sin selección cede el sitio al orden y la vista: en móvil dice «Descargar» y, si no cabe, nada. */
+/** Sin selección cede el sitio al orden y la vista: si no cabe, solo el icono. */
 const IDLE_FOLDER_LABEL = "@max-[20rem]:sr-only sm:@max-[44rem]:sr-only";
+/** Entre medias, en móvil solo se ve «Descargar». */
+const TODO_LABEL = "@max-[22rem]:sr-only";
 const IDLE_FOLDER_BUTTON = "max-sm:px-3! sm:@max-[44rem]:px-3!";
 const NEW_FOLDER_LABEL = "@max-[36rem]:sr-only";
 const NEW_FOLDER_BUTTON = "@max-[36rem]:px-3!";
@@ -62,7 +64,7 @@ interface ToolbarProps {
 /**
  * Barra del explorador: «Subir» (único botón primario), «Nueva carpeta» (solo
  * con editar; en móvil sigue dentro del botón flotante «Subir», ADR 0027 §62) y
- * «Descargar carpeta»; a la derecha, el orden y la vista.
+ * «Descargar carpeta» (en móvil, «Descargar todo»); a la derecha, el orden y la vista.
  * Las acciones sobre la selección solo aparecen cuando hay algo seleccionado:
  * en escritorio, como barra contextual en el sitio de esos dos; en móvil, en la barra
  * inferior (SelectionBar). El recuento se anuncia desde una región viva que
@@ -82,6 +84,7 @@ export function Toolbar({
   listOptions,
 }: ToolbarProps) {
   const inline = !compact && selected > 0;
+  const folderText = compact ? "Descargar todo" : "Descargar carpeta";
   return (
     // El contenedor (`@container`) crea su propio contexto de apilado: por encima de
     // la cabecera fija de la lista (z-10), para no tapar el menú «Subir».
@@ -108,18 +111,27 @@ export function Toolbar({
             )}
           </>
         )}
-        <Button
-          variant="secondary"
-          onClick={onDownloadFolder}
-          disabled={folderEmpty || archivePending}
-          title="Descargar carpeta"
-          className={inline ? FOLDER_BUTTON : IDLE_FOLDER_BUTTON}
-        >
-          <FolderDown aria-hidden="true" className="size-4 shrink-0" />
-          <span className={inline ? FOLDER_LABEL : IDLE_FOLDER_LABEL}>
-            Descargar<span className="max-sm:sr-only"> carpeta</span>
-          </span>
-        </Button>
+        {/* En móvil, con selección, solo queda el «Descargar» de la barra inferior (§143). */}
+        {(!compact || selected === 0) && (
+          <Button
+            variant="secondary"
+            onClick={onDownloadFolder}
+            disabled={folderEmpty || archivePending}
+            title={folderText}
+            className={inline ? FOLDER_BUTTON : IDLE_FOLDER_BUTTON}
+          >
+            <FolderDown aria-hidden="true" className="size-4 shrink-0" />
+            <span className={inline ? FOLDER_LABEL : IDLE_FOLDER_LABEL}>
+              {compact ? (
+                <>
+                  Descargar<span className={TODO_LABEL}> todo</span>
+                </>
+              ) : (
+                folderText
+              )}
+            </span>
+          </Button>
+        )}
         {/* Siempre montado (vacío sin selección): contiene la región viva del recuento. */}
         <div
           role={inline ? "group" : undefined}
@@ -314,7 +326,7 @@ function BarButton({
       onClick={onClick}
       disabled={busy}
       aria-busy={busy || undefined}
-      className="inline-flex min-h-12 min-w-11 max-w-20 flex-1 flex-col items-center justify-center gap-0.5 rounded-sm px-0.5 text-xs font-medium text-fg hover:bg-selection disabled:cursor-not-allowed disabled:opacity-60"
+      className="inline-flex min-h-12 min-w-11 max-w-20 flex-1 flex-col items-center justify-center gap-0.5 rounded-sm px-0.5 text-xs font-medium text-fg hover:bg-selection disabled:opacity-60"
     >
       <Icon aria-hidden="true" className="size-5 shrink-0" />
       <span className="max-w-full truncate">{label}</span>

@@ -129,8 +129,8 @@ function statusText(item: UploadItem): string {
       return `Error: ${item.error ?? "desconocido"}`;
     case "completed":
       return item.finalPath && item.finalPath !== item.path
-        ? `Completado · subido como «${nameOf(item.finalPath)}»`
-        : "Completado";
+        ? `Completada · subida como «${nameOf(item.finalPath)}»`
+        : "Completada";
   }
 }
 

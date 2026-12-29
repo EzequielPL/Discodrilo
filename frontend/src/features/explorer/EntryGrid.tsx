@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, type MouseEvent, type RefObject } from "rea
 import type { Entry, SortKey, SortOrder } from "@/types/api";
 import { dateText, kindLabel, sizeText } from "./describe";
 import { EntryIcon } from "./EntryIcon";
+import { EntryName } from "./EntryName";
 import { HEADING_REM } from "./FolderCards";
 import { RowMenuButton } from "./RowMenuButton";
 import { stop, type EntryList, type Scrollers } from "./useEntryList";
@@ -54,9 +55,7 @@ const fileColumns = [
     cell: (info) => (
       <span className="flex min-w-0 items-center gap-3">
         <EntryIcon entry={info.row.original} selected={info.row.getIsSelected()} />
-        <span className="truncate" title={info.getValue()}>
-          {info.getValue()}
-        </span>
+        <EntryName entry={info.row.original} />
       </span>
     ),
   }),
@@ -237,11 +236,7 @@ export function EntryGrid({
           >
             {checkboxes && (
               <div role="columnheader" className="flex self-stretch">
-                <label
-                  className={`flex flex-1 items-center justify-center ${
-                    files.length === 0 ? "cursor-not-allowed" : "cursor-pointer"
-                  }`}
-                >
+                <label className="flex flex-1 items-center justify-center">
                   <input
                     ref={selectAllRef}
                     type="checkbox"
@@ -327,9 +322,7 @@ export function EntryGrid({
                     onClick={stop}
                     onDoubleClick={stop}
                     onPointerDown={stop}
-                    className={`flex flex-1 items-center justify-center ${
-                      entry.disabled ? "cursor-not-allowed" : "cursor-pointer"
-                    }`}
+                    className="flex flex-1 items-center justify-center"
                   >
                     <input
                       type="checkbox"

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { API, apiAs, explorerUrl, isMobile, openSearch, row, shareId, testFolder, useView } from "../support/api";
@@ -51,6 +51,50 @@ test.describe("abrir carpetas", () => {
       }
     });
   }
+
+  test("un clic en el nombre abre; el segundo de un doble clic no toca lo que aparece (ADR 0027 §142)", async ({
+    page,
+  }, info) => {
+    test.skip(isMobile(info), "Solo escritorio: en móvil se abre con un toque.");
+    const folder = testFolder(info, "nombre", { "informe.txt": "1\n" });
+    // Dentro, en el mismo sitio, hay otra carpeta con el mismo nombre.
+    mkdirSync(join(folder.dir, "uno", "uno", "uno"), { recursive: true });
+    const url = explorerUrl(await shareId(), folder.path);
+    const title = page.getByRole("heading", { level: 1 });
+    const cursor = (target: Locator) => target.evaluate((element) => getComputedStyle(element).cursor);
+    for (const view of ["Cuadrícula", "Lista"]) {
+      await page.goto(url);
+      await page.getByRole("radiogroup", { name: "Vista" }).getByTitle(view).click();
+      const target = row(page, "uno");
+      const name = target.getByText("uno", { exact: true });
+      expect(await cursor(name)).toBe("pointer");
+      expect(await cursor(target)).toBe("default");
+
+      // Con una pausa entre los dos clics, para que lo de dentro ya esté pintado.
+      const box = (await name.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect(title).toHaveText("uno");
+      await expect(row(page, "uno")).toBeVisible();
+      await page.mouse.down({ clickCount: 2 });
+      await page.mouse.up({ clickCount: 2 });
+      await expect(page).toHaveURL(new RegExp(`${folder.name}/uno$`));
+      await expect(row(page, "uno")).toHaveAttribute("aria-selected", "false");
+      await page.goBack();
+      await expect(title).toHaveText(folder.name);
+    }
+
+    // Un archivo se abre en el visor sin seleccionarlo; con Ctrl se selecciona.
+    const file = row(page, "informe.txt").getByText("informe.txt", { exact: true });
+    await file.click({ modifiers: ["ControlOrMeta"] });
+    await expect(row(page, "informe.txt")).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Escape");
+    await file.click();
+    await expect(page).toHaveURL(/\?ver=informe\.txt$/);
+    await page.getByRole("button", { name: "Cerrar visor" }).click();
+    await expect(row(page, "informe.txt")).toHaveAttribute("aria-selected", "false");
+  });
 
   test("una carpeta con punto se abre, se recarga y admite enlace directo", async ({ page }, info) => {
     const folder = testFolder(info, "con-punto");
@@ -278,7 +322,8 @@ test.describe("explorador como lector (`ver`)", () => {
     for (const name of EDIT_ACTIONS) {
       await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
     }
-    await expect(page.getByRole("button", { name: "Descargar carpeta" })).toBeVisible();
+    const download = isMobile(info) ? "Descargar todo" : "Descargar carpeta";
+    await expect(page.getByRole("button", { name: download })).toBeVisible();
     if (isMobile(info)) {
       await page.getByRole("button", { name: "Acciones de notas.txt" }).click();
       const menu = page.getByRole("menu");

@@ -14,6 +14,10 @@ import { folderText } from "./paths";
 import { withoutRepeated } from "./searchDedupe";
 import { searchQuery } from "./searchQuery";
 
+const RESULT =
+  "flex min-h-row w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm -outline-offset-2";
+const RESULT_HOVER = "hover:bg-selection focus-visible:bg-selection";
+
 /** Al buscar en varias carpetas, los que se ven de cada una: así la siguiente queda cerca. */
 const SHOWN_PER_SHARE = 8;
 
@@ -39,18 +43,21 @@ function countText(count: number): string {
  * Resultados de búsqueda por nombre dentro del buscador flotante (RF-10, ADR 0027
  * §93). Cada carpeta compartida es una búsqueda aparte, con sus límites: salen
  * según terminan y el fallo de una no oculta las demás. Lo que está en dos de ellas
- * (un disco y una carpeta de dentro) sale una sola vez.
+ * (un disco y una carpeta de dentro) sale una sola vez. Al buscar en todas, delante van
+ * las propias carpetas compartidas cuyo nombre coincide (§145).
  */
 export function SearchResults({ shares, query, ...actions }: SearchResultsProps) {
   const searches = useQueries({ queries: shares.map((share) => searchQuery(share.id, query)) });
   const only = shares.length === 1 ? shares[0] : undefined;
+  const matching = only ? [] : shares.filter(({ name }) => matchRanges(name, query).length > 0);
   const searching = searches.some((search) => search.isFetching);
   const failed = searches.filter((search) => search.isError);
   const allFailed = failed.length === searches.length;
   const results = withoutRepeated(
     shares.map((share, index) => ({ share, results: searches[index]?.data?.results })),
+    matching,
   );
-  const count = results.reduce((sum, list) => sum + list.length, 0);
+  const count = results.reduce((sum, list) => sum + list.length, matching.length);
   const empty = !searching && !allFailed && count === 0;
   let where = "en ninguna carpeta";
   if (only) where = `en ${only.name}`;
@@ -75,6 +82,9 @@ export function SearchResults({ shares, query, ...actions }: SearchResultsProps)
       >
         {status}
       </p>
+      {matching.length > 0 && (
+        <MatchingShares shares={matching} query={query} onOpenFolder={actions.onOpenFolder} />
+      )}
       {allFailed && !searching ? (
         <QueryError
           error={failed[0]?.error}
@@ -102,6 +112,38 @@ export function SearchResults({ shares, query, ...actions }: SearchResultsProps)
         />
       )}
     </section>
+  );
+}
+
+function MatchingShares({
+  shares,
+  query,
+  onOpenFolder,
+}: Pick<SearchResultsProps, "shares" | "query" | "onOpenFolder">) {
+  const titleId = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <h2 id={titleId} className="px-3 pt-2 text-sm font-semibold">
+        Carpetas compartidas
+      </h2>
+      <ul aria-labelledby={titleId}>
+        {shares.map((share) => (
+          <li key={share.id}>
+            <button
+              type="button"
+              data-search-item
+              onClick={() => onOpenFolder(share.id, "")}
+              className={`${RESULT} ${RESULT_HOVER}`}
+            >
+              <ShareIcon kind={share.kind} className="size-5" />
+              <span className="truncate font-medium" title={share.name}>
+                <Highlighted text={share.name} query={query} />
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -187,8 +229,8 @@ function ShareResults({
                 onClick={() => open(entry)}
                 aria-disabled={entry.disabled || undefined}
                 title={entry.disabled ? "Enlace no disponible" : undefined}
-                className={`flex min-h-row w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm -outline-offset-2 ${
-                  entry.disabled ? "cursor-not-allowed opacity-50" : "hover:bg-selection focus-visible:bg-selection"
+                className={`${RESULT} ${
+                  entry.disabled ? "opacity-50" : RESULT_HOVER
                 }`}
               >
                 <EntryIcon entry={entry} />

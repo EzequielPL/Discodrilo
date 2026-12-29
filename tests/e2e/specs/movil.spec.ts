@@ -40,26 +40,31 @@ test("móvil: lista compacta, menú por elemento, pulsación larga y botón flot
   // El foco vuelve al botón «⋯» de la fila.
   await expect(page.getByRole("button", { name: "Acciones de uno.txt" })).toBeFocused();
 
-  // Botón flotante de subida (solo con `editar`): Archivos, Carpeta o Nueva carpeta.
+  // Botón flotante de subida (solo con `editar`): archivos, una carpeta o crear una.
   const fab = page.getByRole("button", { name: "Subir" });
   await expect(fab).toBeVisible();
   // El contenedor del botón es el que flota (position: fixed).
   await expect(fab.locator("..")).toHaveCSS("position", "fixed");
   await fab.click();
   const uploadMenu = page.getByRole("menu", { name: "Subir" });
-  await expect(uploadMenu.getByRole("menuitem")).toHaveText(["Archivos", "Carpeta", "Nueva carpeta"]);
+  await expect(uploadMenu.getByRole("menuitem")).toHaveText(["Subir archivos", "Subir carpeta", "Crear carpeta"]);
   await page.keyboard.press("Escape");
   await expect(uploadMenu).toBeHidden();
 
   // Pulsación larga: selecciona sin abrir y muestra la barra de selección.
   const target = row(page, "dos.txt");
+  const downloadAll = page.getByRole("button", { name: "Descargar todo" });
+  await expect(downloadAll).toBeVisible();
   await longPress(page, target);
   await expect(target).toHaveAttribute("aria-selected", "true");
   const selection = page.getByRole("region", { name: "Selección" });
   await expect(selection.getByText(/1 seleccionado/)).toBeVisible();
-  // Con selección, el botón flotante deja sitio a la barra.
+  // Con selección, el botón flotante deja sitio a la barra y solo se descarga lo marcado (§143).
   await expect(page.getByRole("button", { name: "Subir" })).toHaveCount(0);
+  await expect(downloadAll).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Descargar" })).toHaveCount(1);
   await selection.getByRole("button", { name: "Quitar selección" }).click();
+  await expect(downloadAll).toBeVisible();
   await expect(target).toHaveAttribute("aria-selected", "false");
 });
 

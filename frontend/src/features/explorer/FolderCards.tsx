@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 import type { Entry } from "@/types/api";
 import { dayText } from "./describe";
 import { EntryIcon } from "./EntryIcon";
+import { EntryName } from "./EntryName";
 import { RowMenuButton } from "./RowMenuButton";
 import type { EntryList, Scrollers } from "./useEntryList";
 import { useListVirtualizer } from "./useListVirtualizer";
@@ -164,12 +165,16 @@ export function FolderCards({
                 <EntryIcon entry={entry} selected={selected} />
                 <div className="min-w-0">
                   {/* En móvil, dos líneas: en una se cortaban nombres cortos (ADR 0027 §130). */}
-                  <p
-                    className={`text-sm font-medium ${compact ? "line-clamp-2 wrap-anywhere leading-tight" : "truncate"}`}
-                    title={entry.name}
-                  >
-                    {entry.name}
-                  </p>
+                  {compact ? (
+                    <p
+                      className="line-clamp-2 text-sm leading-tight font-medium wrap-anywhere"
+                      title={entry.name}
+                    >
+                      {entry.name}
+                    </p>
+                  ) : (
+                    <EntryName entry={entry} className="text-sm font-medium" />
+                  )}
                   <p className="truncate text-xs text-muted">
                     {entry.disabled ? "Enlace no disponible" : dayText(entry)}
                   </p>

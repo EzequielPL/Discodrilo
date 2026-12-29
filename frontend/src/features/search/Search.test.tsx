@@ -464,3 +464,40 @@ describe("Buscador › un disco y una carpeta de dentro", () => {
     expect(heading.querySelector("[data-icon='disk']")).not.toBeNull();
   });
 });
+
+describe("Buscador › carpetas compartidas por su nombre (§145)", () => {
+  // En el buscador: Inicio, debajo, tiene otra lista con ese nombre.
+  const list = () =>
+    within(screen.getByRole("dialog", { name: "Buscar" })).queryByRole("list", {
+      name: "Carpetas compartidas",
+    });
+  const shared = () => within(list()!).getAllByRole("button");
+
+  test("en todas salen delante, cuentan y se abren, aunque dentro no haya nada", async () => {
+    setup("/", { replies: { s1: found("", 0), s2: found("", 0) } });
+    await open();
+    type("pelic");
+    expect(await screen.findByText("1 resultado.")).toBeInTheDocument();
+    expect(shared().map((item) => item.textContent)).toEqual(["peliculas"]);
+    expect(screen.queryByText(/No hay resultados/)).not.toBeInTheDocument();
+    fireEvent.click(shared()[0]!);
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/s/s1/"));
+  });
+
+  test("se ven aunque fallen las búsquedas", async () => {
+    const down = apiError(503, "SHARE_UNAVAILABLE", "La carpeta no está disponible.");
+    setup("/", { replies: { s1: down, s2: down } });
+    await open();
+    type("archivos");
+    expect(await screen.findByRole("button", { name: "Reintentar" })).toBeInTheDocument();
+    expect(shared()).toHaveLength(1);
+  });
+
+  test("al buscar en una sola, no", async () => {
+    setup("/s/s1/");
+    await open();
+    type("pelic");
+    await screen.findByRole("list", { name: "Resultados" });
+    expect(list()).not.toBeInTheDocument();
+  });
+});

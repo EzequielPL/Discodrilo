@@ -8,6 +8,7 @@ import {
   type RefObject,
   type SyntheticEvent,
 } from "react";
+import { useStrayClicks } from "@/lib/useStrayClicks";
 import type { Entry } from "@/types/api";
 import type { MenuPoint } from "./ContextMenu";
 import { isShown, moveTarget, type ListLayout, type PageSize } from "./listNavigation";
@@ -69,8 +70,8 @@ interface EntryListOptions {
  * extienden la selección desde el ancla; con Ctrl/Cmd mueven solo el foco. Espacio
  * alterna el enfocado, Intro abre, Ctrl+A selecciona todo y Escape limpia. Así
  * Supr, F2 y la barra actúan sobre lo que se ve seleccionado.
- * Ratón y tacto: clic, Mayús+clic (rango), Ctrl/Cmd+clic y, en móvil, pulsación
- * larga.
+ * Ratón y tacto: clic (en el nombre abre y en el resto selecciona, ADR 0027 §142),
+ * Mayús+clic (rango), Ctrl/Cmd+clic, doble clic y, en móvil, pulsación larga.
  */
 export function useEntryList({
   entries,
@@ -319,13 +320,23 @@ export function useEntryList({
 
   useEffect(() => cancelPress, []);
 
+  const clicks = useStrayClicks();
+
+  /** Abre con un clic; la selección que hubiera no cambia. */
+  function openClicked(entry: Entry) {
+    clicks.done();
+    onOpen(entry);
+  }
+
   function onRowClick(event: MouseEvent<HTMLElement>, index: number) {
+    const entry = entries[index];
+    if (!entry) return;
+    const stray = clicks.click(event.detail, entry.path);
     if (suppressClick.current) {
       suppressClick.current = false;
       return;
     }
-    const entry = entries[index];
-    if (!entry) return;
+    if (stray) return;
     setFocusIndex(index);
     if (entry.disabled) return;
     if (event.shiftKey) {
@@ -335,7 +346,9 @@ export function useEntryList({
     } else if (compact) {
       // En móvil, un toque abre; con una selección en curso, alterna.
       if (selection.size > 0) toggle(index);
-      else onOpen(entry);
+      else openClicked(entry);
+    } else if ((event.target as Element).closest("[data-entry-name]")) {
+      openClicked(entry);
     } else {
       selectOnly(index);
     }
@@ -357,7 +370,7 @@ export function useEntryList({
       },
       onClick: (event: MouseEvent<HTMLElement>) => onRowClick(event, index),
       onDoubleClick: () => {
-        if (!compact && !entry.disabled) onOpen(entry);
+        if (!clicks.doubleClick() && !compact && !entry.disabled) onOpen(entry);
       },
       onPointerDown: (event: PointerEvent<HTMLElement>) => onPointerDown(event, index),
       onPointerMove,

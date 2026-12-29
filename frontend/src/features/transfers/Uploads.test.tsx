@@ -249,7 +249,11 @@ describe("Subir › visibilidad por permiso", () => {
       const fab = screen.getByRole("button", { name: "Subir" });
       fireEvent.click(fab);
       const items = within(screen.getByRole("menu")).getAllByRole("menuitem");
-      expect(items.map((item) => item.textContent)).toEqual(["Archivos", "Carpeta", "Nueva carpeta"]);
+      expect(items.map((item) => item.textContent)).toEqual([
+        "Subir archivos",
+        "Subir carpeta",
+        "Crear carpeta",
+      ]);
       fireEvent.click(items[2]!);
       expect(screen.getByRole("dialog", { name: "Nueva carpeta" })).toBeInTheDocument();
     });
@@ -299,7 +303,7 @@ describe("Subir › flujo completo", () => {
     const listings = () => calls.filter((call) => call.path === "/shares/s1/entries").length;
     const before = listings();
     succeed(upload);
-    expect(await panel().findByText("Completado")).toBeInTheDocument();
+    expect(await panel().findByText("Completada")).toBeInTheDocument();
     expect(calls.some((call) => call.method === "GET" && call.path === "/uploads/up1")).toBe(true);
     await waitFor(() => expect(listings()).toBeGreaterThan(before));
     expect(panel().getByText("Subidas: 1 de 1 completadas.")).toBeInTheDocument();
@@ -492,7 +496,7 @@ describe("Subir › conflicto al publicar", () => {
     });
     fireEvent.click(panel().getByRole("button", { name: "Guardar los dos nuevo.pdf" }));
     expect(
-      await panel().findByText("Completado · subido como «nuevo (1).pdf»"),
+      await panel().findByText("Completada · subida como «nuevo (1).pdf»"),
     ).toBeInTheDocument();
     const finish = calls.find((call) => call.path === "/uploads/up1/finish");
     expect(finish?.body).toEqual({ policy: "rename" });
@@ -514,7 +518,7 @@ describe("Subir › conflicto al publicar", () => {
     expect(tus.instances[0]?.options.removeFingerprintOnSuccess).toBe(false);
     expect(localStorage.getItem(storedKey("nuevo.pdf"))).not.toBeNull();
     fireEvent.click(panel().getByRole("button", { name: "Reemplazar nuevo.pdf" }));
-    expect(await panel().findByText("Completado")).toBeInTheDocument();
+    expect(await panel().findByText("Completada")).toBeInTheDocument();
     expect(localStorage.getItem(storedKey("nuevo.pdf"))).toBeNull();
   });
 
@@ -530,7 +534,7 @@ describe("Subir › conflicto al publicar", () => {
     const upload = await startedUpload();
     create(upload, "up1");
     succeed(upload);
-    expect(await panel().findByText("Completado")).toBeInTheDocument();
+    expect(await panel().findByText("Completada")).toBeInTheDocument();
     expect(calls.find((call) => call.path === "/uploads/up1/finish")?.body).toEqual({ policy: "replace" });
   });
 
@@ -752,7 +756,7 @@ describe("Subir › panel", () => {
     const upload = await startedUpload();
     create(upload, "up1");
     succeed(upload);
-    await panel().findByText("Completado");
+    await panel().findByText("Completada");
     fireEvent.click(panel().getByRole("button", { name: CLOSE }));
     await pickFiles([makeFile("otro.pdf")]);
     expect(await screen.findByRole("region", { name: "Subidas" })).toHaveTextContent("otro.pdf");
@@ -849,7 +853,7 @@ describe("Subir › panel", () => {
     fireEvent.click(retry);
     await waitFor(() => expect(upload.starts).toBe(2));
     succeed(upload);
-    expect(await panel().findByText("Completado")).toHaveClass("text-accent");
+    expect(await panel().findByText("Completada")).toHaveClass("text-accent");
   });
 
   test("un reintento que no procede (4xx) no cambia la fila", async () => {
@@ -887,7 +891,7 @@ describe("Subir › panel", () => {
 
     create(upload, "up1");
     succeed(upload);
-    expect(await panel().findByText("Completado")).toBeInTheDocument();
+    expect(await panel().findByText("Completada")).toBeInTheDocument();
     expect(unload()).toBe(false);
   });
 });
@@ -908,7 +912,7 @@ describe("Subir › robustez", () => {
     });
     await pickFiles([makeFile("nuevo.pdf")]);
     const upload = await startedUpload();
-    // Terminada, seguirla diría «Completado» sin guardar el archivo: se empieza otra.
+    // Terminada, seguirla diría «Completada» sin guardar el archivo: se empieza otra.
     expect(upload.options.uploadUrl).toBe(uploadUrl);
     expect(localStorage.getItem(storedKey("nuevo.pdf")) === null).toBe(state === "completed");
   });
@@ -923,7 +927,7 @@ describe("Subir › robustez", () => {
     const upload = await startedUpload();
     create(upload, "up1");
     succeed(upload);
-    expect(await panel().findByText("Completado")).toBeInTheDocument();
+    expect(await panel().findByText("Completada")).toBeInTheDocument();
     expect(calls.find((call) => call.path === "/uploads/up1/finish")?.body).toEqual({ policy: "fail" });
   });
 
@@ -1016,6 +1020,19 @@ describe("Subir › robustez", () => {
     create(upload, "up1");
     fireEvent.click(screen.getByRole("button", { name: /^Usuario: / }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Cerrar sesión" }));
+    // Antes pregunta (ADR 0027 §144): seguir aquí no toca la subida.
+    const dialog = screen.getByRole("dialog", { name: "¿Cerrar sesión?" });
+    expect(dialog).toHaveTextContent(
+      "Hay subidas sin terminar. Se cancelarán y se perderá lo ya subido. Los archivos de tu dispositivo no se tocan.",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Seguir aquí" }));
+    expect(dialog).not.toBeInTheDocument();
+    expect(upload.aborts).toEqual([]);
+    expect(calls.some((call) => call.path === "/auth/logout")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Usuario: / }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Cerrar sesión" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar subidas y salir" }));
     await waitFor(() => expect(calls.some((call) => call.path === "/auth/logout")).toBe(true));
     expect(upload.aborts).toContain(false);
     const order = calls.filter((call) => call.method === "DELETE" || call.path === "/auth/logout");

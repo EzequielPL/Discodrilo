@@ -220,7 +220,7 @@ test("subidas (claro)", async ({ browser }) => {
     buffer: Buffer.alloc(240_000, 1),
   });
   const panel = page.getByRole("region", { name: "Subidas" });
-  await expect(panel.getByText("Completado").first()).toBeVisible();
+  await expect(panel.getByText("Completada", { exact: true }).first()).toBeVisible();
   hold = true;
   await input.setInputFiles({
     name: "Fotos del viaje a Sevilla.zip",

@@ -526,7 +526,7 @@ test.describe("móvil", () => {
     await bar.getByRole("button", { name: "Quitar selección" }).click();
     await expect(bar).toBeHidden();
     await page.getByRole("button", { name: "Subir" }).click();
-    await page.getByRole("menuitem", { name: "Nueva carpeta" }).click();
+    await page.getByRole("menuitem", { name: "Crear carpeta" }).click();
     await page.getByLabel("Nombre de la carpeta").fill("Nueva");
     await page.keyboard.press("Enter");
     await expect(page.getByText("Carpeta «Nueva» creada.")).toBeVisible();
@@ -566,7 +566,7 @@ test.describe("detalles", () => {
     const mobile = isMobile(info);
     // En escritorio las medidas van en rem y crecen con la escala (§50): 40 y 32 px a escala 1.
     const rem = await remPx(page);
-    const download = page.getByRole("button", { name: "Descargar carpeta" });
+    const download = page.getByRole("button", { name: mobile ? "Descargar todo" : "Descargar carpeta" });
     // En móvil el usuario está en la cabecera (§115).
     const user = page.getByRole("button", { name: /^Usuario: / });
     for (const size of await sizes(mobile ? download.or(user) : download)) {

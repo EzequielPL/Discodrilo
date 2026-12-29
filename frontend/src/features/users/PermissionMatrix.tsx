@@ -101,7 +101,7 @@ export function PermissionMatrix({ shares, value, saved, onChange, disabled }: P
                 {LEVELS.map((level) => (
                   <label
                     key={level.value}
-                    className="flex min-h-10 cursor-pointer items-center gap-2 rounded-sm border border-line bg-surface px-3 text-sm has-[:checked]:border-accent has-[:checked]:bg-selection has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent"
+                    className="flex min-h-10 items-center gap-2 rounded-sm border border-line bg-surface px-3 text-sm has-[:checked]:border-accent has-[:checked]:bg-selection has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent"
                   >
                     <input
                       type="radio"

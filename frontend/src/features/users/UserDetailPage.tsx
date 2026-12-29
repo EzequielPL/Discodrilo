@@ -9,6 +9,7 @@ import { PasswordField, SelectField, TextField } from "@/components/ui/Field";
 import { Loading, QueryError, errorMessage } from "@/components/ui/QueryState";
 import { PageHeader, Section } from "@/components/ui/Section";
 import { unsavedCount, useUnsavedChanges } from "@/components/ui/UnsavedChanges";
+import { useCurrentUser } from "@/features/auth/session";
 import { api, isApiError } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import {
@@ -54,6 +55,7 @@ export function UserDetailPage() {
 }
 
 function UserDetail({ user }: { user: UserDetail }) {
+  const me = useCurrentUser();
   // Aquí y no en su editor: pasar a administrador los descarta (ADR 0027 §118).
   const [editedPermissions, setEditedPermissions] = useState<PermissionMap>({});
   const savedPermissions = toPermissionMap(user.permissions);
@@ -86,7 +88,7 @@ function UserDetail({ user }: { user: UserDetail }) {
         ) : (
           <PermissionsEditor user={user} edited={editedPermissions} onEdit={setEditedPermissions} />
         )}
-        <ResetPasswordForm userId={user.id} />
+        {user.id === me.id ? <OwnPassword /> : <ResetPasswordForm userId={user.id} />}
       </div>
     </>
   );
@@ -168,7 +170,11 @@ function ProfileForm({ user, pendingPermissions, onBecomeAdmin }: ProfileFormPro
             value={role}
             onChange={(e) => setRole(e.target.value as Role)}
             // Solo cuando aplica (ADR 0027 §61): en los demás era ruido.
-            hint={lastAdmin ? "No se puede degradar al último administrador." : undefined}
+            hint={
+              lastAdmin
+                ? "Es el único administrador. Nombra a otro antes de cambiarle el rol."
+                : undefined
+            }
           >
             <option value="user">{ROLE_LABELS.user}</option>
             <option value="admin">{ROLE_LABELS.admin}</option>
@@ -211,8 +217,26 @@ function AdminPermissions() {
   return (
     <Section title="Permisos">
       <p className="text-sm text-muted">
-        Los administradores acceden a todas las carpetas compartidas, así que la matriz de permisos
-        no se aplica. Si cambias el rol a «Usuario», podrás asignarle permisos por carpeta.
+        Los administradores acceden a todas las carpetas compartidas, así que no hace falta darles
+        permisos. Si cambias el rol a «Usuario», podrás asignarle permisos por carpeta.
+      </p>
+    </Section>
+  );
+}
+
+/** La propia se cambia con la actual, sin cerrar esta sesión (ADR 0027 §146). */
+function OwnPassword() {
+  return (
+    <Section title="Contraseña">
+      <p className="text-sm">
+        Cambia tu contraseña en{" "}
+        <Link
+          to="/cuenta"
+          className="rounded-sm font-medium text-accent underline underline-offset-4 hover:text-accent-strong"
+        >
+          Mi cuenta
+        </Link>
+        .
       </p>
     </Section>
   );

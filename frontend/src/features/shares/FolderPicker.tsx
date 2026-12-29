@@ -278,7 +278,7 @@ function PickerRow({
         type="button"
         disabled={disabled}
         onClick={onOpen}
-        className="group flex min-h-11 w-full items-center gap-3 px-3 py-1.5 text-left text-sm -outline-offset-2 hover:bg-selection disabled:cursor-not-allowed disabled:hover:bg-transparent"
+        className="group flex min-h-11 w-full items-center gap-3 px-3 py-1.5 text-left text-sm -outline-offset-2 hover:bg-selection disabled:hover:bg-transparent"
       >
         {/* Se atenúa sin tocar el motivo, que hay que poder leer. */}
         <span className="flex shrink-0 group-disabled:opacity-50">{icon}</span>

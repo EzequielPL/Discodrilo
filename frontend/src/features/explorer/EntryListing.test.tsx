@@ -190,6 +190,70 @@ describe("Explorador › tarjetas de carpetas", () => {
   });
 });
 
+describe("Explorador › abrir por el nombre (ADR 0027 §142)", () => {
+  const name = async (entry: string) => within(await row(entry)).getByText(entry);
+  const location = () => screen.getByTestId("location").textContent;
+  const INSIDE: Routes = {
+    "GET /shares/s1/entries": (_init, url) =>
+      page(url.searchParams.get("path") ? [dir("C01/Dentro"), file("C01/a.pdf")] : ROOT),
+  };
+
+  test.each(["cuadricula", "lista"])("en %s, un clic en el nombre abre la carpeta", async (view) => {
+    localStorage.setItem("discodrilo:vista-carpetas", view);
+    setup(ROOT, INSIDE);
+    fireEvent.click(await name("C01"), { detail: 1 });
+    await waitFor(() => expect(location()).toBe("/s/s1/C01"));
+  });
+
+  test("en un archivo abre el visor y no cambia la selección", async () => {
+    setup();
+    fireEvent.click(await row("C03"));
+    fireEvent.click(await name("informe.pdf"), { detail: 1 });
+    expect(location()).toBe("/s/s1/?ver=informe.pdf");
+    expect(selected()).toEqual(["C03"]);
+  });
+
+  test("con Ctrl o Mayús, el nombre selecciona", async () => {
+    setup();
+    fireEvent.click(await name("C01"), { ctrlKey: true });
+    fireEvent.click(await name("C03"), { shiftKey: true });
+    expect(selected()).toEqual(["C01", "C02", "C03"]);
+    expect(location()).toBe("/s/s1/");
+  });
+
+  test("lo que no se puede abrir no invita a pulsarlo", async () => {
+    setup([file("roto.pdf", { kind: "other", symlink: true, disabled: true }), file("bien.pdf")]);
+    expect(await name("bien.pdf")).toHaveAttribute("data-entry-name");
+    expect(await name("roto.pdf")).not.toHaveAttribute("data-entry-name");
+    fireEvent.click(await name("roto.pdf"));
+    expect(location()).toBe("/s/s1/");
+  });
+
+  test("el segundo clic de un doble clic en el nombre no toca lo que aparece debajo", async () => {
+    setup(ROOT, INSIDE);
+    fireEvent.click(await name("C01"), { detail: 1 });
+    await screen.findByText("Dentro");
+    const inside = await name("Dentro");
+    fireEvent.click(inside, { detail: 2 });
+    fireEvent.doubleClick(inside, { detail: 2 });
+    expect(location()).toBe("/s/s1/C01");
+    expect(await row("Dentro")).toHaveAttribute("aria-selected", "false");
+    // El siguiente ya cuenta.
+    fireEvent.click(await row("Dentro"), { detail: 1 });
+    expect(await row("Dentro")).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("fuera del nombre, el doble clic selecciona y abre", async () => {
+    setup(ROOT, INSIDE);
+    const card = await row("C01");
+    fireEvent.click(card, { detail: 1 });
+    expect(selected()).toEqual(["C01"]);
+    fireEvent.click(card, { detail: 2 });
+    fireEvent.doubleClick(card, { detail: 2 });
+    await waitFor(() => expect(location()).toBe("/s/s1/C01"));
+  });
+});
+
 describe("Explorador › selección en tarjetas", () => {
   test("la marca sustituye al icono; clic, Ctrl+clic y rango hasta la tabla", async () => {
     setup();
@@ -367,10 +431,10 @@ describe("Explorador › orden", () => {
     expect(options()).toEqual([
       "Nombre: A–Z",
       "Nombre: Z–A",
-      "Más recientes primero",
-      "Más antiguas primero",
-      "Más grandes primero",
-      "Más pequeños primero",
+      "Fecha: reciente a antiguo",
+      "Fecha: antiguo a reciente",
+      "Tamaño: mayor a menor",
+      "Tamaño: menor a mayor",
       "Tipo",
     ]);
     expect(screen.getByRole("menuitemradio", { checked: true })).toHaveFocus();
@@ -378,11 +442,11 @@ describe("Explorador › orden", () => {
     expect(button()).toHaveFocus();
 
     fireEvent.click(button());
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "Más recientes primero" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Fecha: reciente a antiguo" }));
     await waitFor(() => expect(asked(calls)).toBe("modified desc"));
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(button()).toHaveFocus();
-    expect(button()).toHaveTextContent("Más recientes primero");
+    expect(button()).toHaveTextContent("Fecha: reciente a antiguo");
   });
 
   test("dice también el orden elegido en una cabecera", async () => {

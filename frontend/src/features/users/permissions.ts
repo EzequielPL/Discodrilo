@@ -9,6 +9,10 @@ export const LEVELS: { value: PermissionLevel; label: string }[] = [
   { value: "edit", label: "Editar" },
 ];
 
+/** Lo que permite cada nivel: en la ficha y al crear un usuario. */
+export const LEVELS_HELP =
+  "Ninguno: no ve el disco o la carpeta. Ver: navegar, buscar, descargar y previsualizar. Editar: además subir, crear, renombrar, mover y eliminar.";
+
 const RANK: Record<PermissionLevel, number> = { none: 0, view: 1, edit: 2 };
 
 export function levelLabel(level: PermissionLevel): string {

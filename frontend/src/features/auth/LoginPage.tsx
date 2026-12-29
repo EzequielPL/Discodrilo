@@ -61,7 +61,7 @@ export function LoginPage() {
   }
 
   const lockError = login.error instanceof ApiError && login.error.code === "LOGIN_LOCKED";
-  const showServerError = login.isError && (!lockError || locked);
+  const showServerError = login.isError && !lockError;
 
   return (
     <AuthLayout
@@ -97,9 +97,16 @@ export function LoginPage() {
         />
         {showServerError && <Alert tone="error">{errorMessage(login.error)}</Alert>}
         {locked && (
-          <p className="text-sm text-muted">
-            Podrás volver a intentarlo en <span className="font-semibold">{remaining} s</span>.
-          </p>
+          <>
+            {/* Se anuncia una vez; la cuenta atrás, fuera, no se relee cada segundo. */}
+            <p role="alert" className="sr-only">
+              {errorMessage(login.error)}
+            </p>
+            <p className="text-sm">
+              Demasiados intentos. Podrás volver a intentarlo en{" "}
+              <span className="font-semibold">{remaining} s</span>.
+            </p>
+          </>
         )}
         <Button
           type="submit"

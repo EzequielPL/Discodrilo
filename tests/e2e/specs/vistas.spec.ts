@@ -142,6 +142,9 @@ test("cuadrícula al empezar, «Ver las N carpetas» y la vista elegida se recue
   await expect(view(page)).toHaveCount(0);
 });
 
+/** Un clic en el nombre abre (ADR 0027 §142): para seleccionar, la esquina. */
+const BLANK = { position: { x: 8, y: 8 } };
+
 for (const mode of VIEWS) {
   test(`escritorio: carpetas con el ratón y el teclado, sin casillas (${mode})`, async ({
     page,
@@ -157,7 +160,7 @@ for (const mode of VIEWS) {
     await expect(page.getByRole("checkbox", { name: /\.txt$/ })).toHaveCount(2);
     const before = { bar: await toolbar.boundingBox(), last: await abril.boundingBox() };
 
-    await enero.click();
+    await enero.click(BLANK);
     await expectSelected(page, ["1 enero"]);
     // Nada se mueve al salir las acciones, que ocupan el sitio de «Vista».
     await expect(toolbar.getByRole("group", { name: "Selección" })).toBeVisible();
@@ -169,7 +172,7 @@ for (const mode of VIEWS) {
     await expectSelected(page, ["1 enero", "3 marzo"]);
     await enero.click({ modifiers: ["ControlOrMeta"] });
     await expectSelected(page, ["3 marzo"]);
-    await febrero.click();
+    await febrero.click(BLANK);
     await abril.click({ modifiers: ["Shift"] });
     await expectSelected(page, ["2 febrero", "3 marzo", "4 abril"]);
     // El rango pasa de las carpetas a los archivos.
@@ -186,7 +189,7 @@ for (const mode of VIEWS) {
     await every.uncheck();
     await expectSelected(page, []);
 
-    await enero.click();
+    await enero.click(BLANK);
     await page.keyboard.press(mode === "cuadricula" ? "ArrowRight" : "ArrowDown");
     await expect(febrero).toBeFocused();
     await expectSelected(page, ["2 febrero"]);
@@ -251,7 +254,7 @@ for (const mode of VIEWS) {
         await expect(row(page, "1 enero")).toBeVisible();
         await expectNoOverflow(page, `${mode} a ${width} px`);
         if (isMobile(info)) await longPress(page, row(page, "1 enero"));
-        else await row(page, "1 enero").click();
+        else await row(page, "1 enero").click(BLANK);
         await expectSelected(page, ["1 enero"]);
         await expectNoOverflow(page, `${mode} con selección a ${width} px`);
       }

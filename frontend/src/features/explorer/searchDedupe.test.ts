@@ -70,6 +70,18 @@ describe("resultados repetidos entre un disco y una carpeta de dentro", () => {
     ).toEqual(["Media/Series"]);
   });
 
+  test("una compartida que ya sale por su nombre no se repite dentro del disco", () => {
+    const searches: ShareSearch[] = [
+      { share: disk, results: [dir("Media/Series"), dir("Copias/Series")] },
+      { share: series, results: [file("series.txt")] },
+    ];
+    const results = withoutRepeated(searches, [series]);
+    expect(results.map((list) => list.map((entry) => entry.path))).toEqual([
+      ["Copias/Series"],
+      ["series.txt"],
+    ]);
+  });
+
   test("dos compartidas sin relación no se comparan", () => {
     expect(
       paths([

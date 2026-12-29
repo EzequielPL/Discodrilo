@@ -68,7 +68,7 @@ for (const colorScheme of ["light", "dark"] as const) {
           buffer: Buffer.from("hola\n"),
         });
         const panel = page.getByRole("region", { name: "Subidas" });
-        await expect(panel.getByText("Completado", { exact: true })).toBeVisible();
+        await expect(panel.getByText("Completada", { exact: true })).toBeVisible();
         await expectNoSeriousViolations(page, "panel de subidas");
 
         await page.goto("/transferencias");

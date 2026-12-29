@@ -408,9 +408,8 @@ test("carga más con next_cursor", async () => {
 test("papelera vacía", async () => {
   setup({ "GET /trash": allTrash([]) }, adminMe);
   expect(await screen.findByRole("heading", { name: "La papelera está vacía" })).toBeInTheDocument();
-  expect(
-    screen.getByText("Lo que elimines en tus carpetas aparecerá aquí durante 30 días."),
-  ).toBeInTheDocument();
+  // Los 30 días se dicen una sola vez, en la cabecera.
+  expect(screen.getAllByText(/30 días/)).toHaveLength(1);
   expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Vaciar papelera" })).not.toBeInTheDocument();
 });
@@ -421,9 +420,7 @@ test("carpeta elegida y vacía: sigue en el filtro, con 0", async () => {
     userMe,
     "/papelera?share=s4",
   );
-  expect(
-    await screen.findByText("Lo que elimines en «musica» aparecerá aquí durante 30 días."),
-  ).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "La papelera está vacía" })).toBeInTheDocument();
   expect(filterNames()).toEqual(["Todas, 3 elementos", "peliculas, 3 elementos", "musica, 0 elementos"]);
 });
 

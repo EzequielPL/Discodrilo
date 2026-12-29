@@ -10,13 +10,13 @@ export interface Sort {
 const COMMON = [
   { key: "name", order: "asc", label: "Nombre: A–Z" },
   { key: "name", order: "desc", label: "Nombre: Z–A" },
-  { key: "modified", order: "desc", label: "Más recientes primero" },
-  { key: "modified", order: "asc", label: "Más antiguas primero" },
+  { key: "modified", order: "desc", label: "Fecha: reciente a antiguo" },
+  { key: "modified", order: "asc", label: "Fecha: antiguo a reciente" },
 ] as const;
 /** Una carpeta no tiene tamaño ni otro tipo: solo si hay archivos. */
 const FILES_ONLY = [
-  { key: "size", order: "desc", label: "Más grandes primero" },
-  { key: "size", order: "asc", label: "Más pequeños primero" },
+  { key: "size", order: "desc", label: "Tamaño: mayor a menor" },
+  { key: "size", order: "asc", label: "Tamaño: menor a mayor" },
   { key: "kind", order: "asc", label: "Tipo" },
 ] as const;
 

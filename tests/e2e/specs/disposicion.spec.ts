@@ -397,7 +397,7 @@ test.describe("sin carpetas asignadas", () => {
     }
     await context.close();
 
-    // Ficha de ese usuario normal: sin el aviso del último administrador (§61).
+    // Ficha de ese usuario normal: sin el aviso del único administrador (§61).
     const admin = await browser.newContext({
       ...info.project.use,
       baseURL: BASE_URL,
@@ -407,7 +407,7 @@ test.describe("sin carpetas asignadas", () => {
     await adminPage.goto(`/admin/usuarios/${encodeURIComponent(user.id)}`);
     await expect(adminPage.getByRole("heading", { name: user.username, level: 1 })).toBeVisible();
     await expect(adminPage.getByLabel("Rol")).toBeVisible();
-    await expect(adminPage.getByText("No se puede degradar al último administrador.")).toHaveCount(0);
+    await expect(adminPage.getByText(/Es el único administrador/)).toHaveCount(0);
     await admin.close();
   });
 });

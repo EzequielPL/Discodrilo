@@ -36,7 +36,7 @@ test("subida con conflicto: compara los dos archivos y guarda ambos", async ({
   await dialog.getByRole("button", { name: "Guardar los dos" }).click();
   await expect(dialog).toBeHidden();
 
-  await expect(panel(page).getByText("Completado · subido como «informe (1).txt»")).toBeVisible();
+  await expect(panel(page).getByText("Completada · subida como «informe (1).txt»")).toBeVisible();
   await expect(row(page, "informe (1).txt")).toBeVisible();
   // El original no se toca.
   expect(readFileSync(join(folder.dir, "informe.txt"), "utf8")).toBe("versión original\n");
@@ -78,7 +78,7 @@ test("las subidas continúan al navegar entre pantallas", async ({ page }, info)
   await nav.getByRole("link", { name: "Papelera" }).click();
   await expect(page.getByRole("heading", { name: "Papelera", level: 1 })).toBeVisible();
   await expect(panel(page).getByText("grande.bin")).toBeVisible();
-  await expect(panel(page).getByText("Completado")).toHaveCount(0);
+  await expect(panel(page).getByText("Completada", { exact: true })).toHaveCount(0);
 
   // Oculto queda el cocodrilo, también al navegar; al pulsarlo vuelve el panel (§95).
   await panel(page).getByRole("button", { name: "Ocultar el panel de subidas" }).click();
@@ -239,7 +239,7 @@ test("un 502 del proxy a mitad de subida la reanuda, sin crear otra", async ({ p
     mimeType: "application/octet-stream",
     buffer: content,
   });
-  await expect(panel(page).getByText("Completado", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(panel(page).getByText("Completada", { exact: true })).toBeVisible({ timeout: 60_000 });
   expect(answers).toContain("PATCH 502");
   expect(answers).toContain("HEAD 502");
   expect(answers.filter((answer) => answer === "POST 201")).toHaveLength(1);
@@ -270,7 +270,7 @@ test("un conflicto sin decidir se puede resolver tras recargar", async ({ page }
   await page.getByTestId("subir-archivos").setInputFiles(source);
   // Según el plan se pregunta antes (existe) o al reanudar (conflicto pendiente).
   await page.getByRole("button", { name: /^Reemplazar/ }).click();
-  await expect(panel(page).getByText("Completado", { exact: true })).toBeVisible();
+  await expect(panel(page).getByText("Completada", { exact: true })).toBeVisible();
   expect(readFileSync(file, "utf8")).toBe("desde el navegador\n");
 });
 
@@ -457,7 +457,19 @@ test("cerrar sesión cancela la subida a medias y libera el destino", async ({ p
     buffer: Buffer.alloc(1024, 1),
   });
   await expect.poll(() => held).toBe(true);
+  // Se avisa de lo que se pierde (ADR 0027 §144); quedarse no cancela nada.
+  const leave = own.getByRole("dialog", { name: "¿Cerrar sesión?" });
   await logout(own);
+  await expect(leave).toContainText("Hay subidas sin terminar.");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await own.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await expectNoSeriousViolations(own, `cerrar sesión con subidas (${colorScheme})`);
+  }
+  await leave.getByRole("button", { name: "Seguir aquí" }).click();
+  await expect(leave).toBeHidden();
+  await expect(panel(own).getByText("medias.bin")).toBeVisible();
+  await logout(own);
+  await leave.getByRole("button", { name: "Cancelar subidas y salir" }).click();
   await expect(own).toHaveURL(/\/login/);
   await context.close();
 
@@ -574,7 +586,7 @@ test("con «editar», soltar un archivo sigue subiéndolo", async ({ page }, inf
   const log = await dropRealFile(page, localFile(info, "soltado.txt"));
   expect(log.drop).toBe(true);
   expect(log.effect).toContain("copy");
-  await expect(panel(page).getByText("Completado", { exact: true })).toBeVisible();
+  await expect(panel(page).getByText("Completada", { exact: true })).toBeVisible();
   await expect(row(page, "soltado.txt")).toBeVisible();
   expect(readFileSync(join(folder.dir, "soltado.txt"), "utf8")).toBe("soltado\n");
 });

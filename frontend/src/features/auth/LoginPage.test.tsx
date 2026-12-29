@@ -52,7 +52,11 @@ describe("Login", () => {
     fillAndSubmit();
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Demasiados intentos fallidos.");
-    expect(screen.getByText(/Podrás volver a intentarlo en/)).toHaveTextContent("1 s");
+    // El mensaje del servidor solo se anuncia; a la vista, una línea con el motivo y la cuenta.
+    expect(screen.getByRole("alert")).toHaveClass("sr-only");
+    expect(screen.getByText(/Podrás volver a intentarlo en/)).toHaveTextContent(
+      "Demasiados intentos. Podrás volver a intentarlo en 1 s.",
+    );
     const submit = screen.getByRole("button", { name: "Entrar" });
     expect(submit).toBeDisabled();
 

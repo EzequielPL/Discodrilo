@@ -5,6 +5,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useMenuButton } from "@/components/ui/menu";
 import { useUnsavedTexts } from "@/components/ui/UnsavedChanges";
 import { useCurrentUser } from "@/features/auth/session";
+import { useUploads } from "@/features/transfers/UploadsProvider";
 import { useLogout } from "./useLogout";
 
 type Props =
@@ -17,15 +18,17 @@ type Props =
  * Usuario (ADR 0027 §89 y §115): un botón con su inicial que abre un menú con «Mi
  * cuenta» y «Cerrar sesión». En el menú lateral se abre encima si está desplegado y a la
  * derecha si está contraído; en la cabecera de móvil, debajo. Donde el botón no dice
- * de quién es la sesión, lo dice el menú. Con cambios sin guardar, cerrar la sesión
- * pregunta antes (§118).
+ * de quién es la sesión, lo dice el menú. Con cambios sin guardar o subidas sin terminar,
+ * cerrar la sesión pregunta antes (§118 y §144).
  */
 export function UserMenu(props: Props) {
   const me = useCurrentUser();
   const { open: menuOpen, close, buttonRef, menuRef, buttonProps, menuProps } = useMenuButton();
   const logout = useLogout();
   const unsaved = useUnsavedTexts();
-  const [asking, setAsking] = useState(false);
+  const uploading = useUploads().state.items.some((item) => item.status !== "completed");
+  // Lo que había al preguntar: al confirmar, las subidas se cancelan con el diálogo abierto.
+  const [asking, setAsking] = useState<Losses | null>(null);
   const onAccount = useMatch("/cuenta") !== null;
   const role = me.role === "admin" ? "Administrador" : null;
   const header = props.variant === "header";
@@ -103,34 +106,66 @@ export function UserMenu(props: Props) {
           <LogoutItem
             pending={logout.isPending}
             onClick={() => {
-              if (unsaved.length === 0) return logout.mutate();
+              if (unsaved.length === 0 && !uploading) return logout.mutate();
               close();
-              setAsking(true);
+              setAsking({ unsaved, uploading });
             }}
           />
         </div>
       )}
       {asking && (
-        <ConfirmDialog
-          title="¿Cerrar sesión sin guardar?"
-          confirmLabel="Cerrar sesión"
-          cancelLabel="Seguir aquí"
+        <LogoutDialog
+          losses={asking}
           pending={logout.isPending}
           onConfirm={() => logout.mutate()}
           onCancel={() => {
-            if (!logout.isPending) setAsking(false);
+            if (!logout.isPending) setAsking(null);
           }}
-        >
-          {unsaved.join(" ")} Si cierras la sesión ahora, se perderán.
-        </ConfirmDialog>
+        />
       )}
     </div>
   );
 }
 
+/** Lo que se pierde al cerrar la sesión. */
+interface Losses {
+  unsaved: string[];
+  uploading: boolean;
+}
+
+function LogoutDialog({
+  losses: { unsaved, uploading },
+  ...props
+}: {
+  losses: Losses;
+  pending: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const changes = unsaved.length > 0;
+  let confirmLabel = "Cerrar sesión";
+  if (uploading) confirmLabel = changes ? "Descartar todo y salir" : "Cancelar subidas y salir";
+  return (
+    <ConfirmDialog
+      title={changes ? "¿Cerrar sesión sin guardar?" : "¿Cerrar sesión?"}
+      confirmLabel={confirmLabel}
+      cancelLabel="Seguir aquí"
+      {...props}
+    >
+      {changes && <p>{unsaved.join(" ")} Si cierras la sesión ahora, se perderán.</p>}
+      {uploading && (
+        <p className={changes ? "mt-2" : undefined}>
+          Hay subidas sin terminar. Se cancelarán y se perderá lo ya subido. Los archivos de tu
+          dispositivo no se tocan.
+        </p>
+      )}
+    </ConfirmDialog>
+  );
+}
+
 // Como las opciones del menú contextual (§80); en móvil, de 44 px.
 const ITEM =
-  "group flex min-h-11 items-center gap-3 rounded-sm px-3 text-left text-fg outline-offset-[-2px] hover:bg-selection focus-visible:bg-selection aria-disabled:cursor-not-allowed aria-disabled:opacity-60 md:min-h-9";
+  "group flex min-h-11 items-center gap-3 rounded-sm px-3 text-left text-fg outline-offset-[-2px] hover:bg-selection focus-visible:bg-selection aria-disabled:opacity-60 md:min-h-9";
 
 function ItemIcon({ icon: IconComponent }: { icon: LucideIcon }) {
   return (

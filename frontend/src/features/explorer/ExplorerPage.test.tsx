@@ -110,7 +110,6 @@ describe("Explorador › listado", () => {
     expect(zone).toHaveClass("border-2", "border-dashed", "border-line", "rounded-lg", "flex-1");
     expect(zone).toHaveTextContent("Suelta archivos aquí o pulsa Subir");
     expect(zone.querySelector("svg[aria-hidden='true']")).not.toBeNull();
-    expect(within(zone).getByText("Otras formas de empezar")).toBeInTheDocument();
 
     // «Subir ▾» abre el mismo menú que el botón de la barra.
     const link = within(zone).getByRole("button", { name: "Subir archivos o carpetas" });

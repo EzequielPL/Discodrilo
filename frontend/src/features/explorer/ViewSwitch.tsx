@@ -26,7 +26,7 @@ export function ViewSwitch({
         <label
           key={value}
           title={label}
-          className="relative inline-flex min-w-12 cursor-pointer items-center justify-center gap-1.5 px-3 text-muted transition-colors duration-150 first:rounded-l-full last:rounded-r-full hover:text-fg has-[:checked]:bg-selection has-[:checked]:text-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-accent sm:min-w-13 sm:px-3.5"
+          className="relative inline-flex min-w-12 items-center justify-center gap-1.5 px-3 text-muted transition-colors duration-150 first:rounded-l-full last:rounded-r-full hover:text-fg has-[:checked]:bg-selection has-[:checked]:text-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-accent sm:min-w-13 sm:px-3.5"
         >
           <input
             type="radio"

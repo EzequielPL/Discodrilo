@@ -425,7 +425,7 @@ frontend, sin cambios de API):
     lleva la flecha de subir si hay algún share donde se puede escribir
     (`editar` y no `ro`, la misma regla de las cifras); si no, la ventana con
     carpetas sin flecha. Mientras carga, la franja sin cifras ni flecha.
-61. **Aviso del último administrador**: «No se puede degradar al último
+61. **Aviso del último administrador** (texto cambiado en §148): «No se puede degradar al último
     administrador.» (pista del campo «Rol» de la ficha) solo aparece si el
     usuario de la ficha es admin y es el único admin, según `GET /admin/users`
     (la misma consulta y caché de «Usuarios»; solo se pide si el usuario es
@@ -960,7 +960,7 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
       mientras hay selección. La elección vale para todas las carpetas y se guarda en el
       navegador, como la del menú (§87).
     - **Las carpetas no tienen casilla.** Un clic selecciona solo esa; Ctrl añade o quita;
-      Mayús, un rango; doble clic abre. En móvil, pulsación larga y después toques, o
+      Mayús, un rango; doble clic abre (desde §142, también un clic en el nombre). En móvil, pulsación larga y después toques, o
       «Seleccionar» en «⋯». Seleccionada, el icono pasa a un círculo con ✓, sobre
       `selection` y con borde de acento en las tarjetas. Los archivos conservan la casilla
       y la de la cabecera marca solo archivos; Ctrl+A, todo.
@@ -1243,3 +1243,53 @@ archivos siguen siempre en tabla y «Vista» solo cambia las carpetas (§109).
 140. **Sitio para el contorno de foco** (complementa §133): al recorrer la página con el
      teclado, el control quedaba pegado al borde de la ventana, con el contorno cortado, o en
      móvil bajo la barra de secciones. Al enfocarlo, la página deja un margen a los dos lados.
+141. **La mano, donde se puede pulsar**: los navegadores dejan la flecha en los botones, así que
+     nada distinguía lo que hace algo de lo que solo informa.
+     - Mano en todo lo que actúa con un clic: botones, enlaces, menús, desplegables, cabeceras
+       que ordenan, casillas con su etiqueta y nombres de carpetas y archivos (§142).
+     - Flecha en los textos y en el fondo de filas y tarjetas, que solo selecciona. «Prohibido»
+       en lo desactivado. En la imagen ampliada, la de agarrar (§65).
+     - Es una regla en `index.css`, sin clases en cada componente.
+142. **Un clic en el nombre abre** (corrige §103): solo abría el doble clic, y nada lo decía.
+     - El nombre se subraya al pasar por encima. El resto de la fila o la tarjeta selecciona
+       como antes, y el doble clic sigue abriendo.
+     - Con Ctrl o Mayús, el nombre también selecciona. Abrir por el nombre no cambia la
+       selección.
+     - Quien haga doble clic en el nombre abre con el primero: el segundo no cuenta, porque
+       caería en lo que aparece debajo (otra carpeta o un botón del visor).
+     - Lo que no se puede abrir (un enlace no disponible) no lleva mano ni subrayado. En
+       móvil no cambia: un toque abre.
+143. **Descargar la carpeta en móvil** (corrige §62 y §110): con archivos marcados seguía
+     «Descargar carpeta» encima, junto al «Descargar» de la selección, y se podía bajar todo
+     queriendo bajar uno.
+     - Con selección se oculta. Sin ella dice «Descargar todo»; si no cabe, «Descargar» y, en
+       las pantallas más estrechas, solo el icono. En escritorio no cambia.
+144. **Cerrar sesión con subidas sin terminar pregunta** (complementa §118 y §124): las
+     cancelaba sin decirlo.
+     - «Seguir aquí» o «Cancelar subidas y salir». Dice que se pierde lo ya subido y que los
+       archivos del dispositivo no se tocan. Cuentan también las que tienen un error, que
+       aún se podían reintentar.
+     - Con cambios sin guardar además, una sola pregunta para las dos cosas.
+     - Cerrar sesión sigue cancelándolas (ADR 0026 §28).
+145. **El buscador encuentra las carpetas compartidas por su nombre** (corrige §93 y §122):
+     buscaba dentro de ellas, así que escribir «Fotos» no llevaba a «Fotos».
+     - Salen las primeras, en el grupo «Carpetas compartidas», al buscar en todas. Dentro de
+       una carpeta o con una elegida, no.
+     - Son las que el usuario ya ve en Inicio: no se pide nada nuevo al servidor. Se ven
+       aunque falle la búsqueda en alguna y no se repiten como resultado de su disco.
+146. **La contraseña propia se cambia en «Mi cuenta»** (complementa §121): la ficha de uno
+     mismo ofrecía «Restablecer contraseña», que es para las de otros. Ahora enlaza a «Mi
+     cuenta».
+147. **«Nuevo usuario» no se cierra sin avisar** (complementa §118 y §139): con algo escrito,
+     cerrar pregunta «¿Cerrar sin guardar?». Encima de los permisos se explica qué dan
+     Ninguno, Ver y Editar.
+148. **Textos que se entienden solos** (corrige §44, §61, §91, §110, §124 y §134):
+     - Orden: «Fecha: reciente a antiguo», «Fecha: antiguo a reciente», «Tamaño: mayor a
+       menor» y «Tamaño: menor a mayor».
+     - Menú flotante de móvil: «Subir archivos», «Subir carpeta» y «Crear carpeta». En
+       escritorio ya cuelga de «Subir» y sigue con «Archivos» y «Carpeta».
+     - Subidas: «Completada» y «Completada · subida como «…»», igual que en el historial.
+     - Único administrador: «Es el único administrador. Nombra a otro antes de cambiarle el
+       rol.»; el error del servidor añade «o eliminarlo». El código 409 no cambia.
+     - Se quitan las frases que repetían lo que ya se ve en la carpeta vacía, la papelera
+       vacía y el login bloqueado.

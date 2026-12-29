@@ -157,6 +157,17 @@ describe("Visor › apertura y URL", () => {
     await waitFor(async () => expect(await row("b.png")).toHaveFocus());
   });
 
+  test("el segundo clic del doble clic que lo abrió no pulsa nada en él", async () => {
+    setup("/s/s1/");
+    fireEvent.click(within(await row("b.png")).getByText("b.png"), { detail: 1 });
+    const close = within(await viewer("b.png")).getByRole("button", { name: "Cerrar visor" });
+    fireEvent.click(close, { detail: 2 });
+    fireEvent.doubleClick(close, { detail: 2 });
+    expect(location()).toBe("/s/s1/?ver=b.png");
+    fireEvent.click(close, { detail: 1 });
+    await waitFor(() => expect(location()).toBe("/s/s1/"));
+  });
+
   test("Intro sobre la fila abre el visor", async () => {
     setup("/s/s1/");
     const target = await row("a.txt");

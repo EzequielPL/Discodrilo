@@ -94,13 +94,10 @@ export function EmptyFolder({
         {compact ? "Usa «Subir» para añadir archivos" : <>Suelta archivos aquí o pulsa {upload}</>}
       </div>
       {onNewFolder && (
-        <>
-          <p className="mt-6 text-xs text-muted">Otras formas de empezar</p>
-          <Button variant="secondary" className="mt-2" onClick={onNewFolder}>
-            <FolderPlus aria-hidden="true" className="size-4" />
-            Nueva carpeta
-          </Button>
-        </>
+        <Button variant="secondary" className="mt-6" onClick={onNewFolder}>
+          <FolderPlus aria-hidden="true" className="size-4" />
+          Nueva carpeta
+        </Button>
       )}
     </div>
   );

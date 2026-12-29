@@ -785,9 +785,12 @@ describe("Explorador › móvil", () => {
       },
     });
     const notas = await row("notas.txt");
+    expect(screen.getByRole("button", { name: "Descargar todo" })).toBeEnabled();
     fireEvent.click(within(notas).getByRole("checkbox"));
     const bar = screen.getByRole("region", { name: "Selección" });
     expect(bar).toHaveTextContent("1 seleccionado");
+    // Solo queda el «Descargar» de la selección (ADR 0027 §143).
+    expect(screen.queryByRole("button", { name: "Descargar todo" })).not.toBeInTheDocument();
     // Una sola fila: icono sobre etiqueta corta, con áreas de 44 px o más.
     const buttons = within(bar).getAllByRole("button");
     expect(buttons.map((button) => button.textContent)).toEqual([
@@ -823,7 +826,7 @@ describe("Explorador › móvil", () => {
     });
     await dataRows();
     fireEvent.click(screen.getByRole("button", { name: "Subir" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Nueva carpeta" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Crear carpeta" }));
     fireEvent.change(within(dialog()).getByLabelText("Nombre de la carpeta"), {
       target: { value: "Nueva" },
     });

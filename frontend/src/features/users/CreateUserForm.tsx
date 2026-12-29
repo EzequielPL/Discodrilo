@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { PasswordField, SelectField, TextField } from "@/components/ui/Field";
 import { Loading, QueryError, errorMessage } from "@/components/ui/QueryState";
 import { Section } from "@/components/ui/Section";
+import { useUnsavedChanges } from "@/components/ui/UnsavedChanges";
 import { api } from "@/lib/api";
 import {
   collectErrors,
@@ -16,7 +17,7 @@ import {
 } from "@/lib/validation";
 import type { Role } from "@/types/api";
 import { PermissionMatrix } from "./PermissionMatrix";
-import { toPermissionList, type PermissionMap } from "./permissions";
+import { LEVELS_HELP, toPermissionList, type PermissionMap } from "./permissions";
 import { ROLE_LABELS, useAdminShares, usersKey } from "./queries";
 
 type Field = "username" | "password" | "confirm";
@@ -30,6 +31,14 @@ export function CreateUserForm({ onCreated }: { onCreated: (username: string) =>
   const [role, setRole] = useState<Role>("user");
   const [permissions, setPermissions] = useState<PermissionMap>({});
   const [errors, setErrors] = useState<FieldErrors<Field>>({});
+
+  const touched =
+    username !== "" ||
+    password !== "" ||
+    confirm !== "" ||
+    role !== "user" ||
+    Object.values(permissions).some((level) => level !== "none");
+  useUnsavedChanges(touched ? "Los datos del usuario nuevo están sin guardar." : null);
 
   const create = useMutation({
     mutationFn: api.createUser,
@@ -106,10 +115,12 @@ export function CreateUserForm({ onCreated }: { onCreated: (username: string) =>
           <h3 className="text-sm font-semibold">Permisos</h3>
           {role === "admin" ? (
             <p className="text-sm text-muted">
-              Los administradores acceden a todas las carpetas; no necesitan permisos por carpeta.
+              Los administradores acceden a todas las carpetas compartidas, así que no hace falta
+              darles permisos.
             </p>
           ) : (
             <>
+              <p className="max-w-prose text-sm text-muted">{LEVELS_HELP}</p>
               {shares.isPending && <Loading label="Cargando carpetas…" />}
               {shares.isError && (
                 <QueryError error={shares.error} onRetry={() => void shares.refetch()} />

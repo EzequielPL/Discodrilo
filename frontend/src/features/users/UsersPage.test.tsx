@@ -259,7 +259,7 @@ describe("Admin › Usuarios", () => {
       "GET /me": { body: adminMe },
       // La lista puede estar anticuada: el otro dejó de ser administrador en otra sesión.
       "GET /admin/users": { body: { users: [users.users[0], { ...users.users[1], role: "admin" }] } },
-      "DELETE /admin/users/u1": apiError(409, "CONFLICT", "No se puede borrar al último administrador."),
+      "DELETE /admin/users/u1": apiError(409, "CONFLICT", "Es el único administrador. Nombra a otro antes de cambiarle el rol o eliminarlo."),
     });
     renderApp("/admin/usuarios");
     fireEvent.click(await screen.findByRole("button", { name: "Acciones de ana" }));
@@ -267,7 +267,7 @@ describe("Admin › Usuarios", () => {
     const dialog = screen.getByRole("dialog", { name: "Eliminar usuario" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Eliminar" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "No se puede borrar al último administrador.",
+      "Es el único administrador. Nombra a otro antes de cambiarle el rol o eliminarlo.",
     );
   });
 
@@ -290,6 +290,38 @@ describe("Admin › Usuarios", () => {
     fireEvent.click(submit);
     expect(screen.getByLabelText("Contraseña")).toHaveFocus();
     expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  test("con datos sin guardar, cerrar el formulario pregunta (§147)", async () => {
+    mockApi({
+      "GET /me": { body: adminMe },
+      "GET /admin/users": { body: users },
+      "GET /admin/shares": { body: { shares: [] } },
+    });
+    renderApp("/admin/usuarios");
+    const toggle = await screen.findByRole("button", { name: "Nuevo usuario" });
+    // Sin nada escrito se cierra sin más.
+    fireEvent.click(toggle);
+    expect(screen.getByText(/^Ninguno: no ve el disco o la carpeta/)).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.queryByLabelText("Usuario")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    fireEvent.change(screen.getByLabelText("Usuario"), { target: { value: "eva" } });
+    fireEvent.click(toggle);
+    expect(screen.getByRole("dialog", { name: "¿Cerrar sin guardar?" })).toHaveTextContent(
+      "Los datos del usuario nuevo están sin guardar. Si cierras el formulario ahora, se perderán.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Seguir aquí" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Usuario")).toHaveValue("eva");
+
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar sin guardar" }));
+    expect(screen.queryByLabelText("Usuario")).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText("Usuario")).toHaveValue("");
   });
 
   test("crear usuario envía rol y matriz de permisos", async () => {

@@ -68,7 +68,9 @@ fn require_admin(principal: &Principal) -> AppResult<()> {
 }
 
 fn last_admin() -> AppError {
-    AppError::conflict("No se puede eliminar ni degradar al último administrador.")
+    AppError::conflict(
+        "Es el único administrador. Nombra a otro antes de cambiarle el rol o eliminarlo.",
+    )
 }
 
 fn username_taken() -> AppError {

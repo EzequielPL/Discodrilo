@@ -156,7 +156,7 @@ sistema, como exige §6.
   hay más, «Ver los N de…» en `accent`.
 - **Panel de subidas** (§48): tono por estado con icono propio: subiendo (`muted`,
   barra `accent`), reintentando (`warning`, barra `warning`: ≥ 4.6 / ≥ 8 sobre
-  `line`), error (`danger`), completado (`accent`). «Reintentar» es un botón con
+  `line`), error (`danger`), completada (`accent`). «Reintentar» es un botón con
   texto `accent` sobre `selection` (4.97 / 6.13) que pasa a `on-accent` sobre
   `accent` al pasar el ratón.
 - **Resaltado de búsqueda** (§49): `<mark>` con `bg-accent/30` y texto `fg`.
@@ -215,7 +215,8 @@ sistema, como exige §6.
   menú «Subir» con Archivos y Carpeta; con selección, «Nueva carpeta» se oculta.
   Con selección la barra ocupa siempre una línea y mide lo mismo que sin ella
   (§81): si no cabe, las etiquetas pasan a `sr-only` por el ancho del contenedor
-  (`@max-[61.5rem]`, `@max-[52.5rem]`) y queda el icono con `title`. En móvil, «Nueva carpeta» sigue en el botón flotante.
+  (`@max-[61.5rem]`, `@max-[52.5rem]`) y queda el icono con `title`. En móvil, «Crear carpeta» sigue en el botón flotante
+  y la descarga dice «Descargar todo», oculta con selección (§143 y §148).
 
 ## Precisiones (2026-12-14, bloque 10)
 
@@ -397,3 +398,16 @@ Sin colores nuevos.
 - **Ayuda y error de un campo** (§136): debajo, uno u otro. Ayuda en `text-xs text-muted`;
   error en `text-sm text-danger`, con el borde del campo en `danger`. Si el campo puede quedar
   fuera de la vista al enviar, el foco va al primero con error (§139).
+- **Cursor** (§141 y §142): regla global en `index.css`, sin clases `cursor-*` en los
+  componentes. Un control nuevo la recibe si es `button`, `select`, enlace o etiqueta de una
+  casilla.
+
+  | Cursor | Dónde |
+  |---|---|
+  | Mano (`pointer`) | Botones, enlaces, menús, desplegables, cabeceras que ordenan, casillas con su etiqueta, resultados del buscador, nombres de carpetas y archivos |
+  | Flecha (`default`) | Textos, fondo de filas y tarjetas (seleccionan) |
+  | Prohibido (`not-allowed`) | Lo desactivado (`:disabled`, `aria-disabled`) |
+  | Agarrar (`grab`, `grabbing`) | Imagen ampliada que no cabe |
+
+- **Nombre que abre** (§142): lleva `data-entry-name` y se subraya al pasar por encima, sin
+  cambiar de color.

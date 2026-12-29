@@ -116,7 +116,7 @@ export function PasswordField({
           // El foco sigue en el campo: en el móvil, el teclado no se cierra.
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setVisible(!visible)}
-          className="absolute inset-y-0 right-0 flex w-11 cursor-pointer items-center justify-center rounded-sm text-muted -outline-offset-2 transition-colors duration-150 hover:text-fg"
+          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-sm text-muted -outline-offset-2 transition-colors duration-150 hover:text-fg"
         >
           <Icon aria-hidden="true" className="size-4.5" />
         </button>

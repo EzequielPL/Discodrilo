@@ -20,13 +20,21 @@ function placeOf({ id, inside }: Share): { root: string; base: string[] } {
  * Resultados de cada búsqueda sin los repetidos: un disco y una carpeta de dentro
  * pueden estar compartidos a la vez, y sus archivos saldrían en las dos. Se quedan
  * en la más interior que los trae; si esa ha fallado, sigue buscando o se quedó
- * corta, en la de fuera. Devuelve una lista por búsqueda, en el mismo orden.
+ * corta, en la de fuera. Tampoco salen las carpetas de `listed`, que ya se ven como
+ * compartidas. Devuelve una lista por búsqueda, en el mismo orden.
  */
-export function withoutRepeated(searches: ShareSearch[]): Entry[][] {
+export function withoutRepeated(searches: ShareSearch[], listed: Share[] = []): Entry[][] {
   const places = searches.map(({ share }) => placeOf(share));
   const keyOf = ({ root, base }: (typeof places)[number], entry: Entry) =>
     // La ruta entera desde la raíz común; `/` separa también el id, que no la lleva.
     [root, ...base, entry.path].join("/");
+
+  const alreadyListed = new Set(
+    listed.map((share) => {
+      const { root, base } = placeOf(share);
+      return [root, ...base].join("/");
+    }),
+  );
 
   /** Hondura de la compartida más interior que trae cada archivo. */
   const deepest = new Map<string, number>();
@@ -39,6 +47,9 @@ export function withoutRepeated(searches: ShareSearch[]): Entry[][] {
   });
   return searches.map(({ results = [] }, index) => {
     const place = places[index]!;
-    return results.filter((entry) => deepest.get(keyOf(place, entry)) === place.base.length);
+    return results.filter((entry) => {
+      const key = keyOf(place, entry);
+      return deepest.get(key) === place.base.length && !alreadyListed.has(key);
+    });
   });
 }

@@ -13,16 +13,17 @@ interface UploadMenuProps {
    * `link`: «Subir ▾» con aspecto de enlace dentro de un texto (carpeta vacía).
    */
   variant?: "toolbar" | "fab" | "link";
-  /** Añade «Nueva carpeta» al final del menú (botón flotante del explorador móvil). */
+  /** Añade «Crear carpeta» al final del menú (botón flotante del explorador móvil). */
   onNewFolder?: () => void;
 }
 
 /**
  * Menú «Subir» con «Archivos» y «Carpeta» (§7). Cada opción abre un selector
  * nativo: `multiple` para archivos y `webkitdirectory` para una carpeta completa.
- * En el botón flotante del explorador móvil incluye además «Nueva carpeta»: todo
- * lo que añade contenido está en el único botón primario. En escritorio «Nueva
- * carpeta» es un botón aparte de la barra (ADR 0027 §62).
+ * En el botón flotante del explorador móvil incluye además «Crear carpeta»: todo
+ * lo que añade contenido está en el único botón primario, y cada opción lleva su verbo
+ * para que «Carpeta» no sean dos cosas (ADR 0027 §148). En escritorio «Nueva carpeta» es
+ * un botón aparte de la barra (§62).
  */
 export function UploadMenu({
   onPicked,
@@ -82,7 +83,7 @@ export function UploadMenu({
           aria-busy={pending || undefined}
           // El nombre empieza por el texto visible (WCAG 2.5.3) y dice qué abre.
           aria-label="Subir archivos o carpetas"
-          className="inline-flex items-center gap-0.5 rounded-sm font-semibold text-accent underline underline-offset-4 hover:text-accent-strong disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex items-center gap-0.5 rounded-sm font-semibold text-accent underline underline-offset-4 hover:text-accent-strong disabled:opacity-60"
         >
           Subir
           <ChevronDown aria-hidden="true" className="size-4" />
@@ -115,16 +116,16 @@ export function UploadMenu({
           }`}
         >
           <MenuItem icon={<FileUp aria-hidden="true" className="size-4" />} onSelect={() => pick(filesRef.current)}>
-            Archivos
+            {fab ? "Subir archivos" : "Archivos"}
           </MenuItem>
           <MenuItem icon={<FolderUp aria-hidden="true" className="size-4" />} onSelect={() => pick(folderRef.current)}>
-            Carpeta
+            {fab ? "Subir carpeta" : "Carpeta"}
           </MenuItem>
           {onNewFolder && (
             <>
               <div role="separator" className="my-1 h-px bg-line" />
               <MenuItem icon={<FolderPlus aria-hidden="true" className="size-4" />} onSelect={newFolder}>
-                Nueva carpeta
+                Crear carpeta
               </MenuItem>
             </>
           )}

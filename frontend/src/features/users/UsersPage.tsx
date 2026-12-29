@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useMenuButton } from "@/components/ui/menu";
 import { Loading, QueryError, errorMessage } from "@/components/ui/QueryState";
 import { PageHeader } from "@/components/ui/Section";
+import { useUnsavedTexts } from "@/components/ui/UnsavedChanges";
 import { useCurrentUser } from "@/features/auth/session";
 import { useCompactLayout } from "@/features/explorer/hooks";
 import { api } from "@/lib/api";
@@ -20,6 +21,8 @@ export function UsersPage() {
   const users = useQuery({ queryKey: usersKey, queryFn: api.users });
   const access = useUserAccess(users.data?.users ?? []);
   const [creating, setCreating] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const unsaved = useUnsavedTexts();
   const [created, setCreated] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<UserSummary | null>(null);
   const [deleted, setDeleted] = useState<string | null>(null);
@@ -32,6 +35,8 @@ export function UsersPage() {
           aria-controls="nuevo-usuario"
           variant={creating ? "secondary" : "primary"}
           onClick={() => {
+            // Con algo escrito, cerrarlo lo perdería: pregunta (ADR 0027 §147).
+            if (creating && unsaved.length > 0) return setClosing(true);
             setCreating((v) => !v);
             setCreated(null);
           }}
@@ -77,6 +82,21 @@ export function UsersPage() {
           />
         )}
       </div>
+
+      {closing && (
+        <ConfirmDialog
+          title="¿Cerrar sin guardar?"
+          confirmLabel="Cerrar sin guardar"
+          cancelLabel="Seguir aquí"
+          onConfirm={() => {
+            setClosing(false);
+            setCreating(false);
+          }}
+          onCancel={() => setClosing(false)}
+        >
+          {unsaved.join(" ")} Si cierras el formulario ahora, se perderán.
+        </ConfirmDialog>
+      )}
 
       {toDelete && (
         <DeleteUserDialog
@@ -226,7 +246,7 @@ function UserActions({ user, lastAdmin, onDelete }: UserActionsProps) {
             }}
             className={`${MENU_ITEM} ${
               lastAdmin
-                ? "cursor-not-allowed py-2 text-muted focus-visible:bg-selection"
+                ? "py-2 text-muted focus-visible:bg-selection"
                 : "text-danger hover:bg-danger-soft focus-visible:bg-danger-soft"
             }`}
           >

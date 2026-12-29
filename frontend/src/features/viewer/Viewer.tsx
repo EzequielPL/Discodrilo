@@ -7,10 +7,12 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { previewUrl } from "@/lib/api";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
+import { useStrayClicks } from "@/lib/useStrayClicks";
 import type { Entry } from "@/types/api";
 import { Fallback, ViewerLoading } from "./Fallback";
 import { ImageView } from "./ImageView";
@@ -114,6 +116,13 @@ export function Viewer({
     }
   }
 
+  // El segundo clic de un doble clic en la lista cae aquí: no pulsa ni amplía nada.
+  const clicks = useStrayClicks();
+  function ignore(event: MouseEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   const download = entry ? () => onDownload(entry) : undefined;
 
   return (
@@ -126,6 +135,12 @@ export function Viewer({
         close();
       }}
       onKeyDown={onKeyDown}
+      onClickCapture={(event) => {
+        if (clicks.click(event.detail, "visor")) ignore(event);
+      }}
+      onDoubleClickCapture={(event) => {
+        if (clicks.doubleClick()) ignore(event);
+      }}
       className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none flex-col overflow-hidden bg-bg p-0 text-fg backdrop:bg-black/60 open:flex"
     >
       <header className="flex shrink-0 items-center gap-1 border-b border-line bg-surface px-2 py-2 sm:gap-2 sm:px-4">
@@ -238,7 +253,7 @@ const HeaderButton = forwardRef<
       // aria-disabled (no disabled): el botón conserva el foco al llegar al final.
       aria-disabled={!onClick || undefined}
       onClick={onClick}
-      className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-fg hover:bg-selection aria-disabled:cursor-not-allowed aria-disabled:opacity-40 sm:size-10"
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-fg hover:bg-selection aria-disabled:opacity-40 sm:size-10"
     >
       {children}
     </button>

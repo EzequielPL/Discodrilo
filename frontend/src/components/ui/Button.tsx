@@ -15,7 +15,7 @@ const VARIANTS: Record<Variant, string> = {
 // 44 px en móvil (área táctil) y 40 px desde `sm` (ADR 0027 §37). Al pulsar baja
 // 1 px (solo transform), para que el toque se note también en el móvil.
 const BASE =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-sm border px-4 text-sm transition-colors duration-150 not-disabled:active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-10";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-sm border px-4 text-sm transition-colors duration-150 not-disabled:active:translate-y-px disabled:opacity-60 sm:min-h-10";
 
 /** Clases de botón para otros elementos (p. ej. un `Link` con aspecto de botón). */
 export function buttonClass(variant: Variant = "primary", className = ""): string {

@@ -85,7 +85,7 @@ export function FolderFilter({ options, total, selected, onSelect }: FolderFilte
           {visible.map((chip) => (
             <label
               key={chip.id}
-              className={`group relative cursor-pointer border-line bg-surface transition-colors duration-150 hover:border-control has-[:checked]:border-accent has-[:checked]:bg-accent has-[:checked]:text-on-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${CHIP} ${
+              className={`group relative border-line bg-surface transition-colors duration-150 hover:border-control has-[:checked]:border-accent has-[:checked]:bg-accent has-[:checked]:text-on-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${CHIP} ${
                 // Solo la elegida se encoge, si ni sola cabe entera.
                 chip.id !== null && chip.id === selected ? "min-w-0" : "shrink-0"
               }`}
@@ -106,7 +106,7 @@ export function FolderFilter({ options, total, selected, onSelect }: FolderFilte
             type="button"
             aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}
-            className={`cursor-pointer transition-colors duration-150 hover:bg-selection ${MORE}`}
+            className={`transition-colors duration-150 hover:bg-selection ${MORE}`}
           >
             {expanded ? "Ver menos" : `+${hidden} más`}
           </button>

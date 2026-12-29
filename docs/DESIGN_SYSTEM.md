@@ -212,10 +212,11 @@ sistema, como exige §6.
   cuando no se puede escribir en ningún share.
 - **Barra del explorador** (§62): desde `sm`, «Subir» (`primary`), «Nueva
   carpeta» (`secondary`, `FolderPlus`) y «Descargar carpeta» (`secondary`); el
-  menú «Subir» con Archivos y Carpeta; con selección, «Nueva carpeta» se oculta.
+  menú «Subir» con Archivos y Carpeta; con selección, «Nueva carpeta» y «Descargar
+  carpeta» se ocultan (§149).
   Con selección la barra ocupa siempre una línea y mide lo mismo que sin ella
   (§81): si no cabe, las etiquetas pasan a `sr-only` por el ancho del contenedor
-  (`@max-[61.5rem]`, `@max-[52.5rem]`) y queda el icono con `title`. En móvil, «Crear carpeta» sigue en el botón flotante
+  (`@max-[49.5rem]`) y queda el icono con `title`. En móvil, «Crear carpeta» sigue en el botón flotante
   y la descarga dice «Descargar todo», oculta con selección (§143 y §148).
 
 ## Precisiones (2026-12-14, bloque 10)
@@ -273,6 +274,9 @@ sistema, como exige §6.
   `ChevronDown` a la derecha, girado −90° al plegar, y `hover:text-fg`. Barra de
   desplazamiento `scrollbar-quiet`: 4 px, redondeada, `control`, solo con el ratón encima
   o el foco dentro; con `scrollbar-in-gutter` ocupa el margen de la columna.
+- **Carpetas en ventanas bajas** (§151): con la lista por debajo de 36rem de alto,
+  `max-h-40` (dos líneas y el borde de la tercera) y `scrollbar-quiet`.
+- **Hueco para los avisos** (§150): al final del listado, del alto que tapa la pila.
 - **Ficha de usuario** (§123): «‹ Usuarios» en `text-sm text-muted`, acento al pasar el
   ratón; debajo, la inicial en un círculo de 44 px (`selection`, `accent`,
   `font-semibold`), el `h1` y «Creado: …» en `text-sm text-muted`.

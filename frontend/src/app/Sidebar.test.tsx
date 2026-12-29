@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { adminMe, mockApi, renderApp, userMe } from "../../tests/utils";
 
 const shares = {
@@ -179,6 +179,63 @@ describe("«Papelera» según el acceso (RF-8)", () => {
       "href",
       "/papelera",
     );
+  });
+});
+
+describe("«Transferencias» para quien solo puede ver (ADR 0027 §149)", () => {
+  const share = (access: string, read_only = false) => ({
+    shares: [{ id: "s1", name: "Archivo", access, read_only, free_bytes: null }],
+  });
+  const empty = { body: { entries: [], next_cursor: null } };
+  const upload = {
+    id: "h1",
+    share_id: "s1",
+    path: "a.txt",
+    size_bytes: 1,
+    result: "completed",
+    created_at: "2026-12-01T00:00:00Z",
+    finished_at: "2026-12-01T00:00:01Z",
+  };
+
+  async function menu(body: unknown, history = empty, unfinished: unknown[] = []) {
+    const { calls } = mockApi({
+      "GET /me": { body: userMe },
+      "GET /shares": { body },
+      "GET /me/upload-history": history as { body: unknown },
+      "GET /me/uploads": { body: { uploads: unfinished } },
+    });
+    renderApp("/cuenta");
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+    await within(nav).findByRole("list", { name: "Carpetas" });
+    const asked = (path: string) => calls.some((call) => call.path === path);
+    return { nav, asked };
+  }
+  const link = (nav: HTMLElement) => within(nav).queryByRole("link", { name: "Transferencias" });
+
+  test.each([
+    ["ver", share("view")],
+    ["editar sobre un montaje de solo lectura", share("edit", true)],
+  ])("con %s y sin historial, no sale", async (_, body) => {
+    const { nav, asked } = await menu(body);
+    await waitFor(() => expect(asked("/me/upload-history") && asked("/me/uploads")).toBe(true));
+    await act(async () => {});
+    expect(link(nav)).not.toBeInTheDocument();
+  });
+
+  test("con algo en el historial, sale", async () => {
+    const { nav } = await menu(share("view"), { body: { entries: [upload], next_cursor: null } } as never);
+    await waitFor(() => expect(link(nav)).toBeInTheDocument());
+  });
+
+  test("con una subida a medias, sale", async () => {
+    const { nav } = await menu(share("view"), empty, [{ id: "u1", share_id: "s1", path: "b.txt" }]);
+    await waitFor(() => expect(link(nav)).toBeInTheDocument());
+  });
+
+  test("quien puede subir la tiene, sin preguntar por el historial", async () => {
+    const { nav, asked } = await menu(share("edit"));
+    expect(link(nav)).toBeInTheDocument();
+    expect(asked("/me/upload-history")).toBe(false);
   });
 });
 
@@ -422,7 +479,7 @@ describe("móvil: barra al pie (ADR 0027 §114)", () => {
     renderApp("/cuenta");
     const nav = await screen.findByRole("navigation", { name: "Principal" });
     await screen.findByRole("heading", { level: 1, name: "Mi cuenta" });
-    expect(within(nav).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(nav).getAllByRole("listitem")).toHaveLength(1);
     expect(within(nav).queryByRole("link", { name: "Papelera" })).toBeNull();
     expect(within(nav).queryByRole("link", { name: "Usuarios" })).toBeNull();
   });

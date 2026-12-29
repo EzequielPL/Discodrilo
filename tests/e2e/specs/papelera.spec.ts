@@ -161,3 +161,75 @@ test.describe("admin", () => {
     await expect(items).toHaveCount(1);
   });
 });
+
+test("el aviso no tapa las últimas filas ni mueve ninguna (§150)", async ({ page }, info) => {
+  test.skip(isMobile(info), "En móvil los avisos salen arriba");
+  await page.setViewportSize({ width: 1024, height: 700 });
+  const names = Array.from({ length: 30 }, (_, i) => `f ${String(i + 1).padStart(2, "0")}.txt`);
+  const folder = testFolder(info, "aviso-filas", Object.fromEntries(names.map((n) => [n, "x\n"])));
+  await page.goto(explorerUrl(await shareId(), folder.path));
+  await expect(row(page, names[0])).toBeVisible();
+  const room = page.getByTestId("hueco-avisos");
+  const box = page.locator("div:has(> [data-testid=hueco-avisos])");
+  const height = async () => (await room.boundingBox())?.height ?? 0;
+  const tops = () =>
+    page.locator("[data-index]").evaluateAll((rows) =>
+      Object.fromEntries(
+        rows.map((node) => [
+          node.textContent?.match(/f \d+\.txt/)?.[0] ?? "",
+          Math.round(node.getBoundingClientRect().top),
+        ]),
+      ),
+    );
+  const toBottom = () => box.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+  /** Las filas que siguen a la vista están donde estaban. */
+  const same = async (before: Record<string, number>) => {
+    for (const [name, top] of Object.entries(await tops())) {
+      if (name in before) expect(top, name).toBe(before[name]);
+    }
+  };
+  const last = row(page, names[29]);
+  const toast = page.getByRole("button", { name: "Cerrar aviso" });
+
+  // Al salir el aviso, la primera fila se va y la siguiente ocupa su sitio; nada más.
+  const start = await tops();
+  await actOn(page, info, names[0], "Eliminar");
+  await expect(toast).toBeVisible();
+  await expect.poll(height).toBeGreaterThan(0);
+  expect((await tops())[names[1]]).toBe(start[names[0]]);
+
+  // Bajando del todo, la última fila queda por encima, entera y pulsable.
+  await toBottom();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  const bottom = async (name: string) => {
+    const { y, height: h } = (await row(page, name).boundingBox())!;
+    return y + h;
+  };
+  const stack = page.getByTestId("toasts-polite").locator("..");
+  await expect.poll(async () => (await stack.boundingBox())!.y - (await bottom(names[29]))).toBeGreaterThanOrEqual(0);
+
+  // Al irse, nada se mueve mientras se siga abajo; al subir, el hueco desaparece.
+  const before = await tops();
+  await toast.click();
+  await expect(toast).toHaveCount(0);
+  await same(before);
+  expect(await height()).toBeGreaterThan(0);
+  await box.evaluate((node) => node.scrollTo(0, 0));
+  await expect.poll(height).toBe(0);
+
+  // Con el teclado, la fila enfocada tampoco queda debajo.
+  await actOn(page, info, names[1], "Eliminar");
+  await expect.poll(height).toBeGreaterThan(0);
+  await row(page, names[2]).focus();
+  for (let i = 0; i < 9; i += 1) await page.keyboard.press("ArrowDown");
+  await expect(row(page, names[11])).toBeFocused();
+  expect(await bottom(names[11])).toBeLessThanOrEqual((await stack.boundingBox())!.y + 1);
+
+  // Una lista corta, que no llega al aviso, no se alarga.
+  const short = testFolder(info, "aviso-corta", { "a.txt": "x\n", "b.txt": "x\n", "c.txt": "x\n" });
+  await page.goto(explorerUrl(await shareId(), short.path));
+  await actOn(page, info, "a.txt", "Eliminar");
+  await expect(toast).toBeVisible();
+  await expect(row(page, "a.txt")).toHaveCount(0);
+  expect(await height()).toBe(0);
+});

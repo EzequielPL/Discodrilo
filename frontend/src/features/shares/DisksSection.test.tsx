@@ -94,13 +94,13 @@ describe("Ajustes › Discos", () => {
     expect(documentos!.querySelector("[data-icon='folder']")).toBeInTheDocument();
   });
 
-  test("«Añadir un disco» prepara la línea sin pedir nada al servidor", async () => {
+  test("«Cómo conectar otro disco» prepara la línea sin pedir nada al servidor", async () => {
     const section = await setup({ body: { disks: [disk("Disco E")] } });
     await within(section).findByText("Disco E");
-    const opener = within(section).getByRole("button", { name: "Añadir un disco" });
+    const opener = within(section).getByRole("button", { name: "Cómo conectar otro disco" });
     opener.focus();
     fireEvent.click(opener);
-    const dialog = screen.getByRole("dialog", { name: "Añadir un disco" });
+    const dialog = screen.getByRole("dialog", { name: "Cómo conectar otro disco" });
     const path = within(dialog).getByLabelText("Ruta en el servidor");
     const name = within(dialog).getByLabelText("Nombre");
     const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });

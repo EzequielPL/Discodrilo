@@ -1,4 +1,4 @@
-import { Lock, Plus } from "lucide-react";
+import { CircleQuestionMark, Lock } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -25,8 +25,8 @@ export function DisksSection() {
       description="Para usar los archivos de un disco, añádelo entero o añade una de sus carpetas."
       actions={
         <Button variant="secondary" onClick={() => setGuide(true)}>
-          <Plus aria-hidden="true" className="size-4" />
-          Añadir un disco
+          <CircleQuestionMark aria-hidden="true" className="size-4" />
+          Cómo conectar otro disco
         </Button>
       }
     >

@@ -89,7 +89,7 @@ export function MoveDialog({
 
   const reason =
     browse === currentPath
-      ? "Los elementos ya están en esta carpeta."
+      ? `Ya ${plural(entries.length, "está", "están")} en esta carpeta: elige otra.`
       : insideAny(browse, movedFolders)
         ? "No se puede mover una carpeta dentro de sí misma."
         : null;

@@ -14,22 +14,19 @@ import { Button } from "@/components/ui/Button";
 /**
  * Con selección, la barra se queda en una sola línea a cualquier ancho de
  * escritorio (ADR 0027 §81): si creciera al seleccionar, la lista bajaría entre
- * los dos clics de un doble clic y el segundo caería en otra fila. Según el ancho
- * de la barra, las etiquetas pasan a ser solo del lector de pantalla: primero la
- * de «Descargar carpeta» y después las de la selección. Sin selección tampoco puede
- * partirse en dos líneas, o encogería: la siguiente en ceder es la de «Nueva carpeta».
+ * los dos clics de un doble clic y el segundo caería en otra fila. Si no caben, las
+ * etiquetas de sus acciones pasan a ser solo del lector de pantalla. Sin selección
+ * tampoco puede partirse en dos líneas, o encogería: ceden la de «Descargar carpeta»
+ * y después la de «Nueva carpeta».
  */
-const FOLDER_LABEL = "@max-[61.5rem]:sr-only";
-const FOLDER_BUTTON = "@max-[61.5rem]:px-3! @max-[34rem]:px-2!";
-/** Sin selección cede el sitio al orden y la vista: si no cabe, solo el icono. */
-const IDLE_FOLDER_LABEL = "@max-[20rem]:sr-only sm:@max-[44rem]:sr-only";
+const FOLDER_LABEL = "@max-[20rem]:sr-only sm:@max-[44rem]:sr-only";
 /** Entre medias, en móvil solo se ve «Descargar». */
 const TODO_LABEL = "@max-[22rem]:sr-only";
-const IDLE_FOLDER_BUTTON = "max-sm:px-3! sm:@max-[44rem]:px-3!";
+const FOLDER_BUTTON = "max-sm:px-3! sm:@max-[44rem]:px-3!";
 const NEW_FOLDER_LABEL = "@max-[36rem]:sr-only";
 const NEW_FOLDER_BUTTON = "@max-[36rem]:px-3!";
-const ACTION_LABEL = "@max-[52.5rem]:sr-only";
-const ACTION_BUTTON = "@max-[52.5rem]:px-3! @max-[34rem]:px-2!";
+const ACTION_LABEL = "@max-[49.5rem]:sr-only";
+const ACTION_BUTTON = "@max-[49.5rem]:px-3! @max-[34rem]:px-2!";
 
 /** Acciones de edición sobre la selección (renombrar exige exactamente un elemento). */
 export interface EditHandlers {
@@ -111,17 +108,17 @@ export function Toolbar({
             )}
           </>
         )}
-        {/* En móvil, con selección, solo queda el «Descargar» de la barra inferior (§143). */}
-        {(!compact || selected === 0) && (
+        {/* Con selección solo queda su «Descargar»: dos se confundían (§143, §149). */}
+        {selected === 0 && (
           <Button
             variant="secondary"
             onClick={onDownloadFolder}
             disabled={folderEmpty || archivePending}
             title={folderText}
-            className={inline ? FOLDER_BUTTON : IDLE_FOLDER_BUTTON}
+            className={FOLDER_BUTTON}
           >
             <FolderDown aria-hidden="true" className="size-4 shrink-0" />
-            <span className={inline ? FOLDER_LABEL : IDLE_FOLDER_LABEL}>
+            <span className={FOLDER_LABEL}>
               {compact ? (
                 <>
                   Descargar<span className={TODO_LABEL}> todo</span>
@@ -138,7 +135,7 @@ export function Toolbar({
           aria-label={inline ? "Selección" : undefined}
           className={
             inline
-              ? "ml-auto flex items-center gap-1 rounded-md bg-selection py-1 pl-1 pr-2 @min-[52.5rem]:gap-2"
+              ? "ml-auto flex items-center gap-1 rounded-md bg-selection py-1 pl-1 pr-2 @min-[49.5rem]:gap-2"
               : "contents"
           }
         >

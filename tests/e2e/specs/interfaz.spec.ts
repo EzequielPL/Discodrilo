@@ -638,7 +638,7 @@ test.describe("detalles", () => {
   test.describe("lector (`ver`)", () => {
     test.use({ storageState: authFile("lector") });
 
-    test("insignia «Ver» en otro tono y sin Papelera en el menú", async ({ page }, info) => {
+    test("insignia «Ver» en otro tono y sin Papelera ni Transferencias en el menú", async ({ page }, info) => {
       await page.goto("/");
       const badge = page.getByTitle("Permiso: Ver", { exact: true });
       await expect(badge).toBeVisible();
@@ -649,7 +649,8 @@ test.describe("detalles", () => {
       // En móvil la barra no lista carpetas (§114).
       await expect(nav.getByRole("link", { name: SHARES.documentos })).toHaveCount(isMobile(info) ? 0 : 1);
       await expect(nav.getByRole("link", { name: "Papelera" })).toHaveCount(0);
-      await expect(nav.getByRole("link", { name: "Transferencias" })).toBeVisible();
+      // No puede subir ni ha subido nada (§149).
+      await expect(nav.getByRole("link", { name: "Transferencias" })).toHaveCount(0);
       // Tono neutro (texto `muted`), distinto del acento de «Editar».
       await expect(badge).toHaveClass(/text-muted/);
       await expectNoSeriousViolations(page, "inicio del lector");

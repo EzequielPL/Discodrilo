@@ -16,6 +16,7 @@ import { EntryGrid, headerPx, rowPx, TABLE_MIN_WIDTH } from "./EntryGrid";
 import { cardLinePx, FolderCards, useCardColumns } from "./FolderCards";
 import type { FolderViewMode } from "./folderView";
 import { useEntryList, type Scrollers } from "./useEntryList";
+import { useToastRoom } from "./useToastRoom";
 
 /** Margen bajo la caja (el `p-6` de main) y alto mínimo de la caja, en rem. */
 const BOTTOM_GAP_REM = 1.5;
@@ -23,6 +24,8 @@ const MIN_BOX_HEIGHT_REM = 18;
 /** Carpetas a la vista antes de «Ver las N carpetas»; en tarjetas, dos líneas. */
 const SHOWN_FOLDERS = 8;
 const COMPACT_SHOWN_CARDS = 4;
+/** Con la caja más baja que esto, en rem, más de dos líneas de tarjetas no dejan ver los archivos. */
+const LOW_BOX_REM = 36;
 
 interface EntryListingProps {
   folderName: string;
@@ -180,6 +183,11 @@ export function EntryListing({
     );
   });
 
+  // Dos líneas de carpetas y el resto con su propio desplazamiento (ADR 0027 §151).
+  const lowBox = !compact && folded && maxHeight !== undefined && maxHeight < LOW_BOX_REM * rem;
+  const endRef = useRef<HTMLDivElement>(null);
+  const room = useToastRoom({ box, endRef, compact, maxHeight });
+
   // Las carpetas van primero en las páginas: con ellas plegadas, se piden más hasta
   // que llegan archivos. `hasNextPage` ya es falso si una página ha fallado.
   const onlyFoldersLoaded = loadedFolders === entries.length;
@@ -227,7 +235,7 @@ export function EntryListing({
   const showTable = files.length > 0;
   const showFiles = showTable || (filesPending && (isFetchingNextPage || (hasNextPage && folded)));
   /** Lo común a las carpetas, en tarjetas o en tabla, y a la tabla de archivos. */
-  const common = { selection, highlightPath, compact, rem, box, list, scrollers, onRowMenu };
+  const common = { selection, highlightPath, compact, rem, box, room, list, scrollers, onRowMenu };
   const table = {
     ...common,
     onSelectionChange,
@@ -254,6 +262,7 @@ export function EntryListing({
       Cargando más elementos…
     </p>
   );
+  const end = <div ref={endRef} aria-hidden="true" data-testid="hueco-avisos" style={{ height: room }} />;
   const hint = (
     <span id={disabledHintId} hidden>
       Enlace no disponible
@@ -272,6 +281,7 @@ export function EntryListing({
         {hint}
         {grid}
         {loading}
+        {end}
       </div>
     );
   }
@@ -295,6 +305,7 @@ export function EntryListing({
             folders={shownFolders}
             total={folders}
             expanded={!folded}
+            scrolls={lowBox && shown > 2 * columns}
             columns={columns}
             gridRef={cardsRef}
             loadMore={onlyFoldersLoaded ? loadMore : undefined}
@@ -335,6 +346,7 @@ export function EntryListing({
         </section>
       )}
       {loading}
+      {end}
     </div>
   );
 }

@@ -142,8 +142,15 @@ body {
     }
     &::-webkit-scrollbar {
       width: 0.75rem;
+      height: 0.75rem;
     }
+    &::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    /* Con miles de filas no se queda en un punto. */
     &::-webkit-scrollbar-thumb {
+      min-width: 2.5rem;
+      min-height: 2.5rem;
       border: 0.25rem solid transparent;
       border-radius: 9999px;
       background-clip: content-box;

@@ -171,6 +171,14 @@ test("ventana baja: dos líneas de carpetas con su propio desplazamiento (§151)
   const box = page.locator("div:has(> [data-testid=hueco-avisos])");
   expect(await box.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
 
+  // La barra del listado no se ve en reposo: solo con el ratón encima (§152).
+  const thumb = () =>
+    box.evaluate((node) => getComputedStyle(node, "::-webkit-scrollbar-thumb").backgroundColor);
+  await page.mouse.move(1, 1);
+  await expect.poll(thumb).toBe("rgba(0, 0, 0, 0)");
+  await row(page, "5 a.txt").hover();
+  await expect.poll(thumb).not.toBe("rgba(0, 0, 0, 0)");
+
   // El teclado llega a la última carpeta y sale a los archivos; la vista la acompaña.
   await row(page, names[0]).focus();
   for (let i = 0; i < 2; i += 1) await page.keyboard.press("ArrowDown");

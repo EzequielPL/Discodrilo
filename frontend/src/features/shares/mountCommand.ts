@@ -1,6 +1,7 @@
 /**
- * Textos de la guía «Cómo conectar otro disco»: el argumento de `docker run` y la entrada de
- * Compose. Todo se queda en el navegador: la ruta del servidor no se envía a nadie.
+ * Textos de la guía «Cómo conectar otro disco o carpeta»: la consulta que escribe la orden
+ * `docker run` completa y la entrada de Compose (ADR 0027 §153). Todo se queda en el
+ * navegador: la ruta del servidor no se envía a nadie.
  */
 
 export interface Mount {
@@ -19,8 +20,7 @@ function hasControl(text: string): boolean {
 
 /**
  * La ruta como la llevan las órdenes, o null si no es absoluta. Las de Windows van con
- * `/`, que Docker acepta igual: `"D:\"` acaba en `\"` y rompe las comillas en varias
- * terminales; `"D:/"` funciona en todas.
+ * `/`, que Docker acepta igual y no cambia de significado en ninguna terminal.
  */
 export function hostPath(input: string): string | null {
   const text = input.trim();
@@ -63,23 +63,62 @@ export function nameError(input: string, mounted: string[] = []): string | null 
   return null;
 }
 
-/**
- * Entre comillas dobles, que valen en bash, PowerShell y cmd. Si dentro hay algo que
- * la terminal cambiaría (`$`, `` ` ``…), entre simples, como las escriba la del servidor:
- * PowerShell en Windows y bash en Linux.
- */
-function quote(text: string, windows: boolean): string {
-  if (windows) {
-    // PowerShell trata las comillas tipográficas como las rectas.
-    return /[$`"“”„]/.test(text) ? `'${text.replace(/['‘’‚‛]/g, "$&$&")}'` : `"${text}"`;
-  }
-  return /[$`"\\!]/.test(text) ? `'${text.replaceAll("'", "'\\''")}'` : `"${text}"`;
+/** Lo que Docker acepta. Así el nombre va sin comillas en las órdenes. */
+export function containerError(input: string): string | null {
+  const name = input.trim();
+  if (!name) return "Escribe el nombre del contenedor.";
+  return /^[a-z0-9][a-z0-9_.-]+$/i.test(name)
+    ? null
+    : "Usa solo letras sin acento, números, puntos y guiones. Empieza por una letra o un número.";
 }
 
-/** La línea para `docker run`: `-v "D:/:/shares/Disco D"`. */
-export function dockerRunLine({ source, name, readOnly }: Mount): string {
-  const windows = WINDOWS_PATH.test(source);
-  return `-v ${quote(`${source}:/shares/${name}${readOnly ? ":ro" : ""}`, windows)}`;
+/**
+ * El argumento de `docker run`: `-v 'D:/:/shares/Disco D'`. Entre comillas simples nada es
+ * especial, salvo ellas: van como las lee la terminal del servidor, PowerShell en Windows y
+ * bash en Linux.
+ */
+export function volumeArgument({ source, name, readOnly }: Mount): string {
+  const text = `${source}:/shares/${name}${readOnly ? ":ro" : ""}`;
+  // PowerShell trata las comillas tipográficas como las rectas.
+  const inner = WINDOWS_PATH.test(source)
+    ? text.replace(/['‘’‚‛]/g, "$&$&")
+    : text.replaceAll("'", "'\\''");
+  return `-v '${inner}'`;
+}
+
+/** Texto fijo de la plantilla: lo que la terminal o Go cambiarían va por su código. */
+function templateText(text: string): string {
+  const codes: number[] = [];
+  const format = text.replace(/[^\p{L}\p{N} /:._-]/gu, (char) => {
+    codes.push(char.codePointAt(0)!);
+    return "%c";
+  });
+  return `{{printf \`${format}\` ${codes.join(" ")}}}`;
+}
+
+/**
+ * Consulta que escribe la orden `docker run` completa, con lo que ya tiene el contenedor y el
+ * montaje nuevo. Discodrilo no conoce las rutas del servidor; Docker sí, y solo salen en la
+ * terminal. Va sin comillas dobles: Windows PowerShell las quita al llamar a un programa.
+ */
+export function inspectCommand(container: string, mount: Mount): string {
+  // Un valor entre comillas simples, con las de dentro como en `volumeArgument`.
+  const inner = WINDOWS_PATH.test(mount.source) ? "`%c%c` 39 39" : "`%c\\%c%c` 39 39 39";
+  const quoted = (value: string) =>
+    `{{printf \`%c%s%c\` 39 (join (split ${value} (printf \`%c\` 39)) (printf ${inner})) 39}}`;
+  const volume = (source: string) =>
+    quoted(`(printf \`%s:%s%s\` ${source} .Destination (or (and (not .RW) \`:ro\`) \`\`))`);
+  const template = [
+    `docker run -d --name ${container}`,
+    "{{with .HostConfig.RestartPolicy.Name}} --restart {{.}}{{end}} --stop-timeout 15",
+    "{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}",
+    " -p {{if .HostIp}}{{.HostIp}}:{{end}}{{.HostPort}}:{{$p}}{{end}}{{end}}",
+    // `PATH` es de la imagen: repetirlo lo dejaría fijo al actualizar.
+    `{{range .Config.Env}}{{if ne (index (split . \`=\`) 0) \`PATH\`}} -e ${quoted(".")}{{end}}{{end}}`,
+    `{{range .Mounts}} -v {{if eq .Type \`volume\`}}${volume(".Name")}{{else}}${volume(".Source")}{{end}}{{end}}`,
+    ` ${templateText(volumeArgument(mount))} {{.Config.Image}}`,
+  ].join("");
+  return `docker inspect ${container} --format '${template}'`;
 }
 
 /**

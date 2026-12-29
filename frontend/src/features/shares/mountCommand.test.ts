@@ -1,10 +1,12 @@
 import {
   composeEntry,
-  dockerRunLine,
+  containerError,
   hostPath,
+  inspectCommand,
   nameError,
   pathError,
   suggestedName,
+  volumeArgument,
   type Mount,
 } from "./mountCommand";
 
@@ -12,7 +14,7 @@ const mount = (source: string, name: string, readOnly = false): Mount => ({ sour
 
 describe("ruta en el servidor", () => {
   test.each([
-    // `"D:\"` rompería las comillas: siempre con `/`.
+    // Siempre con `/`.
     ["D:\\", "D:/"],
     ["d:", "D:/"],
     ["D:/", "D:/"],
@@ -78,19 +80,46 @@ describe("nombre", () => {
 
 describe("docker run", () => {
   test.each([
-    [mount("D:/", "Disco D"), '-v "D:/:/shares/Disco D"'],
-    [mount("D:/", "Disco D", true), '-v "D:/:/shares/Disco D:ro"'],
-    [mount("/mnt/datos", "datos"), '-v "/mnt/datos:/shares/datos"'],
-    [mount("/mnt/l'été", "l'été"), `-v "/mnt/l'été:/shares/l'été"`],
-    // Lo que la terminal cambiaría, entre comillas simples de la suya.
-    [mount("/mnt/$HOME", "a"), "-v '/mnt/$HOME:/shares/a'"],
-    [mount('/mnt/"x"', "a!"), `-v '/mnt/"x":/shares/a!'`],
-    [mount("/mnt/$l'a", "a"), `-v '/mnt/$l'\\''a:/shares/a'`],
+    [mount("D:/", "Disco D"), "-v 'D:/:/shares/Disco D'"],
+    [mount("D:/", "Disco D", true), "-v 'D:/:/shares/Disco D:ro'"],
+    [mount("F:/Fotos", "Fotos"), "-v 'F:/Fotos:/shares/Fotos'"],
+    [mount("/mnt/$HOME", 'a"!'), `-v '/mnt/$HOME:/shares/a"!'`],
     [mount("/mnt/a\\b", "a"), "-v '/mnt/a\\b:/shares/a'"],
+    // El apóstrofo, como lo lee cada terminal.
+    [mount("/mnt/l'été", "a"), "-v '/mnt/l'\\''été:/shares/a'"],
     [mount("D:/$x", "l'a`b"), "-v 'D:/$x:/shares/l''a`b'"],
     [mount("D:/a", "“b” ’c"), "-v 'D:/a:/shares/“b” ’’c'"],
-  ])("%j → %s", (value, line) => {
-    expect(dockerRunLine(value)).toBe(line);
+  ])("%j → %s", (value, argument) => {
+    expect(volumeArgument(value)).toBe(argument);
+  });
+
+  test("nombre del contenedor", () => {
+    for (const name of ["discodrilo", " discodrilo2 ", "mi_disco.1-b"]) {
+      expect(containerError(name)).toBeNull();
+    }
+    expect(containerError(" ")).toBe("Escribe el nombre del contenedor.");
+    for (const name of ["a b", "-rm", "a;ls", "a'b", "$(ls)", "año", "a"]) {
+      expect(containerError(name)).toMatch(/^Usa solo letras/);
+    }
+  });
+
+  test("la consulta usa el nombre del contenedor y añade lo nuevo antes de la imagen", () => {
+    const command = inspectCommand("disco2", mount("F:/Fotos", "Fotos"));
+    expect(command).toMatch(/^docker inspect disco2 --format 'docker run -d --name disco2\{\{/);
+    expect(command).toMatch(
+      /\{\{printf `-v %cF:\/Fotos:\/shares\/Fotos%c` 39 39}} \{\{\.Config\.Image}}'$/,
+    );
+  });
+
+  test("nada de lo escrito rompe la consulta ni su plantilla", () => {
+    const value = mount("/mnt/l'a\\\"`$b", "{{.Id}} 100%");
+    const command = inspectCommand("discodrilo", value);
+    // Solo las comillas que rodean la plantilla; dobles, ninguna.
+    expect(command.match(/'/g)).toHaveLength(2);
+    expect(command).not.toContain('"');
+    const [, format, codes] = /printf `(-v [^`]*)` ([\d ]+)}} \{\{\.Config\.Image/.exec(command)!;
+    const chars = codes!.split(" ").map((code) => String.fromCodePoint(Number(code)));
+    expect(format!.replaceAll("%c", () => chars.shift()!)).toBe(volumeArgument(value));
   });
 });
 

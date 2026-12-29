@@ -5,8 +5,15 @@ import { Button } from "./Button";
 /** Caracteres por línea en un móvil, para los navegadores sin `field-sizing`. */
 const COLUMNS = 32;
 
+interface CommandProps {
+  label: string;
+  text: string;
+  /** Unas pocas líneas y el resto al desplazar: para lo que se copia sin leerlo. */
+  short?: boolean;
+}
+
 /** Texto para copiar y pegar en una terminal o un archivo, con su botón. */
-export function Command({ label, text }: { label: string; text: string }) {
+export function Command({ label, text, short = false }: CommandProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState<"ok" | "failed" | null>(null);
   const statusId = useId();
@@ -24,7 +31,7 @@ export function Command({ label, text }: { label: string; text: string }) {
           value={text}
           rows={rows}
           onFocus={(event) => event.currentTarget.select()}
-          className="min-h-10 min-w-0 resize-none rounded-sm border border-control bg-bg px-3 py-2 font-mono text-xs/5 wrap-anywhere text-fg field-sizing-content sm:flex-1"
+          className={`min-h-10 min-w-0 resize-none rounded-sm border border-control bg-bg px-3 py-2 font-mono text-xs/5 wrap-anywhere text-fg field-sizing-content sm:flex-1 ${short ? "max-h-24" : ""}`}
         />
         <Button
           variant="secondary"

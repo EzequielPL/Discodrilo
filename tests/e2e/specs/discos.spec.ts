@@ -245,13 +245,13 @@ test("Ajustes: discos montados, dónde está cada carpeta y «Quitar disco»", a
 });
 
 const openGuide = async (page: Page) => {
-  await page.getByRole("button", { name: "Cómo conectar otro disco" }).click();
-  const guide = page.getByRole("dialog", { name: "Cómo conectar otro disco" });
+  await page.getByRole("button", { name: "Cómo conectar otro disco o carpeta" }).click();
+  const guide = page.getByRole("dialog", { name: "Cómo conectar otro disco o carpeta" });
   await expect(guide.getByLabel("Ruta en el servidor")).toBeFocused();
   return guide;
 };
 
-test("«Cómo conectar otro disco»: la ruta y el nombre cambian las órdenes, sin salir del navegador", async ({
+test("«Cómo conectar otro disco o carpeta»: la ruta y el nombre cambian las órdenes, sin salir del navegador", async ({
   page,
 }) => {
   await simulate(page);
@@ -268,23 +268,26 @@ test("«Cómo conectar otro disco»: la ruta y el nombre cambian las órdenes, s
   const path = guide.getByLabel("Ruta en el servidor");
   const name = guide.getByLabel("Nombre", { exact: true });
   const compose = guide.getByRole("textbox", { name: "Líneas para Compose" });
-  const run = guide.getByRole("textbox", { name: "Línea para docker run" });
+  const run = guide.getByRole("textbox", { name: "Consulta que escribe la orden completa" });
   await expect(guide.getByText(/^Cuando completes la ruta y el nombre/)).toBeVisible();
   await expect(run).toHaveCount(0);
 
   await path.pressSequentially("h:\\");
   await expect(path).toBeFocused();
   await expect(name).toHaveValue("Disco H");
-  await expect(run).toHaveValue('-v "H:/:/shares/Disco H"');
+  await expect(run).toHaveValue(/^docker inspect discodrilo .*`-v %cH:\/:\/shares\/Disco H%c`/);
+  const example = guide.getByRole("group", { name: "Ejemplo de la orden" });
+  await expect(example).toContainText("-v '…:/shares/Disco E'");
+  await expect(example).toContainText("-v 'H:/:/shares/Disco H'");
   await expect(compose).toHaveValue(
     ["      - type: bind", "        source: 'H:/'", "        target: '/shares/Disco H'"].join("\n"),
   );
   await name.fill("Copias");
   await path.fill("/mnt/datos");
   await expect(name).toHaveValue("Copias");
-  await expect(run).toHaveValue('-v "/mnt/datos:/shares/Copias"');
+  await expect(example).toContainText("-v '/mnt/datos:/shares/Copias'");
   await guide.getByRole("switch", { name: "Solo lectura" }).click();
-  await expect(run).toHaveValue('-v "/mnt/datos:/shares/Copias:ro"');
+  await expect(run).toHaveValue(/`-v %c\/mnt\/datos:\/shares\/Copias:ro%c`/);
   await expect(compose).toHaveValue(/target: '\/shares\/Copias'\n {8}read_only: true$/);
 
   // Con un nombre que ya está o una ruta a medias no hay orden que copiar.
@@ -298,12 +301,12 @@ test("«Cómo conectar otro disco»: la ruta y el nombre cambian las órdenes, s
 
   await guide.getByRole("button", { name: "Cerrar", exact: true }).last().click();
   await expect(guide).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Cómo conectar otro disco" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Cómo conectar otro disco o carpeta" })).toBeFocused();
   expect(requests).toEqual([]);
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`«Cómo conectar otro disco» cabe en la ventana sin cortar ninguna orden (${colorScheme})`, async ({
+  test(`«Cómo conectar otro disco o carpeta» cabe en la ventana sin cortar ninguna orden (${colorScheme})`, async ({
     page,
   }, info) => {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
@@ -316,7 +319,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         .getByLabel("Ruta en el servidor")
         .fill("/mnt/almacenamiento/copias-de-seguridad/fotografias-familiares");
       const commands = guide.getByRole("textbox").and(guide.locator("textarea"));
-      await expect(commands).toHaveCount(6);
+      await expect(commands).toHaveCount(5);
       const box = (await guide.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.y).toBeGreaterThanOrEqual(0);
@@ -325,6 +328,12 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect(await guide.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
       for (const command of await commands.all()) {
         const label = await command.getAttribute("aria-label");
+        // La consulta se copia sin leerla: unas líneas y el resto al desplazar.
+        if (label === "Consulta que escribe la orden completa") {
+          expect((await command.boundingBox())!.height).toBeLessThanOrEqual(120);
+          expect(await command.evaluate((field) => field.scrollWidth <= field.clientWidth)).toBe(true);
+          continue;
+        }
         const cut = await command.evaluate(
           (field) =>
             field.scrollHeight > field.clientHeight || field.scrollWidth > field.clientWidth,

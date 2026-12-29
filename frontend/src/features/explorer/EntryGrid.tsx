@@ -306,11 +306,9 @@ export function EntryGrid({
               className={`absolute left-0 top-0 w-full select-none border-b border-line text-sm outline-offset-[-2px] transition-colors duration-150 ${
                 compact ? "flex items-center" : columnsClass
               } ${
-                // Selección: fondo y barra de acento a la izquierda (el fondo solo
-                // no se distinguía, 1.1:1); el paso del ratón, un tono neutro (§74).
-                selected || highlighted
-                  ? "bg-selection shadow-[inset_3px_0_0_var(--color-accent)]"
-                  : "hover:bg-fg/4"
+                // Selección: el fondo y la casilla o, en las carpetas, la Marca (§152); el
+                // paso del ratón, un tono neutro (§74).
+                selected || highlighted ? "bg-selection" : "hover:bg-fg/4"
               } ${
                 entry.disabled ? "cursor-not-allowed opacity-50" : "cursor-default"
               }`}

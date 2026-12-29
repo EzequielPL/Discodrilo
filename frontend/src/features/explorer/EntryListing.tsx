@@ -275,7 +275,7 @@ export function EntryListing({
         key="archivos"
         ref={attachRoot}
         onContextMenu={onContextMenu}
-        className={`relative rounded-lg border border-line bg-surface ${compact ? "overflow-clip" : "@container overflow-auto"}`}
+        className={`relative rounded-lg border border-line bg-surface ${compact ? "overflow-clip" : "@container overflow-auto scrollbar-quiet"}`}
         style={compact ? undefined : { maxHeight }}
       >
         {hint}
@@ -291,7 +291,7 @@ export function EntryListing({
       key="secciones"
       ref={attachRoot}
       onContextMenu={onContextMenu}
-      className={`relative ${compact ? "" : "@container flex-1 overflow-auto"}`}
+      className={`relative ${compact ? "" : "@container flex-1 overflow-auto scrollbar-quiet"}`}
       style={compact ? undefined : { maxHeight }}
     >
       {hint}

@@ -94,18 +94,20 @@ describe("Ajustes › Discos", () => {
     expect(documentos!.querySelector("[data-icon='folder']")).toBeInTheDocument();
   });
 
-  test("«Cómo conectar otro disco» prepara la línea sin pedir nada al servidor", async () => {
-    const section = await setup({ body: { disks: [disk("Disco E")] } });
+  test("«Cómo conectar otro disco o carpeta» prepara las órdenes sin pedir nada al servidor", async () => {
+    const section = await setup({ body: { disks: [disk("Disco E"), disk("Suelta", { kind: "folder" })] } });
     await within(section).findByText("Disco E");
-    const opener = within(section).getByRole("button", { name: "Cómo conectar otro disco" });
+    const opener = within(section).getByRole("button", { name: "Cómo conectar otro disco o carpeta" });
     opener.focus();
     fireEvent.click(opener);
-    const dialog = screen.getByRole("dialog", { name: "Cómo conectar otro disco" });
+    const dialog = screen.getByRole("dialog", { name: "Cómo conectar otro disco o carpeta" });
     const path = within(dialog).getByLabelText("Ruta en el servidor");
     const name = within(dialog).getByLabelText("Nombre");
     const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
-    const commands = () => within(dialog).queryAllByLabelText(/^Líneas? para/);
+    const commands = () => within(dialog).queryAllByLabelText(/^(Líneas para|Consulta que)/);
     expect(path).toHaveFocus();
+    // Lo que ya está montado no necesita la guía.
+    expect(dialog).toHaveTextContent("ya está montado (Disco E, Suelta), no necesitas esta guía");
     // Al abrirla no hay errores ni órdenes a medias.
     expect(path).toBeValid();
     expect(name).toBeValid();
@@ -121,13 +123,39 @@ describe("Ajustes › Discos", () => {
     type(path, "D:\\");
     expect(path).toBeValid();
     expect(name).toHaveValue("Disco D");
-    const run = () => within(dialog).getByLabelText("Línea para docker run");
-    expect(run()).toHaveValue('-v "D:/:/shares/Disco D"');
+    const run = () =>
+      within(dialog).getByLabelText<HTMLTextAreaElement>("Consulta que escribe la orden completa").value;
+    const example = () => within(dialog).getByRole("group", { name: "Ejemplo de la orden" });
+    expect(run()).toContain("`-v %cD:/:/shares/Disco D%c`");
+    // El ejemplo lleva lo montado y lo nuevo.
+    expect([...example().children].map((line) => line.textContent)).toEqual([
+      "docker run -d --name discodrilo …",
+      "-v '…:/data'",
+      "-v '…:/shares/Disco E'",
+      "-v '…:/shares/Suelta'",
+      "-v 'D:/:/shares/Disco D' ← lo nuevo",
+      "…",
+    ]);
     expect(within(dialog).getByLabelText("Líneas para Compose")).toHaveValue(
       "      - type: bind\n        source: 'D:/'\n        target: '/shares/Disco D'",
     );
     fireEvent.click(within(dialog).getByRole("switch", { name: "Solo lectura" }));
-    expect(run()).toHaveValue('-v "D:/:/shares/Disco D:ro"');
+    expect(run()).toContain("`-v %cD:/:/shares/Disco D:ro%c`");
+
+    // El nombre del contenedor cambia todas las órdenes.
+    const container = within(dialog).getByLabelText("Nombre del contenedor");
+    expect(container).toHaveValue("discodrilo");
+    type(container, "a b");
+    expect(container).toHaveAccessibleDescription(/^Usa solo letras/);
+    expect(commands()).toHaveLength(1);
+    type(container, "disco2");
+    expect(run()).toMatch(/^docker inspect disco2 .*--name disco2/);
+    expect(within(dialog).getByLabelText("Parar el contenedor y cambiarle el nombre")).toHaveValue(
+      "docker stop disco2\ndocker rename disco2 disco2-anterior",
+    );
+    expect(within(dialog).getByLabelText("Eliminar el contenedor anterior")).toHaveValue(
+      "docker rm disco2-anterior",
+    );
 
     // El nombre escrito a mano no lo cambia la ruta, y no se puede repetir.
     type(name, "Disco E");
@@ -135,7 +163,7 @@ describe("Ajustes › Discos", () => {
     expect(commands()).toHaveLength(0);
     type(name, "Cine");
     type(path, "/mnt/datos");
-    expect(run()).toHaveValue('-v "/mnt/datos:/shares/Cine:ro"');
+    expect(example()).toHaveTextContent("-v '/mnt/datos:/shares/Cine:ro'");
     type(path, "");
     expect(path).toHaveAccessibleDescription(/Escribe la ruta del disco/);
     expect(commands()).toHaveLength(0);

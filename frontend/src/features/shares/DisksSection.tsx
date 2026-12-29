@@ -26,7 +26,7 @@ export function DisksSection() {
       actions={
         <Button variant="secondary" onClick={() => setGuide(true)}>
           <CircleQuestionMark aria-hidden="true" className="size-4" />
-          Cómo conectar otro disco
+          Cómo conectar otro disco o carpeta
         </Button>
       }
     >

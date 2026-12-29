@@ -632,7 +632,7 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     (`EntryIcon`), en la Papelera, en el selector de «Mover» y en el cuadrado de
     icono de las tarjetas del Inicio, que pasa a `muted` sobre `sidebar` siempre
     (el permiso lo dice la insignia; el montaje `ro` sigue con `FolderLock`).
-74. **Fila seleccionada** (complementa §20): `bg-selection` sola apenas se
+74. **Fila seleccionada** (complementa §20; la barra de acento se quitó en §152): `bg-selection` sola apenas se
     distinguía (1.12:1 en claro, 1.16:1 en oscuro, frente a `surface`) y el paso
     del ratón usaba el mismo color al 60 %. Ahora la fila seleccionada (o
     resaltada tras crearla en móvil) añade una barra de acento de 3 px a la
@@ -943,7 +943,7 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     - Al quitar algo contenido en otro, el diálogo dice que se seguirá viendo ahí dentro.
     - Al dar permiso sobre un disco, la ficha del usuario avisa de que incluye todas sus
       carpetas y nombra las que se comparten aparte.
-    - **«Cómo conectar otro disco»** (antes «Añadir un disco», §149): guía que, con la ruta y el nombre, escribe la línea de
+    - **«Cómo conectar otro disco»** (antes «Añadir un disco», §149; la orden completa, en §153): guía que, con la ruta y el nombre, escribe la línea de
       `docker run` o de Compose para copiarla. Se calcula en el navegador y no se envía: la
       ruta es del host. Montar sigue siendo cosa del admin (sin acceso a Docker, ADR 0032).
 103. **Dos vistas de carpetas y selección sin casillas** (corrige §22, §25 y §74 para las
@@ -1317,3 +1317,26 @@ archivos siguen siempre en tabla y «Vista» solo cambia las carpetas (§109).
        §122. Así se ven cuatro archivos.
      - Con «Ver las N carpetas» se despliegan todas, como antes. En Lista, en móvil y en
        carpetas sin archivos no cambia.
+152. **Selección sin línea y lista sin barra en reposo** (corrige §74 y amplía §122; a petición):
+     - La fila seleccionada pierde la línea de acento de la izquierda. Quedan el fondo y una
+       marca que no depende del color: la casilla en los archivos y la Marca en lugar del
+       icono en las carpetas. La carpeta recién creada se resalta un momento solo con el fondo.
+     - Un fondo más intenso (acento al 20 %) se descartó: el tamaño y la fecha bajaban de
+       4,5:1.
+     - La barra de desplazamiento del explorador es la discreta del menú lateral: solo se ve
+       con el ratón encima o el foco del teclado dentro, y al salir no mueve nada.
+153. **La guía da la orden completa** (cambia §102; a petición): con solo la línea nueva había que
+     recordar la orden de instalación, y olvidar un montaje o el volumen de `/data` deja sin
+     carpetas o sin usuarios.
+     - Pasa a «Cómo conectar otro disco o carpeta» y empieza diciendo cuándo no hace falta: lo que
+       está dentro de algo ya montado se añade con «Añadir carpeta».
+     - Con `docker run`, una consulta de solo lectura (`docker inspect --format`) escribe en la
+       terminal la orden entera: nombre, reinicio, puertos, variables, montajes, lo nuevo y la
+       imagen. Discodrilo solo conoce los nombres de los montajes; las rutas del host salen en la
+       terminal del admin y no pasan por la API.
+     - Debajo, un ejemplo con los nombres de lo montado y lo nuevo resaltado, para comprobar que no
+       falta nada. Lo que no se sabe es «…» y no tiene «Copiar».
+     - «Nombre del contenedor» (`discodrilo`) cambia todas las órdenes: a mano es fácil cambiarlo
+       también en la imagen.
+     - Vale en bash y en PowerShell (5.1 y 7), no en `cmd`. No copia opciones especiales (red
+       propia, límites): la guía lo avisa. Compose sigue igual.

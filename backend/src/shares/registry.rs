@@ -10,7 +10,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 use crate::db::{self, shares as shares_db};
 use crate::filesystem::{self, FsResult, Location, MountTable, SharePath, ShareRoot};
-use crate::search::fold;
+use crate::search::{fold, NameKey};
 
 /// Carpeta directa de `/shares`: normalmente, lo que el host montó en el contenedor.
 #[derive(Debug, Clone)]
@@ -214,15 +214,15 @@ impl Registry {
     }
 
     /// Recalcula nombres, orden e índice. Mismo orden que el explorador por nombre: sin
-    /// distinguir mayúsculas ni acentos y, a igualdad, por el nombre exacto (ADR 0027
-    /// §68).
+    /// distinguir mayúsculas ni acentos y con los números por su valor (ADR 0027 §68,
+    /// 0024 §16).
     fn arrange(&mut self) {
         let names = visible_names(&self.shares);
         for (share, name) in self.shares.iter_mut().zip(names) {
             share.name = name;
         }
         self.shares
-            .sort_by_cached_key(|share| (fold(&share.name), share.name.clone()));
+            .sort_by_cached_key(|share| NameKey::new(&share.name));
         self.by_id = self
             .shares
             .iter()

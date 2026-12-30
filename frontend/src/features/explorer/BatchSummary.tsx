@@ -1,5 +1,5 @@
 import { Alert } from "@/components/ui/Alert";
-import { plural } from "@/lib/format";
+import { formatCount, plural } from "@/lib/format";
 import type { ItemError } from "@/types/api";
 import { splitPath } from "./paths";
 
@@ -9,9 +9,9 @@ export interface ItemOutcome {
   error: ItemError | null;
 }
 
-/** "1 elemento", "3 elementos". */
+/** "1 elemento", "3 elementos", "10.000 elementos". */
 export function countText(count: number): string {
-  return `${count} ${plural(count, "elemento")}`;
+  return `${formatCount(count)} ${plural(count, "elemento")}`;
 }
 
 export function nameOf(path: string): string {

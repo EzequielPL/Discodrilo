@@ -2,17 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { WrapText } from "lucide-react";
 import { useState } from "react";
 import { fetchPreview, isApiError } from "@/lib/api";
+import { decodeText } from "./decodeText";
 import { Fallback, ViewerLoading } from "./Fallback";
 
 interface TextViewProps {
   shareId: string;
   path: string;
   onDownload: () => void;
-}
-
-/** Bytes → texto UTF-8; los bytes inválidos se sustituyen por U+FFFD (ADR 0027 §6). */
-export function decodeText(bytes: ArrayBuffer): string {
-  return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
 }
 
 /** Texto plano en `<pre>`, sin resaltado, con ajuste de líneas opcional. */

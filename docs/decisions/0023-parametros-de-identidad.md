@@ -37,6 +37,11 @@ parámetros de hash.
     una sola lista. Un proxy puede añadir su línea en vez de ampliar la que envió el
     cliente; leer solo la primera dejaba elegir la IP y saltarse el bloqueo del ADR
     0013. Una línea ilegible cuenta como valor no válido.
+12. **Renovar solo cuando toca** (2026-12-30, precisa el punto 3): cada petición
+    ejecutaba el `UPDATE` de la renovación aunque no cambiara nada, y en SQLite eso
+    también pide el turno de escritura. Una lectura podía esperar a las subidas. Ahora
+    se compara antes el vencimiento ya leído; el `UPDATE` conserva su condición, así que
+    dos peticiones a la vez renuevan una sola vez.
 
 ## Consecuencias
 Pruebas en `backend/tests/`: setup concurrente, último admin, CSRF, bloqueo,

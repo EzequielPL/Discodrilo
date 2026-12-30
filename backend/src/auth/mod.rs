@@ -195,13 +195,17 @@ pub async fn resolve_session(state: &AppState, token: &str) -> AppResult<Option<
     let mut expires_at = db::parse_timestamp(&row.expires_at)
         .ok_or_else(|| AppError::internal("vencimiento de sesión ilegible"))?;
     let renewed_expiry = now + SESSION_TTL;
-    let renewed = sessions::extend(
-        &state.db,
-        &id_hash,
-        &db::timestamp(renewed_expiry),
-        &db::timestamp(renewed_expiry - SESSION_RENEWAL),
-    )
-    .await?;
+    let renew_before = renewed_expiry - SESSION_RENEWAL;
+    // Sin nada que renovar no se escribe: un UPDATE sin filas también pide el turno de
+    // escritura de SQLite, y una lectura esperaría a las subidas (ADR 0023 §12).
+    let renewed = expires_at < renew_before
+        && sessions::extend(
+            &state.db,
+            &id_hash,
+            &db::timestamp(renewed_expiry),
+            &db::timestamp(renew_before),
+        )
+        .await?;
     if renewed {
         expires_at = renewed_expiry;
     }

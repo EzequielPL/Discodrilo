@@ -57,7 +57,7 @@ share, separadas por `/`; `""` es la raíz.
 | `list_dir` | `{share_id, path?, sort?, order?, limit?, cursor?}` (`limit` es un entero) | Como `GET /shares/{id}/entries`: `{path, entries, next_cursor, total, folders}`. |
 | `search` | `{share_id, query}` | Como `GET /shares/{id}/search`, siempre desde la raíz: `{query, results (máx. 200), truncated, limit_reason: count \| timeout \| null}`. |
 | `get_info` | `{share_id, path?}` | Como `GET /shares/{id}/info`: la entrada. |
-| `read_file` | `{share_id, path}` | Texto plano (no JSON): el contenido UTF-8 o el texto extraído del PDF. Si el texto del PDF se cortó, un segundo bloque de texto lo avisa. |
+| `read_file` | `{share_id, path}` | Texto plano (no JSON), siempre en UTF-8: el contenido o el texto extraído del PDF. Si se cortó, un segundo bloque de texto lo avisa. |
 | `create_folder` | `{share_id, parent_path?, name}` | Como `POST /shares/{id}/folders`: la entrada creada. |
 | `rename` | `{share_id, path, new_name}` | Como `POST /shares/{id}/rename`: la entrada con su ruta nueva. |
 | `move` | `{share_id, path, destination_path}` | `destination_path` es la **carpeta** destino (como en REST), dentro del mismo share. `{path, new_path}`. |
@@ -78,8 +78,10 @@ declaran `outputSchema`. Las de lectura llevan `readOnlyHint: true`.
   que hace fallar al extractor, responde `UNSUPPORTED_FILE_TYPE` «No se pudo extraer
   el texto del PDF.» sin afectar al servidor. El texto extraído se **trunca** a 1 MB
   y se avisa; no es un error.
-- Texto = UTF-8 válido sin bytes NUL; el BOM inicial se quita. Sin detección de
-  otras codificaciones.
+- Texto = UTF-16 con BOM, UTF-8 o, si no es UTF-8 válido, Windows-1252. Se devuelve en
+  UTF-8 y sin BOM. Lo que lleva bytes NUL (salvo UTF-16), caracteres de control en una
+  codificación antigua o UTF-8 dañado se considera binario (ADR 0028 §18).
+- Si al pasarlo a UTF-8 supera 1 MB, se **trunca** y se avisa, como un PDF.
 
 ### `write_file`
 

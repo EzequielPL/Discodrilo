@@ -196,13 +196,16 @@ export function EntryGrid({
   const files = useMemo(() => entries.filter((entry) => !entry.disabled), [entries]);
   const selectedCount = files.filter((entry) => selection.has(entry.path)).length;
   const allSelected = files.length > 0 && selectedCount === files.length;
+  // Marcada del todo solo si están todos: con parte de la carpeta sin cargar, a medias
+  // (ADR 0027 §157).
+  const complete = allSelected && entries.length >= total;
 
   const selectAllRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (selectAllRef.current) {
-      selectAllRef.current.indeterminate = selectedCount > 0 && !allSelected;
+      selectAllRef.current.indeterminate = selectedCount > 0 && !complete;
     }
-  }, [selectedCount, allSelected]);
+  }, [selectedCount, complete]);
 
   /** Añade o quita todos los archivos; las carpetas seleccionadas se quedan como estaban. */
   function selectFiles(select: boolean) {
@@ -247,9 +250,9 @@ export function EntryGrid({
                     aria-label={
                       hasNextPage ? "Seleccionar los archivos cargados" : "Seleccionar todos los archivos"
                     }
-                    checked={allSelected}
+                    checked={complete}
                     disabled={files.length === 0}
-                    onChange={(event) => selectFiles(event.target.checked)}
+                    onChange={() => selectFiles(!allSelected)}
                   />
                 </label>
               </div>

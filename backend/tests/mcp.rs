@@ -839,6 +839,8 @@ async fn read_file_text_limits_and_binaries() {
     fx.put("grande.txt", &vec![b'a'; MIB + 1]);
     fx.put("imagen.png", b"\x89PNG\r\n\x1a\n\0\0\0");
     fx.put("latin1.txt", b"a\xf1o");
+    fx.put("excel.csv", b"\xFF\xFEa\0\xf1\0o\0");
+    fx.put("controles.txt", b"a\xf1o\x01\x02");
     fx.put("falso.pdf", b"solo texto");
     fx.mkdir("carpeta");
     let (_, token) = create_token(&fx.app, &fx.viewer).await;
@@ -858,7 +860,10 @@ async fn read_file_text_limits_and_binaries() {
     assert_eq!(first_text(&read("falso.pdf").await), "solo texto");
     assert_eq!(first_text(&read("justo.txt").await).len(), MIB);
     assert_eq!(err(&read("grande.txt").await), "PAYLOAD_TOO_LARGE");
-    for binary in ["imagen.png", "latin1.txt"] {
+    // Textos de Windows: codificación antigua y «Texto Unicode» (ADR 0028 §18).
+    assert_eq!(first_text(&read("latin1.txt").await), "año");
+    assert_eq!(first_text(&read("excel.csv").await), "año");
+    for binary in ["imagen.png", "controles.txt"] {
         let result = read(binary).await;
         assert_eq!(err(&result), "UNSUPPORTED_FILE_TYPE", "{binary}");
         assert!(first_text(&result).contains("binario"));

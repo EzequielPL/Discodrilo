@@ -5,8 +5,8 @@
 //! - PDF (firma `%PDF-` al principio del contenido, no la extensión): texto
 //!   extraído en un subproceso con límites ([`pdf`], [`pdf_child`]); la salida se
 //!   trunca a [`MAX_OUTPUT_BYTES`] y se indica con `truncated` (ADR 0022 §4).
-//! - Texto: UTF-8 válido sin bytes NUL, con o sin BOM (se quita). Sin detección de
-//!   otras codificaciones.
+//! - Texto: UTF-8, UTF-16 con BOM o Windows-1252, siempre sin NUL (ADR 0028 §18). Si
+//!   al pasarlo a UTF-8 supera [`MAX_OUTPUT_BYTES`], también se corta.
 //! - Lo demás → `UNSUPPORTED_FILE_TYPE` («archivo binario»).
 //!
 //! La autorización, las reglas de ruta y la apertura sin seguir symlinks son las de
@@ -44,7 +44,7 @@ pub enum TextSource {
 pub struct FileText {
     pub text: String,
     pub source: TextSource,
-    /// El texto extraído se cortó en [`MAX_OUTPUT_BYTES`].
+    /// El texto se cortó en [`MAX_OUTPUT_BYTES`].
     pub truncated: bool,
 }
 
@@ -88,27 +88,89 @@ pub async fn read(
         });
     }
     match decode_text(bytes) {
-        Some(text) => Ok(FileText {
-            text,
-            source: TextSource::Text,
-            truncated: false,
-        }),
+        Some(text) => {
+            let (text, truncated) = truncate(text);
+            Ok(FileText {
+                text,
+                source: TextSource::Text,
+                truncated,
+            })
+        }
         None => Err(AppError::new(
             ErrorCode::UnsupportedFileType,
-            "Es un archivo binario: read_file solo lee texto UTF-8 y PDF.",
+            "Es un archivo binario: read_file solo lee texto y PDF.",
         )),
     }
 }
 
-/// Texto UTF-8 válido sin NUL, sin el BOM inicial. `None` si no lo es.
+/// Texto de un archivo, sin el BOM inicial; `None` si es binario. Mismo criterio que
+/// el visor (`decodeText`, ADR 0027 §156): UTF-16 si lo dice el BOM, UTF-8 si es
+/// válido y, si no, Windows-1252, la codificación de los textos antiguos de Windows.
 pub fn decode_text(mut bytes: Vec<u8>) -> Option<String> {
+    if let Some(rest) = bytes.strip_prefix(b"\xFF\xFE") {
+        return decode_utf16(rest, u16::from_le_bytes);
+    }
+    if let Some(rest) = bytes.strip_prefix(b"\xFE\xFF") {
+        return decode_utf16(rest, u16::from_be_bytes);
+    }
     if bytes.starts_with(BOM) {
         bytes.drain(..BOM.len());
     }
     if bytes.contains(&0) {
         return None;
     }
-    String::from_utf8(bytes).ok()
+    match String::from_utf8(bytes) {
+        Ok(text) => Some(text),
+        Err(error) => decode_windows_1252(error.as_bytes()),
+    }
+}
+
+fn decode_utf16(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> Option<String> {
+    let (pairs, []) = bytes.as_chunks::<2>() else {
+        return None;
+    };
+    char::decode_utf16(pairs.iter().map(|pair| unit(*pair)))
+        .map(|c| c.ok().filter(|c| *c != '\0'))
+        .collect()
+}
+
+/// Caracteres de 0x80 a 0x9F; `\0` en los cinco que Windows-1252 no define.
+const WINDOWS_1252: [char; 32] = [
+    '€', '\0', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\0', 'Ž', '\0', '\0', '‘',
+    '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\0', 'ž', 'Ÿ',
+];
+
+/// Cualquier byte vale como Windows-1252, así que se rechaza lo que no aparece en un
+/// texto: caracteres de control y bytes sin definir. También lo que es sobre todo UTF-8
+/// con algún byte dañado: saldría con «Ã±» en vez de sus acentos.
+fn decode_windows_1252(bytes: &[u8]) -> Option<String> {
+    let lossy = String::from_utf8_lossy(bytes);
+    let broken = lossy.matches(char::REPLACEMENT_CHARACTER).count();
+    if lossy.chars().filter(|c| !c.is_ascii()).count() > 2 * broken {
+        return None;
+    }
+    bytes
+        .iter()
+        .map(|&byte| match byte {
+            b'\t' | b'\n' | b'\r' | b'\x0C' | b' '..=b'~' | 0xA0..=0xFF => Some(char::from(byte)),
+            0x80..=0x9F => Some(WINDOWS_1252[usize::from(byte - 0x80)]).filter(|c| *c != '\0'),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Corta en [`MAX_OUTPUT_BYTES`] sin partir un carácter: en UTF-8, un texto de otra
+/// codificación ocupa más que el archivo.
+fn truncate(mut text: String) -> (String, bool) {
+    if text.len() <= MAX_OUTPUT_BYTES {
+        return (text, false);
+    }
+    let end = (0..=MAX_OUTPUT_BYTES)
+        .rev()
+        .find(|end| text.is_char_boundary(*end))
+        .unwrap_or(0);
+    text.truncate(end);
+    (text, true)
 }
 
 #[cfg(test)]
@@ -139,12 +201,52 @@ mod tests {
     }
 
     #[test]
+    fn windows_texts_are_decoded() {
+        assert_eq!(
+            decode_text(b"Canci\xf3n, a\xf1o\r\n12 \x80 \x96 \x93ya\x94".to_vec()).as_deref(),
+            Some("Canción, año\r\n12 € – “ya”")
+        );
+        let utf16 = |text: &str, bom: [u8; 2], bytes: fn(u16) -> [u8; 2]| {
+            let units = text.encode_utf16().flat_map(bytes);
+            bom.into_iter().chain(units).collect::<Vec<u8>>()
+        };
+        for encoded in [
+            utf16("año € 🐊", [0xFF, 0xFE], u16::to_le_bytes),
+            utf16("año € 🐊", [0xFE, 0xFF], u16::to_be_bytes),
+        ] {
+            assert_eq!(decode_text(encoded).as_deref(), Some("año € 🐊"));
+        }
+    }
+
+    #[test]
     fn binary_is_rejected() {
-        assert_eq!(decode_text(b"a\0b".to_vec()), None);
-        // Latin-1 («año») no es UTF-8: no se adivinan codificaciones.
-        assert_eq!(decode_text(b"a\xf1o".to_vec()), None);
-        assert_eq!(decode_text(b"\x89PNG\r\n\x1a\n".to_vec()), None);
-        // UTF-16 con BOM lleva NUL.
-        assert_eq!(decode_text(b"\xFF\xFEh\0o\0".to_vec()), None);
+        for binary in [
+            &b"a\0b"[..],
+            b"\x89PNG\r\n\x1a\n",
+            // Controles o bytes sin definir en Windows-1252.
+            b"a\xf1o\x01",
+            b"a\xf1o\x81",
+            // UTF-16 con medio carácter, con un sustituto suelto o con NUL.
+            b"\xFF\xFEh\0o",
+            b"\xFF\xFE\x00\xD8h\0",
+            b"\xFF\xFEh\0\0\0",
+        ] {
+            assert_eq!(decode_text(binary.to_vec()), None, "{binary:?}");
+        }
+        // UTF-8 con un byte dañado, no Windows-1252.
+        let mut damaged = "canción, año, ñandú".as_bytes().to_vec();
+        damaged.push(0xF1);
+        assert_eq!(decode_text(damaged), None);
+    }
+
+    #[test]
+    fn output_is_cut_at_the_limit() {
+        // 1 MiB en Windows-1252 son 2 MiB en UTF-8.
+        let text = decode_text(vec![0xF1; MAX_OUTPUT_BYTES]).expect("texto");
+        let (text, truncated) = truncate(text);
+        assert_eq!((text.len(), truncated), (MAX_OUTPUT_BYTES, true));
+        let (text, truncated) = truncate(format!("a{}", "ñ".repeat(MAX_OUTPUT_BYTES / 2)));
+        assert_eq!((text.len(), truncated), (MAX_OUTPUT_BYTES - 1, true));
+        assert_eq!(truncate("año".into()), ("año".into(), false));
     }
 }

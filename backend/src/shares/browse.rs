@@ -3,7 +3,8 @@
 //! El servidor lee y ordena la carpeta completa y devuelve páginas con un cursor
 //! opaco que codifica el orden pedido y la clave de la última entrada devuelta.
 //! Las carpetas van siempre primero; los nombres se comparan sin mayúsculas ni
-//! acentos y, a igualdad, por el nombre exacto; los valores ausentes van al final.
+//! acentos y con los números por su valor ([`NameKey`]); los valores ausentes van al
+//! final.
 
 use std::cmp::Ordering;
 
@@ -15,7 +16,7 @@ use crate::auth::Principal;
 use crate::error::{AppError, AppResult};
 use crate::filesystem::{Entry, EntryKind, SharePath};
 use crate::permissions::Capability;
-use crate::search::fold;
+use crate::search::{fold, NameKey};
 use crate::AppState;
 
 pub const DEFAULT_LIMIT: usize = 500;
@@ -167,8 +168,7 @@ struct SortItem {
     ext: String,
     size: Option<u64>,
     modified: Option<i128>,
-    folded: String,
-    name: String,
+    name: NameKey,
 }
 
 impl SortItem {
@@ -183,8 +183,7 @@ impl SortItem {
             ext,
             size,
             modified,
-            folded: fold(name),
-            name: name.to_owned(),
+            name: NameKey::new(name),
         }
     }
 
@@ -209,10 +208,7 @@ impl SortItem {
             SortOrder::Asc => o,
             SortOrder::Desc => o.reverse(),
         };
-        let by_name = self
-            .folded
-            .cmp(&other.folded)
-            .then_with(|| self.name.cmp(&other.name));
+        let by_name = self.name.cmp(&other.name);
         let primary = match sort {
             SortKey::Name => directed(by_name),
             SortKey::Size => nulls_last(self.size, other.size, directed),
@@ -268,7 +264,7 @@ impl Cursor {
             x: item.kind_rank == 1,
             z: item.size,
             m: item.modified.map(|m| m.to_string()),
-            n: item.name.clone(),
+            n: item.name.name().to_owned(),
         }
     }
 
@@ -475,6 +471,29 @@ mod tests {
                 assert_eq!(seen, expected, "{sort:?} {order:?}");
             }
         }
+    }
+
+    #[test]
+    fn numbers_sort_by_value_across_pages() {
+        let entries = || {
+            (1..=25)
+                .map(|n| entry(&format!("Factura {n}.pdf"), EntryKind::File, Some(1), None))
+                .collect::<Vec<_>>()
+        };
+        let expected: Vec<_> = (1..=25).map(|n| format!("Factura {n}.pdf")).collect();
+        let mut seen = Vec::new();
+        let mut cursor: Option<Cursor> = None;
+        loop {
+            let options = ListOptions {
+                limit: 4,
+                ..ListOptions::default()
+            };
+            let page = paginate(SharePath::root(), entries(), &options, cursor.as_ref());
+            seen.extend(page.entries.into_iter().map(|e| e.name));
+            let Some(next) = page.next_cursor else { break };
+            cursor = Some(Cursor::decode(&next, SortKey::Name, SortOrder::Asc).expect("cursor"));
+        }
+        assert_eq!(seen, expected);
     }
 
     #[test]

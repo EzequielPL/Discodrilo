@@ -10,6 +10,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { Alert } from "@/components/ui/Alert";
 import { previewUrl } from "@/lib/api";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { useStrayClicks } from "@/lib/useStrayClicks";
@@ -35,6 +36,8 @@ interface ViewerProps {
   navigating: boolean;
   onClose: () => void;
   onDownload: (entry: Entry) => void;
+  /** Por qué no se pudo descargar este archivo; los avisos emergentes quedan detrás. */
+  downloadError?: string | null;
 }
 
 /**
@@ -55,6 +58,7 @@ export function Viewer({
   navigating,
   onClose,
   onDownload,
+  downloadError,
 }: ViewerProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -198,6 +202,12 @@ export function Viewer({
         </HeaderButton>
       </header>
       <div className="flex min-h-0 flex-1 flex-col">
+        {/* Si ya no está, lo dice el contenido en cuanto llega el listado. */}
+        {downloadError && status !== "missing" && (
+          <Alert tone="error" className="m-2 mb-0">
+            {downloadError}
+          </Alert>
+        )}
         <ViewerContent shareId={shareId} entry={entry} status={status} onDownload={download} />
       </div>
     </dialog>

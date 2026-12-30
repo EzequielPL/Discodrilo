@@ -11,6 +11,7 @@ import {
   row,
   SHARES,
   sizeVirtualizer,
+  toasts,
   trashRequests,
 } from "../../../tests/explorer";
 import { apiError, mockApi, renderApp, userMe, type MockReply } from "../../../tests/utils";
@@ -283,6 +284,30 @@ describe("Explorador › selección y descargas", () => {
     expect(screen.getByText("3 seleccionados")).toBeInTheDocument();
   });
 
+  test("con parte sin cargar, la selección dice de cuántos y la casilla queda a medias", async () => {
+    const loaded = Array.from({ length: 200 }, (_, i) => file(`f${String(i).padStart(3, "0")}.txt`));
+    setup({
+      "GET /shares/s1/entries": page(loaded, { next_cursor: "c1", total: 10000 }),
+    });
+    fireEvent.click(await row("f000.txt"));
+    // Uno solo no se confunde con toda la carpeta.
+    expect(screen.getByText("1 seleccionado")).toBeInTheDocument();
+
+    const all = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "Seleccionar los archivos cargados",
+    });
+    fireEvent.click(all);
+    expect(screen.getByText("200 de 10.000 seleccionados")).toBeInTheDocument();
+    expect(all.checked).toBe(false);
+    expect(all.indeterminate).toBe(true);
+    fireEvent.click(all);
+    expect(screen.queryByText(/seleccionados/)).not.toBeInTheDocument();
+    expect(all.indeterminate).toBe(false);
+
+    fireEvent.keyDown(await row("f000.txt"), { key: "a", ctrlKey: true });
+    expect(screen.getByText("200 de 10.000 seleccionados")).toBeInTheDocument();
+  });
+
   test("casillas con Mayús seleccionan un rango", async () => {
     setup();
     fireEvent.click(within(await row("informe.pdf")).getByRole("checkbox"));
@@ -379,6 +404,32 @@ describe("Explorador › selección y descargas", () => {
     expect(trashRequests(calls)).toEqual([["Fotos"]]);
   });
 
+  test("descargar un archivo que ya no está: aviso, sin descarga rota, y se actualiza la lista", async () => {
+    const downloads = captureDownloads();
+    setup({
+      "GET /shares/s1/entries": [page(ROOT), page([file("notas.txt")])],
+      "HEAD /shares/s1/download": { status: 404 },
+    });
+    fireEvent.click(await row("informe.pdf"));
+    fireEvent.click(screen.getByRole("button", { name: "Descargar" }));
+    expect(await toasts("assertive").findByText(/Este archivo ya no está/)).toBeInTheDocument();
+    await waitFor(async () => expect(await dataRows()).toHaveLength(1));
+    expect(downloads).toEqual([]);
+  });
+
+  test("descargar con la sesión caducada lleva a iniciar sesión", async () => {
+    const downloads = captureDownloads();
+    setup({
+      "GET /me": [{ body: userMe }, apiError(401, "UNAUTHENTICATED", "Inicia sesión.")],
+      "GET /setup/status": { body: { setup_required: false } },
+      "HEAD /shares/s1/download": { status: 401 },
+    });
+    fireEvent.click(await row("informe.pdf"));
+    fireEvent.click(screen.getByRole("button", { name: "Descargar" }));
+    await waitFor(() => expect(location()).toMatch(/^\/login/));
+    expect(downloads).toEqual([]);
+  });
+
   test("Descargar un solo archivo usa la descarga directa", async () => {
     const downloads = captureDownloads();
     const { calls } = setup();
@@ -387,7 +438,9 @@ describe("Explorador › selección y descargas", () => {
     expect(screen.queryByRole("button", { name: "Descargar" })).not.toBeInTheDocument();
     fireEvent.click(await row("informe.pdf"));
     fireEvent.click(screen.getByRole("button", { name: "Descargar" }));
-    expect(downloads).toEqual(["/api/v1/shares/s1/download?path=informe.pdf"]);
+    await waitFor(() =>
+      expect(downloads).toEqual(["/api/v1/shares/s1/download?path=informe.pdf"]),
+    );
     expect(calls.some((call) => call.method === "POST")).toBe(false);
   });
 

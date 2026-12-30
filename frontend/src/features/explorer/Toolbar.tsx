@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
+import { formatCount } from "@/lib/format";
 
 /**
  * Con selección, la barra se queda en una sola línea a cualquier ancho de
@@ -27,6 +28,9 @@ const NEW_FOLDER_LABEL = "@max-[36rem]:sr-only";
 const NEW_FOLDER_BUTTON = "@max-[36rem]:px-3!";
 const ACTION_LABEL = "@max-[49.5rem]:sr-only";
 const ACTION_BUTTON = "@max-[49.5rem]:px-3! @max-[34rem]:px-2!";
+/** «500 de 10.000 seleccionados» ocupa más: las etiquetas ceden antes (§157). */
+const LONG_ACTION_LABEL = "@max-[55rem]:sr-only";
+const LONG_ACTION_BUTTON = "@max-[55rem]:px-3! @max-[34rem]:px-2!";
 
 /** Acciones de edición sobre la selección (renombrar exige exactamente un elemento). */
 export interface EditHandlers {
@@ -36,13 +40,16 @@ export interface EditHandlers {
   onDelete: () => void;
 }
 
-/** "1 seleccionado", "3 seleccionados". */
-export function selectedText(count: number): string {
-  return `${count} ${count === 1 ? "seleccionado" : "seleccionados"}`;
+/** "1 seleccionado", "3 seleccionados" o, con parte sin cargar, "500 de 10.000 seleccionados". */
+export function selectedText(count: number, of: number | null): string {
+  const noun = count === 1 ? "seleccionado" : "seleccionados";
+  return `${formatCount(count)}${of === null ? "" : ` de ${formatCount(of)}`} ${noun}`;
 }
 
 interface ToolbarProps {
   selected: number;
+  /** Elementos de la carpeta si no están todos cargados; si no, null (§157). */
+  selectedOf: number | null;
   /** Permiso editar en un share que no es de solo lectura. */
   canEdit: boolean;
   compact: boolean;
@@ -69,6 +76,7 @@ interface ToolbarProps {
  */
 export function Toolbar({
   selected,
+  selectedOf,
   canEdit,
   compact,
   folderEmpty,
@@ -148,11 +156,12 @@ export function Toolbar({
             aria-live="polite"
             className={inline ? "mr-1 whitespace-nowrap text-sm font-medium tabular-nums" : "sr-only"}
           >
-            {selected > 0 && selectedText(selected)}
+            {selected > 0 && selectedText(selected, selectedOf)}
           </p>
           {inline && (
             <SelectionActions
               selected={selected}
+              long={selectedOf !== null}
               canEdit={canEdit}
               archivePending={archivePending}
               onDownload={onDownload}
@@ -170,6 +179,8 @@ export function Toolbar({
 
 interface SelectionActionsProps {
   selected: number;
+  /** El recuento va con el total de la carpeta y deja menos sitio. */
+  long: boolean;
   canEdit: boolean;
   archivePending: boolean;
   onDownload: () => void;
@@ -179,6 +190,7 @@ interface SelectionActionsProps {
 /** Descargar, Renombrar (con un solo elemento), Mover y Eliminar, en escritorio. */
 function SelectionActions({
   selected,
+  long,
   canEdit,
   archivePending,
   onDownload,
@@ -191,6 +203,7 @@ function SelectionActions({
         label={archivePending ? "Preparando…" : "Descargar"}
         onClick={onDownload}
         busy={archivePending}
+        long={long}
       />
       {canEdit && (
         <>
@@ -202,12 +215,13 @@ function SelectionActions({
               onClick={edit.onRename}
             />
           )}
-          <ActionButton icon={FolderInput} label="Mover" onClick={edit.onMove} />
+          <ActionButton icon={FolderInput} label="Mover" onClick={edit.onMove} long={long} />
           <ActionButton
             icon={Trash2}
             label="Eliminar"
             title="Eliminar (Supr)"
             onClick={edit.onDelete}
+            long={long}
           />
         </>
       )}
@@ -222,12 +236,14 @@ function ActionButton({
   title = label,
   onClick,
   busy = false,
+  long = false,
 }: {
   icon: LucideIcon;
   label: string;
   title?: string;
   onClick: () => void;
   busy?: boolean;
+  long?: boolean;
 }) {
   return (
     <Button
@@ -236,16 +252,17 @@ function ActionButton({
       title={title}
       disabled={busy}
       aria-busy={busy || undefined}
-      className={ACTION_BUTTON}
+      className={long ? LONG_ACTION_BUTTON : ACTION_BUTTON}
     >
       <Icon aria-hidden="true" className="size-4" />
-      <span className={ACTION_LABEL}>{label}</span>
+      <span className={long ? LONG_ACTION_LABEL : ACTION_LABEL}>{label}</span>
     </Button>
   );
 }
 
 interface SelectionBarProps {
   selected: number;
+  selectedOf: number | null;
   canEdit: boolean;
   archivePending: boolean;
   onDownload: () => void;
@@ -261,6 +278,7 @@ interface SelectionBarProps {
  */
 export function SelectionBar({
   selected,
+  selectedOf,
   canEdit,
   archivePending,
   onDownload,
@@ -283,8 +301,11 @@ export function SelectionBar({
       >
         <X aria-hidden="true" className="size-5" />
       </button>
-      <p className="min-w-6 shrink-0 text-base font-semibold tabular-nums">
-        {selected}
+      <p className="min-w-6 shrink-0 text-base leading-tight font-semibold tabular-nums">
+        {formatCount(selected)}
+        {selectedOf !== null && (
+          <span className="block text-xs font-normal text-muted"> de {formatCount(selectedOf)}</span>
+        )}
         <span className="sr-only"> {selected === 1 ? "seleccionado" : "seleccionados"}</span>
       </p>
       <div className="ml-1 flex min-w-0 flex-1 justify-end gap-0.5">

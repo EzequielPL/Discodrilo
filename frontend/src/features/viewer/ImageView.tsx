@@ -1,6 +1,9 @@
 import { Maximize } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { Alert } from "@/components/ui/Alert";
 import { Fallback } from "./Fallback";
+import { isUnfinishedJpeg, jpegDamage, type ImageDamage } from "./imageDamage";
+import { extensionOf } from "./types";
 import { useZoomGestures } from "./useZoomGestures";
 import { TOOLBAR_CLASS, ZoomControls } from "./ZoomControls";
 import { scrollForZoom } from "./zoomGestures";
@@ -16,6 +19,11 @@ export const MAX_IMAGE_SCALE = 8;
 
 /** Paso de los botones de zoom de la imagen. */
 const IMAGE_STEP = 1.25;
+
+/** Píxeles a partir de los que decodificar puede tardar lo bastante para notarse. */
+const LARGE_IMAGE = 4_000_000;
+/** Espera antes de preguntar si ya está decodificada. */
+const DECODE_DELAY = 200;
 
 interface Size {
   width: number;
@@ -47,6 +55,8 @@ interface PendingZoom {
  */
 export function ImageView({ url, name, onDownload }: ImageViewProps) {
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [decoding, setDecoding] = useState(false);
+  const [damage, setDamage] = useState<ImageDamage>("none");
   const [natural, setNatural] = useState<Size | null>(null);
   // Hueco disponible (el contenedor menos su margen), en px CSS.
   const [box, setBox] = useState<Size | null>(null);
@@ -76,7 +86,25 @@ export function ImageView({ url, name, onDownload }: ImageViewProps) {
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [state]);
+  }, [state, damage]);
+
+  function onLoad(image: HTMLImageElement) {
+    const { naturalWidth: width, naturalHeight: height } = image;
+    if (width > 0 && height > 0) setNatural({ width, height });
+    setState("ready");
+    // `load` llega antes de decodificar: con una foto grande quedaba un rato la pantalla en
+    // blanco. «Cargando imagen…» sigue detrás hasta que se puede pintar (§159). `decode()`
+    // compite con el pintado y lo retrasa: se deja para cuando lo normal ya se ve.
+    if (width * height > LARGE_IMAGE && typeof image.decode === "function") {
+      setDecoding(true);
+      const done = () => setDecoding(false);
+      window.setTimeout(() => image.decode().then(done, done), DECODE_DELAY);
+    }
+    if (!["jpg", "jpeg"].includes(extensionOf(name) ?? "")) return;
+    void isUnfinishedJpeg(url).then((unfinished) => {
+      if (unfinished) setDamage(jpegDamage(image));
+    });
+  }
 
   const zoomable = state === "ready" && natural !== null && box !== null;
   // Ajustar: nunca más grande que su tamaño real (como antes del zoom).
@@ -135,6 +163,14 @@ export function ImageView({ url, name, onDownload }: ImageViewProps) {
     );
   }
 
+  if (damage === "blank") {
+    return (
+      <Fallback title="Esta foto está dañada" tone="error" onDownload={onDownload}>
+        El archivo está incompleto y no se puede ver nada de ella.
+      </Fallback>
+    );
+  }
+
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     const element = scrollRef.current;
     if (!element || !canPan || event.pointerType !== "mouse" || event.button !== 0) return;
@@ -183,8 +219,13 @@ export function ImageView({ url, name, onDownload }: ImageViewProps) {
           onFit={() => zoomTo(fit)}
         />
       </div>
+      {damage === "partial" && (
+        <Alert tone="warning" className="m-2 mb-0">
+          Esta foto está dañada: el archivo está incompleto y falta una parte.
+        </Alert>
+      )}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        {state === "loading" && (
+        {(state === "loading" || decoding) && (
           <p
             role="status"
             className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted"
@@ -210,7 +251,8 @@ export function ImageView({ url, name, onDownload }: ImageViewProps) {
           onPointerMove={onPointerMove}
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
-          className={`flex min-h-0 flex-1 touch-pan-x touch-pan-y overflow-auto overscroll-contain -outline-offset-2 ${
+          // `relative`: la imagen, por encima de «Cargando imagen…».
+          className={`relative flex min-h-0 flex-1 touch-pan-x touch-pan-y overflow-auto overscroll-contain -outline-offset-2 ${
             canPan ? (dragging ? "cursor-grabbing" : "cursor-grab") : ""
           }`}
         >
@@ -220,13 +262,7 @@ export function ImageView({ url, name, onDownload }: ImageViewProps) {
               alt={name}
               decoding="async"
               draggable={false}
-              onLoad={(event) => {
-                const { naturalWidth, naturalHeight } = event.currentTarget;
-                if (naturalWidth > 0 && naturalHeight > 0) {
-                  setNatural({ width: naturalWidth, height: naturalHeight });
-                }
-                setState("ready");
-              }}
+              onLoad={(event) => onLoad(event.currentTarget)}
               onError={() => setState("error")}
               style={size}
               className={`block max-w-none select-none ${zoomable ? "" : "object-contain"} ${

@@ -943,7 +943,7 @@ Inicio repetía en cifras lo que ya mostraba el mosaico.
     - Al quitar algo contenido en otro, el diálogo dice que se seguirá viendo ahí dentro.
     - Al dar permiso sobre un disco, la ficha del usuario avisa de que incluye todas sus
       carpetas y nombra las que se comparten aparte.
-    - **«Cómo conectar otro disco»** (antes «Añadir un disco», §149; la orden completa, en §153): guía que, con la ruta y el nombre, escribe la línea de
+    - **«Cómo conectar otro disco»** (antes «Añadir un disco», §149; la orden completa, en §153 y §154): guía que, con la ruta y el nombre, escribe la línea de
       `docker run` o de Compose para copiarla. Se calcula en el navegador y no se envía: la
       ruta es del host. Montar sigue siendo cosa del admin (sin acceso a Docker, ADR 0032).
 103. **Dos vistas de carpetas y selección sin casillas** (corrige §22, §25 y §74 para las
@@ -1340,3 +1340,18 @@ archivos siguen siempre en tabla y «Vista» solo cambia las carpetas (§109).
        también en la imagen.
      - Vale en bash y en PowerShell (5.1 y 7), no en `cmd`. No copia opciones especiales (red
        propia, límites): la guía lo avisa. Compose sigue igual.
+154. **La guía, en un solo pegado** (cambia §153; a petición): copiar la orden que salía en la
+     terminal y volver a pegarla era un paso de más.
+     - Una sola orden lee el contenedor, le cambia el nombre a `…-anterior`, lo para y crea el
+       nuevo. Si no puede leerlo o ya hay un `…-anterior`, no toca nada; si no puede crear el nuevo,
+       vuelve al de antes. Al final dice cómo ha ido.
+     - La orden ya no se ve antes de ejecutarse: el ejemplo enseña cómo quedará el contenedor.
+     - «Si algo falla», plegado, da las órdenes para volver al de antes a mano.
+     - Con una ruta de Windows es para PowerShell y con una de Linux, para bash: la guía dice dónde
+       pegarla. En PowerShell pone la salida en UTF-8, que si no estropea los acentos.
+155. **La búsqueda dice cuándo le faltó tiempo** (complementa §93; el orden, en ADR 0024 §15):
+     «No hay resultados» salía también sin haber acabado de mirar.
+     - Con algo encontrado: «No dio tiempo a mirar todas las carpetas. Si falta algo, abre una
+       carpeta más cercana y busca desde ahí.» «Afina la búsqueda» no ayudaba: escribir más
+       no hace que mire más carpetas.
+     - Sin nada: «“…” no ha aparecido todavía», con el mismo consejo y sin repetir el aviso.

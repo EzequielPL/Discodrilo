@@ -62,7 +62,7 @@ toca `/shares` y solo `db` ejecuta SQL.
 | | `trash` | Papelera, restauración y purga; cada operación se anota antes de tocar el disco y se concilia al arrancar (ADR 0008, 0025). |
 | | `preview` | PDF, texto ≤ 1 MiB e imágenes; tipo por extensión, SVG sin scripts (ADR 0027). |
 | | `text` | Lectura como texto para MCP, incluida la extracción PDF en el hijo. |
-| | `search` | Búsqueda recursiva por nombre sin índice, ≤ 200 resultados y 10 s (ADR 0024). |
+| | `search` | Búsqueda recursiva por nombre sin índice, por niveles desde la carpeta abierta, ≤ 200 resultados y 10 s (ADR 0024). |
 | | `users` | Gestión de usuarios y matriz de permisos; protege al último admin en transacción. |
 | | `updates` | Versión instalada y consulta de la última a GitHub (ADR 0031, 0032). |
 | Mantenimiento | `maintenance` | Tarea Tokio horaria: sesiones caducadas, contadores de bloqueo, purga de papelera a 30 días (no en los shares quitados), subidas abandonadas 24 h y, una vez al día, la versión nueva. |

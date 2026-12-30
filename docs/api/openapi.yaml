@@ -1236,7 +1236,8 @@ paths:
         Requiere `view` o `edit` en el share (el admin siempre). Recorre todo el
         share y devuelve los elementos cuyo nombre contiene `q`, sin distinguir
         mayúsculas ni acentos. Excluye los ocultos (y su contenido) y no recorre
-        los symlinks a carpetas. Se detiene al llegar a 200 resultados
+        los symlinks a carpetas. Mira primero lo menos profundo, empezando por la
+        carpeta `from`, y los resultados salen en ese orden. Se detiene al llegar a 200 resultados
         (`limit_reason: count`) o a los 10 s (`limit_reason: timeout`), y también
         si el cliente cancela. Como máximo 4 búsquedas a la vez en todo el
         servidor; las demás esperan turno y la espera cuenta para los
@@ -1251,6 +1252,15 @@ paths:
             type: string
             minLength: 1
             maxLength: 255
+        - name: from
+          in: query
+          required: false
+          description: |
+            Carpeta por la que empezar, relativa al share; sin ella, la raíz. Solo
+            cambia el orden: después se busca en el resto del share. Si no existe, está
+            oculta o no es una carpeta, se empieza por la raíz.
+          schema:
+            type: string
       responses:
         "200":
           description: Resultados de la búsqueda.
@@ -1263,7 +1273,7 @@ paths:
                 $ref: "#/components/schemas/SearchResult"
         "400":
           $ref: "#/components/responses/Error"
-          description: "INVALID_INPUT: falta `q`, está vacío o supera 255 caracteres."
+          description: "INVALID_INPUT: falta `q`, está vacío o supera 255 caracteres; o `from` no es una ruta válida."
         "401":
           $ref: "#/components/responses/Error"
           description: "UNAUTHENTICATED: sin sesión válida."

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { useMatch } from "react-router";
+import { useLocation, useMatch } from "react-router";
+import { pathFromPathname } from "@/features/explorer/paths";
 import { api } from "@/lib/api";
 import { OpenSearchContext } from "./context";
 import { SearchPanel } from "./SearchPanel";
@@ -15,6 +16,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   const list = shares.data?.shares ?? [];
   const available = list.length > 0;
   const currentId = useMatch("/s/:shareId/*")?.params.shareId;
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const openSearch = useCallback(() => setOpen(true), []);
 
@@ -37,6 +39,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
         <SearchPanel
           shares={list}
           current={list.find((share) => share.id === currentId)}
+          folder={pathFromPathname(pathname)}
           onClose={() => setOpen(false)}
         />
       )}

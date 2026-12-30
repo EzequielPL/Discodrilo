@@ -322,7 +322,7 @@ impl McpServer {
     ) -> Result<Json<SearchBody>, ToolError> {
         let principal = principal(&extensions)?;
         ok(
-            search::search(&self.state, &principal, &input.share_id, &input.query)
+            search::search(&self.state, &principal, &input.share_id, &input.query, "")
                 .await
                 .map(Into::into),
         )

@@ -42,12 +42,12 @@ async function inTurn<T>(signal: AbortSignal, task: () => Promise<T>): Promise<T
 /**
  * Búsqueda por nombre en un share (RF-10). Cambiar la consulta cancela la petición
  * anterior: Query aborta la señal de la consulta que deja de observarse y `request`
- * la pasa a fetch.
+ * la pasa a fetch. `from` es la carpeta por la que empieza el servidor.
  */
-export function searchQuery(shareId: string, query: string) {
+export function searchQuery(shareId: string, query: string, from: string) {
   return queryOptions({
-    queryKey: ["search", shareId, query],
-    queryFn: ({ signal }) => inTurn(signal, () => api.search(shareId, query, signal)),
+    queryKey: ["search", shareId, query, from],
+    queryFn: ({ signal }) => inTurn(signal, () => api.search(shareId, query, from, signal)),
     staleTime: 30_000,
     refetchOnWindowFocus: false,
   });

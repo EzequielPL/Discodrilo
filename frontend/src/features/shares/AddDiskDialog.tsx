@@ -8,9 +8,12 @@ import {
   composeEntry,
   containerError,
   hostPath,
-  inspectCommand,
+  isWindows,
   nameError,
   pathError,
+  previousName,
+  recreateCommand,
+  restoreCommands,
   suggestedName,
   volumeArgument,
   type Mount,
@@ -166,33 +169,43 @@ function Steps({
 }
 
 function DockerRunSteps({ mount, mounted, container }: OrderProps) {
-  const inspect = inspectCommand(container, mount);
-  const previous = `${container}-anterior`;
+  const recreate = recreateCommand(container, mount);
+  const previous = previousName(container);
   return (
     <>
       <p>
-        Pega esto en la terminal del servidor; en Windows, en PowerShell. No cambia nada: escribe la
-        orden completa para crear el contenedor, con lo que ya tienes y lo nuevo. Es larga, pero no
-        hace falta leerla: «Copiar» la copia entera.
+        {isWindows(mount)
+          ? "Pega esto en el servidor, en PowerShell."
+          : "Pega esto en la terminal del servidor. Si usas Docker con sudo, escribe antes «sudo -s»."}{" "}
+        Vuelve a crear el contenedor con lo que ya tienes y lo nuevo. Es larga, pero no hace falta
+        leerla: «Copiar» la copia entera.
       </p>
-      <Command key={inspect} label="Consulta que escribe la orden completa" text={inspect} short />
-      <p>Saldrá una orden como la de este ejemplo, con tus datos en lugar de cada «…»:</p>
+      <Command key={recreate} label="Orden que vuelve a crear el contenedor" text={recreate} short />
+      <p>El contenedor quedará así, con tus datos en lugar de cada «…»:</p>
       <Example mount={mount} mounted={mounted} container={container} />
       <p>
-        Copia la que salga en la terminal, no el ejemplo, y comprueba que no falta nada de esto. Las
-        opciones especiales, como una red propia o un límite de memoria, no salen: si las usas,
-        añádelas.
+        Las opciones especiales, como una red propia o un límite de memoria, no se conservan. Si las
+        usas, no pegues esta orden: créalo a mano.
       </p>
       <p className="wrap-anywhere">
-        Para el contenedor y cámbiale el nombre. Si queda un <code>{previous}</code> de otra vez,
-        elimínalo antes con la última orden:
+        El contenedor de ahora queda parado, con el nombre <code>{previous}</code>. Si ya hay uno
+        con ese nombre, la orden avisa y no cambia nada: elimínalo con la última orden y vuelve a
+        pegarla.
       </p>
-      <Command
-        key={container}
-        label="Parar el contenedor y cambiarle el nombre"
-        text={`docker stop ${container}\ndocker rename ${container} ${previous}`}
-      />
-      <p>Pega ahora la orden que copiaste, tal cual, sin cambiar ningún nombre.</p>
+      <details>
+        <summary className="min-h-11 cursor-pointer py-3 font-medium">Si algo falla</summary>
+        <div className="flex flex-col gap-2">
+          <p>
+            Si no se puede crear, la misma orden vuelve al contenedor de antes. Si se crea pero no
+            funciona bien, vuelve tú con esto:
+          </p>
+          <Command
+            key={container}
+            label="Volver al contenedor de antes"
+            text={restoreCommands(container).join("\n")}
+          />
+        </div>
+      </details>
       <p>Cuando compruebes que todo funciona, elimina el contenedor anterior:</p>
       <Command
         key={previous}
@@ -203,7 +216,7 @@ function DockerRunSteps({ mount, mounted, container }: OrderProps) {
   );
 }
 
-/** Cómo es la orden que escribe Docker. Sin «Copiar»: le faltan los datos que solo él sabe. */
+/** Cómo queda el contenedor. Sin «Copiar»: le faltan los datos que solo Docker sabe. */
 function Example({ mount, mounted, container }: OrderProps) {
   const targets = ["/data", ...mounted.map((name) => `/shares/${name}`)];
   return (

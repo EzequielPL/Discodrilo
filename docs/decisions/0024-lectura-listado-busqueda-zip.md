@@ -52,6 +52,22 @@
     nombre en ella (reproducido con una prueba; siempre dentro del share). Máximo 40
     enlaces por ruta, como Linux; los errores no cambian (punto 13).
 
+## Precisión sobre el orden de la búsqueda (2026-12-29)
+15. **Por niveles y desde la carpeta abierta** (precisa el punto 6): el recorrido bajaba
+    hasta el fondo de cada carpeta antes de mirar la siguiente. Con muchos archivos, los
+    10 s se iban en una sola y no aparecía algo que estaba a dos niveles.
+    - Mira primero lo menos profundo. Empieza por la carpeta indicada en `from` (la que se
+      ve en el explorador) y sigue con el resto del share, sin repetirla: cambia el orden,
+      no el alcance de RF-10. Los resultados salen en ese orden.
+    - Si `from` ya no existe, está oculta o no es una carpeta, empieza por la raíz. Una
+      ruta mal formada es 400. MCP no tiene `from`.
+    - Solo se piden tamaño y fecha de lo que coincide. Si el disco no dice el tipo al
+      listar, se consulta aparte.
+    - El plazo y la cancelación se miran también antes de abrir cada carpeta. El ZIP
+      conserva su recorrido.
+    - Sigue sin haber índice: en un share muy grande, lo más profundo puede quedar sin
+      mirar, y la interfaz lo dice (ADR 0027 §155).
+
 ## Consecuencias
 - Un share conocido pero no montado responde 503 `SHARE_UNAVAILABLE`.
 - Las pruebas de symlinks y de la carrera de sustitución corren solo en Linux.

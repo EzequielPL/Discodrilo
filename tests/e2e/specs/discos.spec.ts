@@ -268,14 +268,14 @@ test("«Cómo conectar otro disco o carpeta»: la ruta y el nombre cambian las �
   const path = guide.getByLabel("Ruta en el servidor");
   const name = guide.getByLabel("Nombre", { exact: true });
   const compose = guide.getByRole("textbox", { name: "Líneas para Compose" });
-  const run = guide.getByRole("textbox", { name: "Consulta que escribe la orden completa" });
+  const run = guide.getByRole("textbox", { name: "Orden que vuelve a crear el contenedor" });
   await expect(guide.getByText(/^Cuando completes la ruta y el nombre/)).toBeVisible();
   await expect(run).toHaveCount(0);
 
   await path.pressSequentially("h:\\");
   await expect(path).toBeFocused();
   await expect(name).toHaveValue("Disco H");
-  await expect(run).toHaveValue(/^docker inspect discodrilo .*`-v %cH:\/:\/shares\/Disco H%c`/);
+  await expect(run).toHaveValue(/docker container inspect discodrilo .*`-v %cH:\/:\/shares\/Disco H%c`/);
   const example = guide.getByRole("group", { name: "Ejemplo de la orden" });
   await expect(example).toContainText("-v '…:/shares/Disco E'");
   await expect(example).toContainText("-v 'H:/:/shares/Disco H'");
@@ -319,6 +319,8 @@ for (const colorScheme of ["light", "dark"] as const) {
         .getByLabel("Ruta en el servidor")
         .fill("/mnt/almacenamiento/copias-de-seguridad/fotografias-familiares");
       const commands = guide.getByRole("textbox").and(guide.locator("textarea"));
+      await expect(commands).toHaveCount(4);
+      await guide.getByText("Si algo falla", { exact: true }).click();
       await expect(commands).toHaveCount(5);
       const box = (await guide.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
@@ -328,8 +330,8 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect(await guide.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
       for (const command of await commands.all()) {
         const label = await command.getAttribute("aria-label");
-        // La consulta se copia sin leerla: unas líneas y el resto al desplazar.
-        if (label === "Consulta que escribe la orden completa") {
+        // La orden larga se copia sin leerla: unas líneas y el resto al desplazar.
+        if (label === "Orden que vuelve a crear el contenedor") {
           expect((await command.boundingBox())!.height).toBeLessThanOrEqual(120);
           expect(await command.evaluate((field) => field.scrollWidth <= field.clientWidth)).toBe(true);
           continue;

@@ -713,7 +713,23 @@ describe("Explorador › búsqueda", () => {
     });
     await dataRows();
     search("a");
-    expect(await screen.findByText(/La búsqueda se detuvo a los 10 s/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/No dio tiempo a mirar todas las carpetas\. Si falta algo/),
+    ).toBeInTheDocument();
+  });
+
+  test("sin resultados por falta de tiempo no dice que no haya nada", async () => {
+    setup({ "GET /shares/s1/search": searchReply([], { truncated: true, limit_reason: "timeout" }) });
+    await dataRows();
+    search("zzz");
+    expect(
+      await screen.findByRole("heading", { name: "«zzz» no ha aparecido todavía" }),
+    ).toBeInTheDocument();
+    // Una sola explicación, sin el aviso de los resultados a medias.
+    expect(screen.getAllByText(/No dio tiempo a mirar/).map((text) => text.textContent)).toEqual([
+      "No dio tiempo a mirar todo peliculas. Abre la carpeta donde creas que está y busca desde ahí.",
+    ]);
+    expect(screen.queryByText(/No hay resultados/)).not.toBeInTheDocument();
   });
 
   test("los resultados anteriores siguen a la vista hasta que llegan los nuevos", async () => {

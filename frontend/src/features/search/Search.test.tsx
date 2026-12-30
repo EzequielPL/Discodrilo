@@ -52,6 +52,9 @@ function setup(route = "/", { shares = SHARES, me = userMe, replies = {} }: Opti
       calls
         .filter((call) => call.path.endsWith("/search"))
         .map((call) => [call.path.split("/")[2], call.params.q]),
+    /** Carpeta por la que empieza cada búsqueda. */
+    starts: () =>
+      calls.filter((call) => call.path.endsWith("/search")).map((call) => call.params.from ?? ""),
   };
 }
 
@@ -258,6 +261,32 @@ describe("Buscador › carpeta", () => {
     await within(dialog).findByRole("alert");
     await within(dialog).findByRole("heading", { name: /«acta»/ });
     expect(headings()).toEqual(["archivos", "No hay resultados para «acta» en las demás carpetas"]);
+  });
+
+  test("sin resultados y sin tiempo para mirarlo todo, un solo aviso", async () => {
+    setup("/", { replies: { s1: found("", 0, "timeout"), s2: found("", 0) } });
+    const dialog = await open();
+    type("nota");
+    await within(dialog).findByRole("heading", { name: "«nota» no ha aparecido todavía" });
+    expect(within(dialog).getAllByRole("heading")).toHaveLength(1);
+    expect(within(dialog).getAllByText(/No dio tiempo a mirar/)).toHaveLength(1);
+    expect(within(dialog).getByText(/a mirar todas las carpetas\. Abre/)).toBeInTheDocument();
+  });
+
+  test("en el explorador empieza por la carpeta abierta", async () => {
+    const { starts } = setup("/s/s1/Viajes/a%26b");
+    await open();
+    type("uno");
+    expect(await screen.findByText("2 resultados.")).toBeInTheDocument();
+    expect(starts()).toEqual(["Viajes/a&b"]);
+  });
+
+  test("al buscar en todas no se empieza por ninguna carpeta", async () => {
+    const { starts } = setup();
+    await open();
+    type("nota");
+    expect(await screen.findByText("4 resultados.")).toBeInTheDocument();
+    expect(starts()).toEqual(["", ""]);
   });
 
   test("lanza dos búsquedas a la vez; al cambiar el texto, la que esperaba no sale", async () => {

@@ -159,6 +159,9 @@ pub async fn entry_info(
 pub struct SearchQuery {
     #[serde(default)]
     q: String,
+    /// Carpeta por la que empezar; no limita la búsqueda.
+    #[serde(default)]
+    from: String,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -189,7 +192,7 @@ pub async fn search(
     Path(share_id): Path<String>,
     ApiQuery(query): ApiQuery<SearchQuery>,
 ) -> AppResult<Json<SearchBody>> {
-    let found = search::search(&state, auth.principal(), &share_id, &query.q).await?;
+    let found = search::search(&state, auth.principal(), &share_id, &query.q, &query.from).await?;
     Ok(Json(found.into()))
 }
 

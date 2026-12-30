@@ -33,6 +33,8 @@ interface SearchResultsProps extends SearchActions {
   /** Carpetas en las que se busca: una o, fuera del explorador, todas. */
   shares: Share[];
   query: string;
+  /** Carpeta abierta en el explorador, por la que se empieza; `""`, la raíz. */
+  from: string;
 }
 
 function countText(count: number): string {
@@ -46,8 +48,10 @@ function countText(count: number): string {
  * (un disco y una carpeta de dentro) sale una sola vez. Al buscar en todas, delante van
  * las propias carpetas compartidas cuyo nombre coincide (§145).
  */
-export function SearchResults({ shares, query, ...actions }: SearchResultsProps) {
-  const searches = useQueries({ queries: shares.map((share) => searchQuery(share.id, query)) });
+export function SearchResults({ shares, query, from, ...actions }: SearchResultsProps) {
+  const searches = useQueries({
+    queries: shares.map((share) => searchQuery(share.id, query, from)),
+  });
   const only = shares.length === 1 ? shares[0] : undefined;
   const matching = only ? [] : shares.filter(({ name }) => matchRanges(name, query).length > 0);
   const searching = searches.some((search) => search.isFetching);
@@ -62,7 +66,11 @@ export function SearchResults({ shares, query, ...actions }: SearchResultsProps)
   let where = "en ninguna carpeta";
   if (only) where = `en ${only.name}`;
   else if (failed.length > 0) where = "en las demás carpetas";
-  const emptyText = `No hay resultados para «${query}» ${where}`;
+  // Sin acabar de mirar no se puede decir que no haya nada (§155).
+  const unfinished = searches.some((search) => search.data?.limit_reason === "timeout");
+  const emptyText = unfinished
+    ? `«${query}» no ha aparecido todavía`
+    : `No hay resultados para «${query}» ${where}`;
 
   let status = "";
   if (searching) status = "Buscando…";
@@ -99,6 +107,7 @@ export function SearchResults({ shares, query, ...actions }: SearchResultsProps)
             search={searches[index]!}
             own={results[index]!}
             grouped={!only}
+            noneFound={empty}
             {...actions}
           />
         ))
@@ -107,7 +116,11 @@ export function SearchResults({ shares, query, ...actions }: SearchResultsProps)
         <EmptyState
           icon={SearchX}
           title={emptyText}
-          description="La búsqueda es por nombre, en todas las subcarpetas, sin distinguir mayúsculas ni acentos."
+          description={
+            unfinished
+              ? `No dio tiempo a mirar ${only ? `todo ${only.name}` : "todas las carpetas"}. Abre la carpeta donde creas que está y busca desde ahí.`
+              : "La búsqueda es por nombre, en todas las subcarpetas, sin distinguir mayúsculas ni acentos."
+          }
           className="border-none! bg-transparent! py-4! sm:pb-8!"
         />
       )}
@@ -155,6 +168,8 @@ interface ShareResultsProps extends SearchActions {
   own: Entry[];
   /** Es una de varias: con su nombre encima y solo los primeros resultados. */
   grouped: boolean;
+  /** No ha aparecido nada en ninguna: el estado vacío ya dice si faltó tiempo. */
+  noneFound: boolean;
 }
 
 /**
@@ -167,6 +182,7 @@ function ShareResults({
   search,
   own,
   grouped,
+  noneFound,
   onOpenFolder,
   onOpenFile,
   onNarrow,
@@ -183,7 +199,7 @@ function ShareResults({
   const shown = grouped ? results.slice(0, SHOWN_PER_SHARE) : results;
   const cut = shown.length < results.length;
   // Con solo una parte a la vista, el límite se avisa al verlos todos.
-  const limit = cut ? null : (seen?.data.limit_reason ?? null);
+  const limit = cut || noneFound ? null : (seen?.data.limit_reason ?? null);
 
   function open(entry: Entry) {
     if (entry.disabled) return;
@@ -276,7 +292,7 @@ function LimitNotice({ reason }: { reason: NonNullable<SearchResult["limit_reaso
     <Alert tone="warning">
       {reason === "count"
         ? "Se muestran los primeros 200 resultados. Afina la búsqueda para ver el resto."
-        : "La búsqueda se detuvo a los 10 s. Puede haber más resultados; afina la búsqueda."}
+        : "No dio tiempo a mirar todas las carpetas. Si falta algo, abre una carpeta más cercana y busca desde ahí."}
     </Alert>
   );
 }

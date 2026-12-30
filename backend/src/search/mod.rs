@@ -4,6 +4,9 @@
 //! Como mucho [`MAX_CONCURRENT`] búsquedas a la vez en el servidor; la que llega
 //! después espera turno y la espera cuenta dentro de los 10 s. Si el cliente
 //! cancela (se suelta el futuro), el recorrido se detiene.
+//!
+//! Mira primero lo menos profundo, empezando por la carpeta abierta: si se acaba el
+//! tiempo, lo que falta por mirar es lo más lejano.
 
 use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,7 +19,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::auth::Principal;
 use crate::error::{AppError, AppResult};
-use crate::filesystem::{Entry, FsResult, SharePath, ShareRoot};
+use crate::filesystem::{Entry, FsResult, PathError, SharePath, ShareRoot, Step};
 use crate::permissions::Capability;
 use crate::shares;
 use crate::AppState;
@@ -74,14 +77,24 @@ pub fn validate_query(raw: &str) -> AppResult<String> {
     Ok(query.to_owned())
 }
 
-/// Busca `query` en todo el share.
+/// Carpeta por la que empezar. Una oculta o del sistema es como si no existiera: se
+/// empieza por la raíz.
+fn parse_start(raw: &str) -> AppResult<SharePath> {
+    match SharePath::parse(raw) {
+        Err(PathError::Hidden | PathError::System) => Ok(SharePath::root()),
+        parsed => Ok(parsed?),
+    }
+}
+
+/// Busca `query` en todo el share, empezando por la carpeta `from` (`""`, la raíz).
 pub async fn search(
     state: &AppState,
     principal: &Principal,
     share_id: &str,
     query: &str,
+    from: &str,
 ) -> AppResult<SearchOutcome> {
-    search_within(state, principal, share_id, query, TIME_LIMIT).await
+    search_within(state, principal, share_id, query, from, TIME_LIMIT).await
 }
 
 /// [`search`] con un límite de tiempo explícito.
@@ -90,11 +103,13 @@ pub async fn search_within(
     principal: &Principal,
     share_id: &str,
     query: &str,
+    from: &str,
     time_limit: Duration,
 ) -> AppResult<SearchOutcome> {
     let started = Instant::now();
     let access = shares::access(state, principal, share_id, Capability::Read).await?;
     let query = validate_query(query)?;
+    let from = parse_start(from)?;
     let deadline = started + time_limit;
 
     let permit =
@@ -117,7 +132,7 @@ pub async fn search_within(
         .run(move |root| {
             // El turno se libera cuando termina el recorrido, no al cancelar.
             let _permit = permit;
-            walk_search(root, &needle, limits, &flag)
+            walk_search(root, &from, &needle, limits, &flag)
         })
         .await?;
     drop(cancel);
@@ -156,16 +171,17 @@ pub struct Found {
     pub cancelled: bool,
 }
 
-/// Recorre el share buscando `needle` (ya normalizada con [`fold`]) en los nombres.
-/// No entra en symlinks a carpetas ni en ocultos ([`ShareRoot::walk`]).
+/// Recorre el share desde `from` buscando `needle` (ya normalizada con [`fold`]) en los
+/// nombres. No entra en symlinks a carpetas ni en ocultos ([`ShareRoot::walk_levels`]).
 pub fn walk_search(
     root: &ShareRoot,
+    from: &SharePath,
     needle: &str,
     limits: Limits,
     cancel: &AtomicBool,
 ) -> FsResult<Found> {
     let mut found = Found::default();
-    root.walk(&SharePath::root(), &mut |entry| {
+    root.walk_levels(from, &mut |step| {
         if cancel.load(Ordering::Relaxed) {
             found.cancelled = true;
             return ControlFlow::Break(());
@@ -174,14 +190,21 @@ pub fn walk_search(
             found.limit_reason = Some(LimitReason::Timeout);
             return ControlFlow::Break(());
         }
-        if fold(&entry.name).contains(needle) {
-            if found.results.len() >= limits.max_results {
-                // Hay al menos uno más de los que se devuelven.
-                found.limit_reason = Some(LimitReason::Count);
-                return ControlFlow::Break(());
-            }
-            found.results.push(entry.clone());
+        let Step::Item(item) = step else {
+            return ControlFlow::Continue(());
+        };
+        if !fold(item.name).contains(needle) {
+            return ControlFlow::Continue(());
         }
+        let Some(entry) = item.entry() else {
+            return ControlFlow::Continue(());
+        };
+        if found.results.len() >= limits.max_results {
+            // Hay al menos uno más de los que se devuelven.
+            found.limit_reason = Some(LimitReason::Count);
+            return ControlFlow::Break(());
+        }
+        found.results.push(entry);
         ControlFlow::Continue(())
     })?;
     Ok(found)
@@ -233,6 +256,7 @@ mod tests {
         let (_tmp, root) = fixture(&["a/Canción.txt", "b/c/cancion2", ".oculto/cancion", "otro"]);
         let found = walk_search(
             &root,
+            &SharePath::root(),
             &fold("CANCION"),
             limits(10, TIME_LIMIT),
             &AtomicBool::new(false),
@@ -248,9 +272,23 @@ mod tests {
     fn stops_at_count_only_if_there_are_more() {
         let (_tmp, root) = fixture(&["x1", "x2", "x3"]);
         let cancel = AtomicBool::new(false);
-        let exact = walk_search(&root, "x", limits(3, TIME_LIMIT), &cancel).expect("busca");
+        let exact = walk_search(
+            &root,
+            &SharePath::root(),
+            "x",
+            limits(3, TIME_LIMIT),
+            &cancel,
+        )
+        .expect("busca");
         assert_eq!((exact.results.len(), exact.limit_reason), (3, None));
-        let more = walk_search(&root, "x", limits(2, TIME_LIMIT), &cancel).expect("busca");
+        let more = walk_search(
+            &root,
+            &SharePath::root(),
+            "x",
+            limits(2, TIME_LIMIT),
+            &cancel,
+        )
+        .expect("busca");
         assert_eq!(
             (more.results.len(), more.limit_reason),
             (2, Some(LimitReason::Count))
@@ -258,10 +296,37 @@ mod tests {
     }
 
     #[test]
+    fn the_open_folder_and_the_shallowest_come_first() {
+        let (_tmp, root) = fixture(&["a/b/c/x-lejos", "a/x-cerca", "z/y/x-abierta"]);
+        let cancel = AtomicBool::new(false);
+        let paths = |from: &str, max| {
+            let from = parse_start(from).expect("ruta");
+            walk_search(&root, &from, "x-", limits(max, TIME_LIMIT), &cancel)
+                .expect("busca")
+                .results
+                .iter()
+                .map(|e| e.path.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            paths("", 9),
+            ["a/x-cerca", "z/y/x-abierta", "a/b/c/x-lejos"]
+        );
+        assert_eq!(paths("z/y", 1), ["z/y/x-abierta"]);
+        assert_eq!(
+            paths("z/y", 9),
+            ["z/y/x-abierta", "a/x-cerca", "a/b/c/x-lejos"]
+        );
+        assert_eq!(paths(".oculta", 9), paths("", 9));
+        assert!(parse_start("../a").is_err());
+    }
+
+    #[test]
     fn stops_at_deadline() {
         let (_tmp, root) = fixture(&["x1", "x2"]);
         let found = walk_search(
             &root,
+            &SharePath::root(),
             "x",
             limits(10, Duration::ZERO),
             &AtomicBool::new(false),
@@ -274,8 +339,14 @@ mod tests {
     #[test]
     fn stops_when_cancelled() {
         let (_tmp, root) = fixture(&["x1", "x2"]);
-        let found =
-            walk_search(&root, "x", limits(10, TIME_LIMIT), &AtomicBool::new(true)).expect("busca");
+        let found = walk_search(
+            &root,
+            &SharePath::root(),
+            "x",
+            limits(10, TIME_LIMIT),
+            &AtomicBool::new(true),
+        )
+        .expect("busca");
         assert!(found.cancelled);
         assert!(found.results.is_empty());
     }

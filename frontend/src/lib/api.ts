@@ -286,8 +286,9 @@ export const api = {
       `/shares/${id(shareId)}/entries${query({ ...params })}`,
       { signal },
     ),
-  search: (shareId: string, q: string, signal?: AbortSignal) =>
-    request<SearchResult>("GET", `/shares/${id(shareId)}/search${query({ q })}`, { signal }),
+  /** `from`: carpeta por la que empieza; no limita la búsqueda. */
+  search: (shareId: string, q: string, from: string, signal?: AbortSignal) =>
+    request<SearchResult>("GET", `/shares/${id(shareId)}/search${query({ q, from })}`, { signal }),
   prepareArchive: (shareId: string, paths: string[]) =>
     request<ArchiveTicket>("POST", `/shares/${id(shareId)}/archive`, { body: { paths } }),
 

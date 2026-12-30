@@ -16,7 +16,7 @@ mod stats;
 pub use location::{Location, MountTable};
 pub use mutate::MoveConflict;
 pub use path::{validate_new_name, PathError, SharePath};
-pub use root::{Entry, EntryKind, FsError, FsResult, ShareRoot};
+pub use root::{Entry, EntryKind, FsError, FsResult, ShareRoot, Step};
 pub use stats::Space;
 
 use std::io;

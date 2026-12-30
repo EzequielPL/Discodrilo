@@ -18,7 +18,7 @@ use std::ops::ControlFlow;
 use std::path::{Component, Path, PathBuf};
 
 use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
-use cap_std::fs::{Dir, File, Metadata, OpenOptions};
+use cap_std::fs::{Dir, DirEntry, File, Metadata, OpenOptions};
 use time::OffsetDateTime;
 
 use super::path::{is_hidden_name, is_system_entry, PathError, SharePath};
@@ -159,6 +159,39 @@ impl From<FsError> for AppError {
 }
 
 pub type FsResult<T> = Result<T, FsError>;
+
+/// Paso de [`ShareRoot::walk_levels`].
+#[derive(Debug)]
+pub enum Step<'a> {
+    /// Va a abrir otra carpeta: también se puede parar aquí, aunque estén vacías.
+    Folder,
+    /// Un elemento visible.
+    Item(Item<'a>),
+}
+
+/// Elemento del que solo se ha leído el nombre.
+#[derive(Debug)]
+pub struct Item<'a> {
+    pub name: &'a str,
+    root: &'a ShareRoot,
+    folder: &'a SharePath,
+    source: &'a DirEntry,
+    symlink: bool,
+}
+
+impl Item<'_> {
+    /// Lee sus metadatos. `None` si ha desaparecido, no se puede leer o es un enlace
+    /// deshabilitado.
+    pub fn entry(&self) -> Option<Entry> {
+        let path = self.folder.child(self.name).ok()?;
+        let entry = if self.symlink {
+            self.root.describe_link(&path).ok()?
+        } else {
+            entry_from(&path, &self.source.metadata().ok()?, false)
+        };
+        (!entry.disabled).then_some(entry)
+    }
+}
 
 #[derive(Debug)]
 pub struct ShareRoot {
@@ -485,6 +518,106 @@ impl ShareRoot {
         }
         Ok(())
     }
+
+    /// Recorre todo el share por niveles (primero lo menos profundo), empezando por lo
+    /// que cuelga de `first` y siguiendo con el resto, sin repetirlo. Si `first` no se
+    /// puede abrir, empieza por la raíz. Omite lo mismo que [`ShareRoot::walk`], pero
+    /// solo lee los metadatos de lo que pida `visit`, que puede detenerlo.
+    pub fn walk_levels(
+        &self,
+        first: &SharePath,
+        visit: &mut dyn FnMut(Step<'_>) -> ControlFlow<()>,
+    ) -> FsResult<()> {
+        let first = self.real_folder(first);
+        if let Some(first) = &first {
+            if self.walk_from(first, None, visit)?.is_break() {
+                return Ok(());
+            }
+        }
+        self.walk_from(&SharePath::root(), first.as_ref(), visit)
+            .map(|_| ())
+    }
+
+    /// Ruta sin symlinks y con sus nombres exactos, para reconocerla en el recorrido.
+    /// `None` si es la raíz o no se puede resolver.
+    fn real_folder(&self, path: &SharePath) -> Option<SharePath> {
+        let mut real = SharePath::root();
+        for component in self.resolve(path).ok()?.components() {
+            if let Component::Normal(name) = component {
+                real = real.child(name.to_str()?).ok()?;
+            }
+        }
+        let real = self.exact_path(&real).ok()?;
+        (!real.is_root()).then_some(real)
+    }
+
+    /// Recorre por niveles lo que cuelga de `start` (una ruta real) sin entrar en `skip`.
+    /// Solo falla si no se puede leer la raíz.
+    fn walk_from(
+        &self,
+        start: &SharePath,
+        skip: Option<&SharePath>,
+        visit: &mut dyn FnMut(Step<'_>) -> ControlFlow<()>,
+    ) -> FsResult<ControlFlow<()>> {
+        let mut pending = VecDeque::from([start.clone()]);
+        while let Some(folder) = pending.pop_front() {
+            if visit(Step::Folder).is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+            match self.visit_folder(&folder, skip, &mut pending, visit) {
+                Ok(ControlFlow::Continue(())) => {}
+                Ok(ControlFlow::Break(())) => return Ok(ControlFlow::Break(())),
+                Err(error) if folder.is_root() => return Err(error),
+                Err(error) => tracing::debug!(?error, "se omite una carpeta en el recorrido"),
+            }
+        }
+        Ok(ControlFlow::Continue(()))
+    }
+
+    /// Visita lo que hay en `folder` (una ruta real) y deja en `pending` sus subcarpetas.
+    fn visit_folder(
+        &self,
+        folder: &SharePath,
+        skip: Option<&SharePath>,
+        pending: &mut VecDeque<SharePath>,
+        visit: &mut dyn FnMut(Step<'_>) -> ControlFlow<()>,
+    ) -> FsResult<ControlFlow<()>> {
+        let dir = self.open_dir_nofollow(&folder.to_relative())?;
+        for source in dir.entries()? {
+            let source = source?;
+            let Ok(name) = source.file_name().into_string() else {
+                continue;
+            };
+            if is_hidden_name(&name) || is_system_entry(folder.is_root(), &name) {
+                continue;
+            }
+            // Algunos discos no dicen el tipo al listar: hay que preguntarlo aparte.
+            let kind = match source.file_type() {
+                Ok(kind) if kind.is_file() || kind.is_dir() || kind.is_symlink() => kind,
+                _ => match source.metadata() {
+                    Ok(metadata) => metadata.file_type(),
+                    Err(_) => continue,
+                },
+            };
+            let item = Item {
+                name: &name,
+                root: self,
+                folder,
+                source: &source,
+                symlink: kind.is_symlink(),
+            };
+            if visit(Step::Item(item)).is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+            if kind.is_dir() && folder.components().len() < MAX_WALK_DEPTH {
+                let child = folder.child(&name)?;
+                if skip != Some(&child) {
+                    pending.push_back(child);
+                }
+            }
+        }
+        Ok(ControlFlow::Continue(()))
+    }
 }
 
 /// ¿Hay en `dir` una carpeta real que se llama exactamente `name`?
@@ -711,10 +844,123 @@ mod tests {
         assert_eq!(count, 1);
     }
 
+    /// Rutas que visita `walk_levels`, en orden.
+    fn levels(root: &ShareRoot, first: &str) -> Vec<String> {
+        let mut seen = Vec::new();
+        root.walk_levels(&path(first), &mut |step| {
+            if let Step::Item(item) = step {
+                seen.extend(item.entry().map(|entry| entry.path.to_string()));
+            }
+            ControlFlow::Continue(())
+        })
+        .expect("recorre");
+        seen
+    }
+
+    #[test]
+    fn walk_levels_goes_from_shallow_to_deep() {
+        let (tmp, root) = fixture();
+        std::fs::create_dir_all(tmp.path().join("otra/x/y")).expect("dirs");
+        std::fs::write(tmp.path().join("otra/x/y/z.txt"), b"x").expect("archivo");
+        let seen = levels(&root, "");
+        let depths: Vec<_> = seen.iter().map(|p| p.matches('/').count()).collect();
+        assert!(depths.is_sorted(), "{seen:?}");
+        assert_eq!(seen.len(), 8, "{seen:?}");
+        assert!(!seen.iter().any(|p| p.contains("/.") || p.starts_with('.')));
+    }
+
+    #[test]
+    fn walk_levels_starts_at_a_folder_without_repeating_it() {
+        let (tmp, root) = fixture();
+        std::fs::create_dir(tmp.path().join("otra")).expect("dir");
+        let mut all = levels(&root, "");
+        all.sort();
+        for first in ["docs/sub", "docs", "otra"] {
+            let mut seen = levels(&root, first);
+            if first != "otra" {
+                assert!(seen[0].starts_with(&format!("{first}/")), "{seen:?}");
+            }
+            seen.sort();
+            assert_eq!(seen, all, "{first}");
+        }
+        // Si no existe o no es una carpeta, se recorre todo igual.
+        for first in ["nada", "docs/nada/x", "docs/a.txt"] {
+            let mut seen = levels(&root, first);
+            seen.sort();
+            assert_eq!(seen, all, "{first}");
+        }
+    }
+
+    #[test]
+    fn walk_levels_skips_windows_system_entries_only_in_the_root() {
+        let (_tmp, root) = windows_disk();
+        for first in ["", "docs"] {
+            let seen = levels(&root, first);
+            assert!(seen.contains(&"docs/pagefile.sys".to_owned()));
+            assert!(seen.contains(&"docs/$Recycle.Bin/borrado.txt".to_owned()));
+            assert!(!seen
+                .iter()
+                .any(|p| p.starts_with('$') || p.starts_with("pagefile")));
+        }
+    }
+
+    #[test]
+    fn walk_levels_can_stop_before_opening_a_folder() {
+        let (_tmp, root) = fixture();
+        let mut steps = 0;
+        root.walk_levels(&path("docs"), &mut |step| {
+            steps += 1;
+            assert!(matches!(step, Step::Folder));
+            ControlFlow::Break(())
+        })
+        .expect("recorre");
+        assert_eq!(steps, 1);
+    }
+
+    /// En un disco que no distingue mayúsculas, la misma carpeta escrita de otra forma.
+    #[cfg(windows)]
+    #[test]
+    fn walk_levels_does_not_repeat_a_folder_with_other_case() {
+        let (_tmp, root) = fixture();
+        let seen = levels(&root, "DOCS/SUB");
+        assert_eq!(seen[0], "docs/sub/b.txt");
+        assert_eq!(seen.len(), 4, "{seen:?}");
+    }
+
     #[cfg(unix)]
     mod symlinks {
         use super::*;
         use std::os::unix::fs::symlink;
+
+        #[test]
+        fn walk_levels_follows_no_folder_links() {
+            let (tmp, root) = fixture();
+            let outside = tempfile::tempdir().expect("fuera");
+            std::fs::write(outside.path().join("secreto"), b"x").expect("archivo");
+            let base = tmp.path();
+            symlink("a.txt", base.join("docs/interno")).expect("symlink");
+            symlink("docs", base.join("carpeta")).expect("symlink");
+            symlink(outside.path(), base.join("externo")).expect("symlink");
+            symlink(".discodrilo", base.join("oculto")).expect("symlink");
+            symlink("bucle", base.join("bucle")).expect("symlink");
+            let expected = [
+                "carpeta",
+                "docs",
+                "docs/a.txt",
+                "docs/interno",
+                "docs/sub",
+                "docs/sub/b.txt",
+            ];
+            // Por un enlace se empieza en la carpeta real; los malos no llevan a nada.
+            for first in ["", "carpeta", "carpeta/sub", "externo", "oculto", "bucle"] {
+                let mut seen = levels(&root, first);
+                if first == "carpeta/sub" {
+                    assert_eq!(seen[0], "docs/sub/b.txt");
+                }
+                seen.sort();
+                assert_eq!(seen, expected, "{first}");
+            }
+        }
 
         #[test]
         fn a_linked_folder_is_not_opened_as_a_root() {

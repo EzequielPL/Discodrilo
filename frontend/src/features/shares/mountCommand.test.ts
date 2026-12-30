@@ -2,9 +2,9 @@ import {
   composeEntry,
   containerError,
   hostPath,
-  inspectCommand,
   nameError,
   pathError,
+  recreateCommand,
   suggestedName,
   volumeArgument,
   type Mount,
@@ -103,17 +103,35 @@ describe("docker run", () => {
     }
   });
 
-  test("la consulta usa el nombre del contenedor y añade lo nuevo antes de la imagen", () => {
-    const command = inspectCommand("disco2", mount("F:/Fotos", "Fotos"));
-    expect(command).toMatch(/^docker inspect disco2 --format 'docker run -d --name disco2\{\{/);
-    expect(command).toMatch(
-      /\{\{printf `-v %cF:\/Fotos:\/shares\/Fotos%c` 39 39}} \{\{\.Config\.Image}}'$/,
+  test("la orden lee el contenedor y añade lo nuevo antes de la imagen", () => {
+    const command = recreateCommand("disco2", mount("F:/Fotos", "Fotos"));
+    expect(command).toContain(
+      "docker container inspect disco2 --format 'docker run -d --name disco2{{",
     );
+    expect(command).toContain("{{printf `-v %cF:/Fotos:/shares/Fotos%c` 39 39}} {{.Config.Image}}'");
+  });
+
+  test.each([
+    ["PowerShell", "F:/Fotos", /^\[Console].*; \$orden = \(docker .*Invoke-Expression \$orden;/],
+    ["bash", "/mnt/fotos", /^orden=\$\(docker .*if eval "\$orden"; then/],
+  ])("en %s: guarda el de antes, lo para, crea el nuevo y, si falla, vuelve", (_, path, shell) => {
+    const command = recreateCommand("disco2", mount(path, "Fotos"));
+    expect(command).toMatch(shell);
+    expect(command).not.toContain("\n");
+    const steps = [
+      "docker rename disco2 disco2-anterior",
+      "docker stop disco2-anterior",
+      "docker rm -f disco2; docker rename disco2-anterior disco2; docker start disco2",
+    ].map((step) => command.indexOf(step));
+    expect(steps).not.toContain(-1);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
   });
 
   test("nada de lo escrito rompe la consulta ni su plantilla", () => {
     const value = mount("/mnt/l'a\\\"`$b", "{{.Id}} 100%");
-    const command = inspectCommand("discodrilo", value);
+    const command = /docker container inspect .*?\.Config\.Image}}'/.exec(
+      recreateCommand("discodrilo", value),
+    )![0];
     // Solo las comillas que rodean la plantilla; dobles, ninguna.
     expect(command.match(/'/g)).toHaveLength(2);
     expect(command).not.toContain('"');

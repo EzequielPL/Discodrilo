@@ -12,7 +12,7 @@ Pruebas transversales obligatorias: matriz de permisos aplicada a REST y MCP;
 montaje `ro` incluido el admin y el mantenimiento; rutas manipuladas, codificaciones,
 symlinks y sustituciones concurrentes; sesiones vencidas y cambio de contraseña;
 reinicios en puntos críticos de subida, borrado y restauración; memoria con archivos
-grandes; búsqueda con mayúsculas, acentos, límite y timeout.
+grandes; búsqueda con mayúsculas, acentos, orden por niveles, carpeta de partida, límite y timeout.
 
 Las pruebas que dependen de Linux se marcan con `#[cfg(target_os = "linux")]` y
 corren en CI. Al terminar un cambio, la skill `discodrilo-verificar` indica qué

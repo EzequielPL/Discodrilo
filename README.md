@@ -242,8 +242,8 @@ las contiene (`-v /srv:/shares/Servidor`, o `-v 'D:\:/shares/Disco D'` en Window
 elige después en la web cuáles se comparten.
 
 Si no recuerdas tu `docker run`, en «Ajustes» › «Discos» abre «Cómo conectar otro disco o
-carpeta»: te da una consulta que escribe la orden completa, con lo que ya tienes montado y
-lo nuevo.
+carpeta»: te da una orden que vuelve a crear el contenedor con lo que ya tienes montado y lo
+nuevo.
 
 No se pierde nada al recrearlo: los archivos siguen en tus carpetas, y los usuarios y
 permisos en `discodrilo-data`. Eso sí, conserva esa línea y las de las demás carpetas.

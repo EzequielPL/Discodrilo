@@ -27,15 +27,18 @@ interface SearchPanelProps {
   shares: Share[];
   /** La que se está viendo; sin ella se busca en todas o en la que se elija. */
   current: Share | undefined;
+  /** Carpeta de `current` que está abierta (`""`, la raíz): se empieza por ella. */
+  folder: string;
   onClose: () => void;
 }
 
 /**
  * Barra de búsqueda flotante sobre <dialog> nativo. Vacía muestra las búsquedas
  * recientes; al escribir, los resultados. En el explorador busca en la carpeta
- * compartida que se está viendo; fuera de él, en todas o en la elegida (RF-10).
+ * compartida que se está viendo, empezando por la carpeta abierta (ADR 0024 §15);
+ * fuera de él, en todas o en la elegida (RF-10).
  */
-export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
+export function SearchPanel({ shares, current, folder, onClose }: SearchPanelProps) {
   const navigate = useNavigate();
   const history = useSearchHistory(useCurrentUser().id);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -180,6 +183,7 @@ export function SearchPanel({ shares, current, onClose }: SearchPanelProps) {
             <SearchResults
               shares={share ? [share] : shares}
               query={activeQuery}
+              from={current ? folder : ""}
               onOpenFolder={(shareId, path) => leave(explorerHref(shareId, path))}
               onOpenFile={(shareId, path) => leave(viewerHref(shareId, path), { viewer: true })}
               onNarrow={(shareId) => {

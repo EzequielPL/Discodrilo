@@ -104,7 +104,7 @@ describe("Ajustes › Discos", () => {
     const path = within(dialog).getByLabelText("Ruta en el servidor");
     const name = within(dialog).getByLabelText("Nombre");
     const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
-    const commands = () => within(dialog).queryAllByLabelText(/^(Líneas para|Consulta que)/);
+    const commands = () => within(dialog).queryAllByLabelText(/^(Líneas para|Orden que)/);
     expect(path).toHaveFocus();
     // Lo que ya está montado no necesita la guía.
     expect(dialog).toHaveTextContent("ya está montado (Disco E, Suelta), no necesitas esta guía");
@@ -124,7 +124,7 @@ describe("Ajustes › Discos", () => {
     expect(path).toBeValid();
     expect(name).toHaveValue("Disco D");
     const run = () =>
-      within(dialog).getByLabelText<HTMLTextAreaElement>("Consulta que escribe la orden completa").value;
+      within(dialog).getByLabelText<HTMLTextAreaElement>("Orden que vuelve a crear el contenedor").value;
     const example = () => within(dialog).getByRole("group", { name: "Ejemplo de la orden" });
     expect(run()).toContain("`-v %cD:/:/shares/Disco D%c`");
     // El ejemplo lleva lo montado y lo nuevo.
@@ -149,9 +149,9 @@ describe("Ajustes › Discos", () => {
     expect(container).toHaveAccessibleDescription(/^Usa solo letras/);
     expect(commands()).toHaveLength(1);
     type(container, "disco2");
-    expect(run()).toMatch(/^docker inspect disco2 .*--name disco2/);
-    expect(within(dialog).getByLabelText("Parar el contenedor y cambiarle el nombre")).toHaveValue(
-      "docker stop disco2\ndocker rename disco2 disco2-anterior",
+    expect(run()).toMatch(/docker container inspect disco2 .*--name disco2/);
+    expect(within(dialog).getByLabelText("Volver al contenedor de antes")).toHaveValue(
+      "docker rm -f disco2\ndocker rename disco2-anterior disco2\ndocker start disco2",
     );
     expect(within(dialog).getByLabelText("Eliminar el contenedor anterior")).toHaveValue(
       "docker rm disco2-anterior",

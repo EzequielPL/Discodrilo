@@ -498,6 +498,53 @@ async fn search_validates_query() {
 }
 
 #[tokio::test]
+async fn search_starts_at_the_open_folder() {
+    let fx = ReadFixture::new().await;
+    fx.put("peliculas", "nota-1.txt", b"");
+    fx.put("peliculas", "b/nota-2.txt", b"");
+    fx.put("peliculas", "a/b/c/nota-3.txt", b"hola");
+    let found = async |from: &str| {
+        let url = format!(
+            "/api/v1/shares/{}/search?q=nota&from={}",
+            fx.peliculas,
+            encode(from)
+        );
+        let resp = fx.app.send(Req::get(&url).session(&fx.viewer)).await;
+        (resp.status, resp.json())
+    };
+    // En el orden en que llegan.
+    let paths = |body: &Value| -> Vec<String> {
+        let results = body["results"].as_array().expect("results");
+        results
+            .iter()
+            .map(|e| e["path"].as_str().expect("path").to_owned())
+            .collect()
+    };
+    // Solo cambia el orden: el resto del share también sale, sin repetirse.
+    let (status, body) = found("a/b").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        paths(&body),
+        ["a/b/c/nota-3.txt", "nota-1.txt", "b/nota-2.txt"]
+    );
+    assert_eq!(body["results"][0]["size"], 4);
+    // Si ya no existe o no se puede ver, se busca en todo igual.
+    for from in ["", "borrada", ".discodrilo/trash", "nota-1.txt"] {
+        let (_, body) = found(from).await;
+        assert_eq!(
+            paths(&body),
+            ["nota-1.txt", "b/nota-2.txt", "a/b/c/nota-3.txt"],
+            "{from}"
+        );
+    }
+    for from in ["../archivos", "/etc", "a//b"] {
+        let (status, body) = found(from).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{from}");
+        assert_eq!(body["error"]["code"], "INVALID_INPUT");
+    }
+}
+
+#[tokio::test]
 async fn search_times_out_while_waiting_for_a_slot() {
     let fx = ReadFixture::new().await;
     fx.put("peliculas", "a.txt", b"");
@@ -519,6 +566,7 @@ async fn search_times_out_while_waiting_for_a_slot() {
         &principal,
         &fx.peliculas,
         "a",
+        "",
         std::time::Duration::from_millis(50),
     )
     .await
@@ -535,6 +583,7 @@ async fn search_times_out_while_waiting_for_a_slot() {
         &principal,
         &fx.peliculas,
         "a",
+        "",
         std::time::Duration::from_secs(10),
     )
     .await

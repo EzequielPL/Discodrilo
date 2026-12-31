@@ -10,7 +10,7 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link, NavLink, useLocation, useMatch } from "react-router";
 import { Brand, BrandSymbol } from "@/components/ui/Brand";
 import { Button } from "@/components/ui/Button";
@@ -102,6 +102,9 @@ interface NavProps {
  * Contraída (§87) mide `rail` y deja el símbolo, que la vuelve a desplegar, y un
  * icono por elemento, en el mismo sitio que desplegada; los textos siguen para
  * lectores de pantalla y como `title`.
+ *
+ * Mientras cambia de ancho (§161), el contenido es el de desplegada y ya mide lo que
+ * medirá: la columna solo lo descubre o lo tapa, sin recolocar nada.
  */
 function DesktopNav({
   shares,
@@ -116,6 +119,9 @@ function DesktopNav({
   loaded: boolean;
 }) {
   const [open, toggle] = useSidebarOpen();
+  const navRef = useRef<HTMLElement>(null);
+  const [moving, startMoving] = useWidthTransition(navRef, open);
+  const full = open || moving;
   const folderMenu = useFolderMenu();
   const contentId = useId();
   const [folded, toggleFolded] = useFoldedGroups();
@@ -131,7 +137,7 @@ function DesktopNav({
   ].filter((group) => group.shares.length > 0);
   // Solo se pliegan si hay de los dos. Contraída no hay títulos que pulsar: se muestran
   // todos (al desplegarla, siguen como estaban).
-  const foldable = open && present.length > 1;
+  const foldable = full && present.length > 1;
   const groups = present.map((group) => {
     const expanded = !foldable || !folded.includes(group.id);
     // Plegado, lo abierto sigue a la vista.
@@ -145,18 +151,20 @@ function DesktopNav({
   // al cambiar de página y al contraer o desplegar el menú.
   useEffect(() => {
     listRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest" });
-  }, [pathname, listRef, open, loaded]);
-  // El botón de contraer y el de desplegar son distintos: el foco pasa al que queda.
+  }, [pathname, listRef, full, loaded]);
+  // El botón de contraer y el de desplegar son distintos: el foco pasa al que queda. Sin
+  // desplazar: el de contraer aún está tapado y el navegador movería la columna para verlo.
   const toggleRef = useRef<HTMLButtonElement>(null);
   const toggled = useRef(false);
   useEffect(() => {
-    if (toggled.current) toggleRef.current?.focus();
+    if (toggled.current) toggleRef.current?.focus({ preventScroll: true });
     toggled.current = false;
-  }, [open]);
+  }, [full]);
   const toggleProps = {
     ref: toggleRef,
     onClick: () => {
       toggled.current = true;
+      startMoving();
       toggle();
     },
     "aria-label": "Menú lateral",
@@ -164,21 +172,23 @@ function DesktopNav({
     "aria-controls": contentId,
     title: open ? "Contraer el menú lateral" : "Desplegar el menú lateral",
   };
-  const user = <UserMenu key="usuario" variant="sidebar" open={open} />;
+  const user = <UserMenu key="usuario" variant="sidebar" open={full} />;
   const bell = <NotificationsButton key="notificaciones" variant="sidebar" />;
   // Con el texto a la vista, el `title` sobra.
-  const hint = (text: string) => (open ? undefined : text);
+  const hint = (text: string) => (full ? undefined : text);
   return (
     <nav
+      ref={navRef}
       aria-label="Principal"
-      className={`${open ? "w-sidebar" : "w-rail"} shrink-0 border-r border-line bg-sidebar transition-[width] duration-150 ease-out`}
+      className={`${open ? "w-sidebar" : "w-rail"} ${moving ? "overflow-x-clip" : ""} shrink-0 border-r border-line bg-sidebar transition-[width] duration-150 ease-out`}
     >
       {/* Por encima del contenido: contraída, el menú del usuario se abre sobre él. */}
-      <div className="sticky top-0 z-30 flex h-dvh flex-col">
-        {/* `overflow-hidden`: al desplegarse, el ancho va descubriendo los textos. */}
+      <div
+        className={`sticky top-0 z-30 flex h-dvh flex-col ${moving ? "w-[calc(var(--spacing-sidebar)-1px)]" : ""}`}
+      >
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <div className="flex h-header shrink-0 items-center">
-            {open ? (
+            {full ? (
               <>
                 <span className="pl-4">
                   <Brand />
@@ -192,7 +202,7 @@ function DesktopNav({
               <button
                 {...toggleProps}
                 type="button"
-                className="ml-2.5 flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-selection"
+                className="ml-2.5 flex size-11 shrink-0 items-center justify-center rounded-sm hover:bg-selection"
               >
                 <BrandSymbol />
               </button>
@@ -201,7 +211,7 @@ function DesktopNav({
           {/* Si ni con la lista al mínimo cabe (ventana muy baja), se desplaza la columna. */}
           <div
             id={contentId}
-            className={`flex min-h-0 flex-col gap-1 overflow-y-auto p-3 ${open ? "scrollbar-quiet" : "scrollbar-none"}`}
+            className={`flex min-h-0 flex-col gap-1 overflow-y-auto p-3 ${full ? "scrollbar-quiet" : "scrollbar-none"}`}
           >
             <ul className="flex shrink-0 flex-col gap-1">
               <li>
@@ -209,11 +219,11 @@ function DesktopNav({
                   <Icon>
                     <House className="size-4" />
                   </Icon>
-                  <ItemText open={open}>Inicio</ItemText>
+                  <ItemText open={full}>Inicio</ItemText>
                 </NavLink>
               </li>
             </ul>
-            {open && loaded && shares.length === 0 && (
+            {full && loaded && shares.length === 0 && (
               // Mismos casos que el Inicio vacío (§7): sin carpetas añadidas (admin) o sin acceso.
               <div className="mt-2 mb-2 flex shrink-0 flex-col gap-1">
                 <span className="px-3 pt-1 text-xs font-medium text-muted">
@@ -230,7 +240,7 @@ function DesktopNav({
               <div className={`relative mb-2 flex flex-col ${rows > 2 ? "min-h-30" : "shrink-0"}`}>
                 <div
                   ref={listRef}
-                  className={`flex min-h-0 flex-col overflow-y-auto ${open ? "scrollbar-quiet scrollbar-in-gutter" : "scrollbar-none"}`}
+                  className={`flex min-h-0 flex-col overflow-y-auto ${full ? "scrollbar-quiet scrollbar-in-gutter" : "scrollbar-none"}`}
                 >
                   {groups.map((group) => (
                     <ShareGroup
@@ -238,7 +248,7 @@ function DesktopNav({
                       title={group.title}
                       count={group.shares.length}
                       shares={group.shown}
-                      open={open}
+                      open={full}
                       expanded={group.expanded}
                       onToggle={foldable ? () => toggleFolded(group.id) : undefined}
                       openMenu={folderMenu.openFor}
@@ -261,9 +271,9 @@ function DesktopNav({
                     <Icon>
                       <ArrowUpDown className="size-4" />
                     </Icon>
-                    <ItemText open={open}>Transferencias</ItemText>
+                    <ItemText open={full}>Transferencias</ItemText>
                     {/* Contraída, sobre la esquina del icono, como en la barra móvil. */}
-                    <ActiveUploads count={active} className={open ? "" : "absolute top-0 right-0"} />
+                    <ActiveUploads count={active} className={full ? "" : "absolute top-0 right-0"} />
                   </NavLink>
                 </li>
               )}
@@ -273,7 +283,7 @@ function DesktopNav({
                     <Icon>
                       <Trash2 className="size-4" />
                     </Icon>
-                    <ItemText open={open}>Papelera</ItemText>
+                    <ItemText open={full}>Papelera</ItemText>
                   </NavLink>
                 </li>
               )}
@@ -283,7 +293,7 @@ function DesktopNav({
                     <Icon>
                       <Users className="size-4" />
                     </Icon>
-                    <ItemText open={open}>Usuarios</ItemText>
+                    <ItemText open={full}>Usuarios</ItemText>
                   </NavLink>
                 </li>
               )}
@@ -293,7 +303,7 @@ function DesktopNav({
                     <Icon>
                       <Settings className="size-4" />
                     </Icon>
-                    <ItemText open={open}>Ajustes</ItemText>
+                    <ItemText open={full}>Ajustes</ItemText>
                   </NavLink>
                 </li>
               )}
@@ -301,10 +311,10 @@ function DesktopNav({
           </div>
         </div>
         <div
-          className={`relative flex shrink-0 gap-1 border-t border-line p-2 ${open ? "items-center" : "flex-col"}`}
+          className={`relative flex shrink-0 gap-1 border-t border-line p-2 ${full ? "items-center" : "flex-col"}`}
         >
           {/* Contraída, la campana va encima; con `key` no se desmontan al cambiar. */}
-          {open ? [user, bell] : [bell, user]}
+          {full ? [user, bell] : [bell, user]}
         </div>
         {folderMenu.menu}
       </div>
@@ -417,6 +427,29 @@ function ItemText({ open, children }: { open: boolean; children: ReactNode }) {
 }
 
 /**
+ * Si el ancho está cambiando: `start` lo marca al pulsar y dura lo que la transición de
+ * `open`. Sin ella (movimiento reducido), acaba antes de pintarse.
+ */
+function useWidthTransition(ref: RefObject<HTMLElement | null>, open: boolean) {
+  const [moving, setMoving] = useState(false);
+  useLayoutEffect(() => {
+    if (!moving) return;
+    let current = true;
+    const transitions = ref.current?.getAnimations().map(({ finished }) => finished) ?? [];
+    // `allSettled`: volver a pulsar a medias cancela la anterior.
+    void Promise.allSettled(transitions).then(() => {
+      if (current) setMoving(false);
+    });
+    return () => {
+      current = false;
+    };
+  }, [moving, open, ref]);
+  // jsdom no tiene animaciones: el cambio es inmediato.
+  const start = () => setMoving(typeof ref.current?.getAnimations === "function");
+  return [moving, start] as const;
+}
+
+/**
  * Si al elemento le queda contenido por debajo (para el degradado). Se
  * recalcula al desplazarlo, al cambiar su tamaño y cuando cambia `count`.
  */
@@ -511,7 +544,7 @@ function MobileLink({
   const current = match ? "page" : section ? "true" : undefined;
   return (
     <Link to={to} aria-current={current} className={MOBILE_ITEM}>
-      <span className="relative flex h-7 w-13 items-center justify-center rounded-full group-hover:bg-selection group-[&[aria-current]]:bg-selection">
+      <span className="relative flex h-7 w-13 items-center justify-center rounded-sm group-hover:bg-selection group-[&[aria-current]]:bg-selection">
         <IconComponent aria-hidden="true" className="size-5 shrink-0" />
       </span>
       {label}

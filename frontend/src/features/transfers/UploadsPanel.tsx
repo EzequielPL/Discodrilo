@@ -85,7 +85,7 @@ export function UploadsPanel() {
       className={
         minimized
           ? "pointer-events-none fixed right-4 bottom-[calc(var(--nav-space)+1rem)] z-30 size-13"
-          : "fixed inset-x-0 bottom-(--nav-space) z-30 flex max-h-[60dvh] flex-col rounded-t-lg border border-line bg-surface text-fg shadow-lg sm:inset-x-auto sm:bottom-[calc(var(--nav-space)+1rem)] sm:right-4 sm:max-h-[45dvh] sm:w-[26rem] sm:max-w-[calc(100vw-2rem)] sm:rounded-lg"
+          : "fixed inset-x-0 bottom-(--nav-space) z-30 flex max-h-[60dvh] flex-col rounded-t-sm border border-line bg-surface text-fg shadow-lg sm:inset-x-auto sm:bottom-[calc(var(--nav-space)+1rem)] sm:right-4 sm:max-h-[45dvh] sm:w-[26rem] sm:max-w-[calc(100vw-2rem)] sm:rounded-sm"
       }
     >
       <p aria-live="polite" className="sr-only">

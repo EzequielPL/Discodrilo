@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { CopyCheck, FolderDown, FolderPlus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/Alert";
 import { errorMessage } from "@/components/ui/QueryState";
 import { useToast } from "@/components/ui/Toast";
@@ -17,6 +17,7 @@ import { DropOverlay } from "@/features/transfers/DropOverlay";
 import { UploadMenu } from "@/features/transfers/UploadMenu";
 import { useUploadFlow } from "@/features/transfers/useUploadFlow";
 import { useFolderViewer, type MoreEntries } from "@/features/viewer/useFolderViewer";
+import { VIEW_PARAM } from "@/features/viewer/useViewerUrl";
 import { Viewer } from "@/features/viewer/Viewer";
 import { api, ApiError } from "@/lib/api";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
@@ -71,7 +72,16 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
   }, []);
 
   const [view, setView] = useFolderView();
-  const downloads = useDownloads(shareId);
+  const toast = useToast();
+  // Con el visor abierto un aviso emergente queda detrás: lo dice el propio visor (§158).
+  const [params] = useSearchParams();
+  const viewing = params.get(VIEW_PARAM);
+  const downloads = useDownloads(shareId, (error) => {
+    if (viewing === null) toast.error(errorMessage(error));
+  });
+  const { reset: forgetDownload } = downloads.file;
+  // Al cambiar de archivo o cerrar, el motivo ya no va con lo que se ve.
+  useEffect(() => forgetDownload(), [viewing, forgetDownload]);
 
   function openFolder(target: string) {
     navigate(explorerHref(shareId, target));
@@ -147,6 +157,7 @@ function ExplorerPage({ shareId, path }: { shareId: string; path: string }) {
         onViewChange={setView}
         compact={compact}
         downloads={downloads}
+        downloadError={downloads.file.error && errorMessage(downloads.file.error)}
         onOpenFolder={openFolder}
         arrival={arrival.path === path ? arrival.focus : null}
         onTotal={onTotal}
@@ -170,6 +181,8 @@ interface FolderViewProps {
   onViewChange: (view: FolderViewMode) => void;
   compact: boolean;
   downloads: ReturnType<typeof useDownloads>;
+  /** Por qué no se pudo descargar el archivo abierto en el visor. */
+  downloadError: string | null;
   onOpenFolder: (path: string) => void;
   /** A dónde va el foco al llegar desde otra carpeta (ver `arrivalFocus`). */
   arrival: Arrival;
@@ -200,6 +213,7 @@ function FolderView({
   onViewChange,
   compact,
   downloads,
+  downloadError,
   onOpenFolder,
   arrival,
   onTotal,
@@ -225,6 +239,8 @@ function FolderView({
   const [selection, setSelection] = useState<Set<string>>(() => new Set());
   const selectable = entries.filter((entry) => !entry.disabled);
   const selectedEntries = selectable.filter((entry) => selection.has(entry.path));
+  // Con parte de la carpeta sin cargar, «500 seleccionados» parecía toda la carpeta (§157).
+  const selectedOf = listing.hasNextPage && selectedEntries.length > 1 ? total : null;
   const canEdit = share !== undefined && canEditShare(share);
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -555,6 +571,7 @@ function FolderView({
     <div ref={listRef} className="flex flex-1 flex-col gap-3">
       <Toolbar
         selected={selectedEntries.length}
+        selectedOf={selectedOf}
         canEdit={canEdit}
         compact={compact}
         folderEmpty={total === 0}
@@ -638,6 +655,7 @@ function FolderView({
       {compact && selectedEntries.length > 0 && (
         <SelectionBar
           selected={selectedEntries.length}
+          selectedOf={selectedOf}
           canEdit={canEdit}
           archivePending={downloads.archive.isPending}
           onDownload={() => download(selectedEntries)}
@@ -672,6 +690,7 @@ function FolderView({
           navigating={viewer.navigating}
           onClose={viewer.close}
           onDownload={(entry) => downloads.downloadFile(entry.path)}
+          downloadError={downloadError}
         />
       )}
       {contextMenu && !compact && contextMenu.targets.length > 0 && (

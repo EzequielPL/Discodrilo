@@ -333,6 +333,50 @@ test.describe("menú lateral", () => {
     await expect(folders.getByRole("link")).toHaveCount(20);
   });
 
+  // §161: el ancho solo descubre o tapa el contenido, que no se recoloca.
+  test("al desplegar y contraer el menú lateral nada se mueve de su sitio", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(explorerUrl(await shareId()));
+    await expect(row(page, "notas.txt")).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "Principal" });
+    const toggle = nav.getByRole("button", { name: "Menú lateral" });
+    /** Pulsa el botón con la transición parada y mide el menú en varios momentos. */
+    const steps = () =>
+      nav.evaluate(async (element) => {
+        const left = (selector: string) =>
+          Math.round(element.querySelector(selector)!.getBoundingClientRect().left);
+        element.querySelector<HTMLElement>('button[aria-label="Menú lateral"]')!.click();
+        await new Promise(requestAnimationFrame);
+        const [transition] = element.getAnimations();
+        transition!.pause();
+        const measured = [0, 40, 80, 120].map((time) => {
+          transition!.currentTime = time;
+          return {
+            width: Math.round(element.getBoundingClientRect().width),
+            icon: left('a[href="/"] svg'),
+            text: left('a[href="/"] > span:last-child'),
+            toggle: left('button[aria-label="Menú lateral"]'),
+          };
+        });
+        transition!.finish();
+        return measured;
+      });
+    const places = (list: Awaited<ReturnType<typeof steps>>) =>
+      new Set(list.map(({ icon, text, toggle: button }) => `${icon} ${text} ${button}`));
+
+    const closing = await steps();
+    await expect.poll(async () => Math.round((await nav.boundingBox())!.width)).toBe(72);
+    await expect(toggle).toBeFocused();
+    const opening = await steps();
+    await expect.poll(async () => Math.round((await nav.boundingBox())!.width)).toBe(270);
+    await expect(toggle).toBeFocused();
+    // El ancho sí cambia; lo de dentro, no, y está donde queda al final.
+    expect(new Set(opening.map(({ width }) => width)).size).toBe(4);
+    expect(places([...closing, ...opening]).size).toBe(1);
+    const end = await nav.getByRole("link", { name: "Inicio" }).locator("svg").boundingBox();
+    expect(Math.round(end!.x)).toBe(opening[0]!.icon);
+  });
+
   // §87: menú de todo el alto de la ventana, que se contrae a solo iconos.
   test("el menú lateral ocupa todo el alto, se contrae a iconos y se recuerda", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });

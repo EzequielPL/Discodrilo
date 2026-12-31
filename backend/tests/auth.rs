@@ -842,3 +842,32 @@ async fn login_replaces_the_previous_session_of_the_browser() {
     assert_eq!(app.me_status(&first).await, StatusCode::UNAUTHORIZED);
     assert_eq!(app.me_status(&second).await, StatusCode::OK);
 }
+
+/// Una lectura no espera a quien esté escribiendo en la base de datos: la sesión solo
+/// se escribe cuando toca renovarla (ADR 0023 §12).
+#[tokio::test]
+async fn reads_do_not_wait_for_a_writer() {
+    use sqlx::Connection;
+
+    let app = TestApp::new().await;
+    let session = app.setup_admin().await;
+    let path = app.data_dir().join(discodrilo::db::DATABASE_FILE);
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(path);
+    let mut writer = sqlx::SqliteConnection::connect_with(&options)
+        .await
+        .expect("conexión");
+    sqlx::query("BEGIN IMMEDIATE")
+        .execute(&mut writer)
+        .await
+        .expect("turno de escritura");
+
+    // Con una escritura en marcha, un UPDATE agotaría los 5 s y daría un error.
+    let started = std::time::Instant::now();
+    assert_eq!(app.me_status(&session).await, StatusCode::OK);
+    assert!(started.elapsed() < std::time::Duration::from_secs(4));
+
+    sqlx::query("ROLLBACK")
+        .execute(&mut writer)
+        .await
+        .expect("fin");
+}

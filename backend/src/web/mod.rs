@@ -5,8 +5,11 @@
 use std::borrow::Cow;
 
 use axum::extract::State;
-use axum::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, LOCATION};
-use axum::http::{HeaderName, HeaderValue, Method, StatusCode, Uri};
+use axum::http::header::{
+    ACCEPT_ENCODING, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
+    LOCATION, VARY,
+};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
 
@@ -52,7 +55,12 @@ pub fn router() -> Router<AppState> {
     Router::new().fallback(serve)
 }
 
-async fn serve(State(state): State<AppState>, method: Method, uri: Uri) -> Response {
+async fn serve(
+    State(state): State<AppState>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
     let path = uri.path();
     let reserved = |prefix: &str| path == prefix || path.starts_with(&format!("{prefix}/"));
     if RESERVED_PREFIXES.iter().any(|prefix| reserved(prefix)) {
@@ -66,9 +74,8 @@ async fn serve(State(state): State<AppState>, method: Method, uri: Uri) -> Respo
         return StatusCode::NOT_FOUND.into_response();
     }
     if !relative.is_empty() {
-        if let Some(file) = Assets::get(relative) {
-            let immutable = relative.starts_with("assets/");
-            return file_response(relative, file.data, immutable);
+        if let Some(response) = asset(relative, &headers) {
+            return response;
         }
         // Un recurso inexistente no es una ruta de la SPA. Las del explorador
         // (`/s/<share>/<carpeta>`) sí, aunque la carpeta lleve un punto («v1.0»).
@@ -92,14 +99,52 @@ async fn serve(State(state): State<AppState>, method: Method, uri: Uri) -> Respo
     if !setup_required && on_welcome {
         return redirect("/");
     }
-    match Assets::get("index.html") {
-        Some(index) => file_response("index.html", index.data, false),
-        None => (
+    asset("index.html", &headers).unwrap_or_else(|| {
+        (
             StatusCode::NOT_FOUND,
             "Frontend no incluido en este binario.",
         )
-            .into_response(),
+            .into_response()
+    })
+}
+
+/// Recurso embebido, si existe. La compilación del frontend deja junto a cada texto su
+/// versión `.gz` (ADR 0027 §160): se sirve a quien la acepta, sin comprimir nada aquí.
+fn asset(path: &str, headers: &HeaderMap) -> Option<Response> {
+    let file = Assets::get(path)?;
+    let immutable = path.starts_with("assets/");
+    let Some(compressed) = Assets::get(&format!("{path}.gz")) else {
+        return Some(file_response(path, file.data, immutable));
+    };
+    let gzip = accepts_gzip(headers);
+    let data = if gzip { compressed.data } else { file.data };
+    let mut response = file_response(path, data, immutable);
+    let headers = response.headers_mut();
+    headers.insert(VARY, HeaderValue::from_static("Accept-Encoding"));
+    if gzip {
+        headers.insert(CONTENT_ENCODING, HeaderValue::from_static("gzip"));
     }
+    Some(response)
+}
+
+/// Si `Accept-Encoding` admite gzip (`gzip` o `*`, salvo con `q=0`).
+fn accepts_gzip(headers: &HeaderMap) -> bool {
+    let quality = |wanted: &str| {
+        headers
+            .get_all(ACCEPT_ENCODING)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(|value| value.split(','))
+            .find_map(|item| {
+                let mut parts = item.split(';').map(str::trim);
+                parts.next()?.eq_ignore_ascii_case(wanted).then_some(())?;
+                let q = parts.find_map(|part| part.strip_prefix("q="));
+                Some(q.map_or(1.0, |q| q.parse::<f32>().unwrap_or(0.0)))
+            })
+    };
+    quality("gzip")
+        .or_else(|| quality("*"))
+        .is_some_and(|q| q > 0.0)
 }
 
 fn redirect(to: &'static str) -> Response {
@@ -149,4 +194,29 @@ fn file_response(path: &str, data: Cow<'static, [u8]>, immutable: bool) -> Respo
         data,
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gzip_is_negotiated() {
+        let accepts = |values: &[&'static str]| {
+            let mut headers = HeaderMap::new();
+            for value in values {
+                headers.append(ACCEPT_ENCODING, HeaderValue::from_static(value));
+            }
+            accepts_gzip(&headers)
+        };
+        assert!(accepts(&["gzip, deflate, br, zstd"]));
+        assert!(accepts(&["br;q=1.0, GZIP;q=0.5"]));
+        assert!(accepts(&["br", "gzip"]));
+        assert!(accepts(&["*"]));
+        assert!(!accepts(&[]));
+        assert!(!accepts(&["identity"]));
+        assert!(!accepts(&["br, x-gzip2"]));
+        assert!(!accepts(&["gzip;q=0, *"]));
+        assert!(!accepts(&["*;q=0"]));
+    }
 }

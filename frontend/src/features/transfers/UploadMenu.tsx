@@ -111,7 +111,7 @@ export function UploadMenu({
           ref={menuRef}
           {...menuProps}
           aria-label="Subir"
-          className={`absolute z-30 flex min-w-44 flex-col rounded-md border border-line bg-surface p-1 shadow-lg ${
+          className={`absolute z-30 flex min-w-44 flex-col rounded-sm border border-line bg-surface p-1 shadow-lg ${
             fab ? "bottom-full right-0 mb-2" : "left-0 top-full mt-1 text-left"
           }`}
         >

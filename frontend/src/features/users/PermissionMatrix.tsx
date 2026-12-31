@@ -49,7 +49,7 @@ export function PermissionMatrix({ shares, value, saved, onChange, disabled }: P
   const disks = shares.filter((share) => share.kind === "disk");
   const folders = shares.filter((share) => share.kind !== "disk");
   return (
-    <ul className="max-w-3xl divide-y divide-line overflow-clip rounded-md border border-line" aria-label="Permisos por carpeta">
+    <ul className="max-w-3xl divide-y divide-line overflow-clip rounded-sm border border-line" aria-label="Permisos por carpeta">
       {[...disks, ...folders].map((share) => {
         const current = value[share.id] ?? "none";
         const labelId = `${groupName}-${share.id}-label`;

@@ -48,6 +48,8 @@ export function mockApi(routes: Record<string, Handler | Handler[]>) {
 
     const entry = routes[key];
     let handler: Handler | undefined;
+    // Las descargas directas se comprueban antes con HEAD: salvo que se diga, están.
+    if (!entry && method === "HEAD" && path.endsWith("/download")) return new Response(null);
     if (Array.isArray(entry)) {
       const index = counters.get(key) ?? 0;
       counters.set(key, index + 1);

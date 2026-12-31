@@ -65,6 +65,72 @@ pub fn fold(text: &str) -> String {
         .collect()
 }
 
+/// Clave para ordenar por nombre: como [`fold`], pero con los números por su valor
+/// («Capítulo 2» antes que «Capítulo 10»). A igualdad, por el texto y por el nombre
+/// exacto, así que dos nombres distintos nunca empatan (ADR 0024 §16).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameKey {
+    folded: String,
+    name: String,
+}
+
+impl NameKey {
+    pub fn new(name: &str) -> Self {
+        Self {
+            folded: fold(name),
+            name: name.to_owned(),
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+impl Ord for NameKey {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        natural_cmp(&self.folded, &other.folded)
+            .then_with(|| self.folded.cmp(&other.folded))
+            .then_with(|| self.name.cmp(&other.name))
+    }
+}
+
+impl PartialOrd for NameKey {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// Compara carácter a carácter y, donde los dos tienen cifras, el número entero. Se
+/// compara por longitud y texto, sin convertirlo: no hay número demasiado largo.
+fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    /// Separa las cifras del principio, sin los ceros a la izquierda.
+    fn number(text: &str) -> (&str, &str) {
+        let end = text
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(text.len());
+        (text[..end].trim_start_matches('0'), &text[end..])
+    }
+
+    let (mut a, mut b) = (a, b);
+    loop {
+        let (Some(x), Some(y)) = (a.chars().next(), b.chars().next()) else {
+            return a.len().cmp(&b.len());
+        };
+        let step = if x.is_ascii_digit() && y.is_ascii_digit() {
+            let ((m, rest_a), (n, rest_b)) = (number(a), number(b));
+            (a, b) = (rest_a, rest_b);
+            m.len().cmp(&n.len()).then_with(|| m.cmp(n))
+        } else {
+            (a, b) = (&a[x.len_utf8()..], &b[y.len_utf8()..]);
+            x.cmp(&y)
+        };
+        if step.is_ne() {
+            return step;
+        }
+    }
+}
+
 /// Valida la consulta: de 1 a 255 caracteres tras quitar espacios exteriores.
 pub fn validate_query(raw: &str) -> AppResult<String> {
     let query = raw.trim();
@@ -240,6 +306,64 @@ mod tests {
         // Compatibilidad NFKD: ligaduras y anchos completos.
         assert_eq!(fold("ﬁ"), "fi");
         assert_eq!(fold("ＡＢＣ"), "abc");
+    }
+
+    #[test]
+    fn names_sort_numbers_by_value() {
+        let sorted = |names: &[&str]| {
+            let mut keys: Vec<_> = names.iter().map(|name| NameKey::new(name)).collect();
+            keys.sort();
+            keys.iter()
+                .map(|key| key.name().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            sorted(&["10.mp3", "2.mp3", "1.mp3", "11.mp3"]),
+            ["1.mp3", "2.mp3", "10.mp3", "11.mp3"]
+        );
+        assert_eq!(
+            sorted(&["Capítulo 10", "capitulo 9", "CAPÍTULO 1", "Capítulo"]),
+            ["Capítulo", "CAPÍTULO 1", "capitulo 9", "Capítulo 10"]
+        );
+        // Varios números, cifras y letras en el mismo sitio, y fechas.
+        assert_eq!(
+            sorted(&["s1e10", "s1e2", "s10e1", "s2e1", "se"]),
+            ["s1e2", "s1e10", "s2e1", "s10e1", "se"]
+        );
+        assert_eq!(
+            sorted(&["2025-10-01", "2025-09-30", "2024-12-31"]),
+            ["2024-12-31", "2025-09-30", "2025-10-01"]
+        );
+        // Con ceros vale lo mismo: desempata el texto. «²» se compara como 2 (NFKD).
+        assert_eq!(sorted(&["1", "01", "001", "2"]), ["001", "01", "1", "2"]);
+        assert_eq!(sorted(&["m²", "m10", "m1"]), ["m1", "m²", "m10"]);
+        // Más cifras de las que caben en un entero.
+        let (big, bigger) = ("9".repeat(80), format!("1{}", "0".repeat(80)));
+        assert_eq!(
+            sorted(&[&bigger, &big, "7"]),
+            ["7", big.as_str(), bigger.as_str()]
+        );
+    }
+
+    #[test]
+    fn name_order_is_total() {
+        // Ninguna terna rompe la transitividad (`sort` entraría en pánico).
+        let names = [
+            "", "0", "00", "1", "01", "1a", "a1", "a01", "a", "a-1", "a 1", "10", "2", "A1", "á1",
+            "1.0", "1.00", "~", "ñ2", "ñ10",
+        ];
+        let keys: Vec<_> = names.iter().map(|name| NameKey::new(name)).collect();
+        for a in &keys {
+            for b in &keys {
+                assert_eq!(a.cmp(b), b.cmp(a).reverse());
+                assert_eq!(a.cmp(b).is_eq(), a.name() == b.name());
+                for c in &keys {
+                    if a < b && b < c {
+                        assert!(a < c, "{a:?} {b:?} {c:?}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

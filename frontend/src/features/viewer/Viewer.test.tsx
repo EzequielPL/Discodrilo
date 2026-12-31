@@ -5,7 +5,8 @@ import { apiError, mockApi, renderApp, userMe, type MockReply } from "../../../t
 import { pdfErrorMessage } from "./pdfErrors";
 import type { PdfDocument, PdfLoad, ScaleRequest } from "./pdfjs";
 import { canScrollHorizontally } from "./scroll";
-import { decodeText } from "./TextView";
+import { decodeText } from "./decodeText";
+import { jpegDamage } from "./imageDamage";
 import { extensionOf, previewKind } from "./types";
 
 // jsdom no tiene canvas ni worker: pdf.js se sustituye por un doble controlable.
@@ -129,9 +130,22 @@ describe("Visor › tipo por extensión", () => {
     expect(extensionOf("A.B.JPEG")).toBe("jpeg");
   });
 
-  test("el texto UTF-8 inválido se decodifica con sustitución", () => {
-    const bytes = new Uint8Array([0x68, 0x6f, 0x6c, 0x61, 0xff, 0xfe, 0x21, 0xc3, 0xb1]);
-    expect(decodeText(bytes.buffer)).toBe("hola��!ñ");
+  test("los textos de Windows se leen con sus acentos; el BOM no se ve", () => {
+    const decode = (...bytes: number[]) => decodeText(new Uint8Array(bytes).buffer);
+    // Windows-1252: «año €».
+    expect(decode(0x61, 0xf1, 0x6f, 0x20, 0x80)).toBe("año €");
+    // UTF-16 con BOM, en los dos sentidos: «Texto Unicode» de Excel.
+    expect(decode(0xff, 0xfe, 0x61, 0, 0xf1, 0, 0x6f, 0)).toBe("año");
+    expect(decode(0xfe, 0xff, 0, 0x61, 0, 0xf1, 0, 0x6f)).toBe("año");
+    expect(decode(0xef, 0xbb, 0xbf, 0x61, 0xc3, 0xb1, 0x6f)).toBe("año");
+    expect(decode()).toBe("");
+  });
+
+  test("un UTF-8 con algún byte dañado sigue siendo UTF-8, con sustitución", () => {
+    const text = new TextEncoder().encode("canción, año, ñandú");
+    expect(decodeText(new Uint8Array([...text, 0xff, 0x21]).buffer)).toBe("canción, año, ñandú\uFFFD!");
+    // Con bytes NUL es un binario con extensión de texto: no se adivina.
+    expect(decodeText(new Uint8Array([0x61, 0, 0xf1]).buffer)).toBe("a\0\uFFFD");
   });
 
   test("mensajes de error de pdf.js", () => {
@@ -205,7 +219,109 @@ describe("Visor › apertura y URL", () => {
     const alert = within(dialog).getByRole("alert");
     expect(alert).toHaveTextContent("No se pudo mostrar la imagen");
     fireEvent.click(within(alert).getByRole("button", { name: "Descargar" }));
-    expect(downloads).toEqual(["/api/v1/shares/s1/download?path=b.png"]);
+    await waitFor(() => expect(downloads).toEqual(["/api/v1/shares/s1/download?path=b.png"]));
+  });
+
+  test("«Cargando imagen…» sigue hasta que la foto está decodificada", async () => {
+    setup("/s/s1/?ver=b.png");
+    const dialog = await viewer("b.png");
+    const img = within(dialog).getByRole<HTMLImageElement>("img", { name: "b.png" });
+    Object.defineProperty(img, "naturalWidth", { configurable: true, value: 4000 });
+    Object.defineProperty(img, "naturalHeight", { configurable: true, value: 3000 });
+    let decoded: (() => void) | undefined;
+    img.decode = () => new Promise<void>((resolve) => (decoded = resolve));
+    fireEvent.load(img);
+    expect(within(dialog).getByText("Cargando imagen…")).toBeInTheDocument();
+    await waitFor(() => expect(decoded).toBeDefined());
+    decoded?.();
+    await waitFor(() =>
+      expect(within(dialog).queryByText("Cargando imagen…")).not.toBeInTheDocument(),
+    );
+  });
+
+  describe("foto dañada", () => {
+    /** Canvas de mentira: `alpha(i)` es la opacidad del píxel i de los 16 × 21. */
+    function stubCanvas(alpha: (index: number) => number) {
+      const data = new Uint8ClampedArray(16 * 21 * 4);
+      for (let i = 0; i < 16 * 21; i++) data[i * 4 + 3] = alpha(i);
+      const context = { drawImage: vi.fn(), fillRect: vi.fn(), getImageData: () => ({ data }) };
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
+    }
+    const CONTROL = 16 * 20;
+    /** Falta la mitad de abajo. */
+    const half = (i: number) => (i < 16 * 8 || i >= CONTROL ? 255 : 0);
+    const nothing = (i: number) => (i >= CONTROL ? 255 : 0);
+
+    async function openPhoto(signature: number[], end = [0x12, 0x34]) {
+      const { calls } = setup("/s/s1/?ver=foto.jpg", {
+        "GET /shares/s1/entries": page([file("foto.jpg")]),
+        "GET /shares/s1/preview": (init) => {
+          const { Range } = init.headers as Record<string, string>;
+          return { status: 206, raw: new Uint8Array(Range === "bytes=-2" ? end : signature) };
+        },
+      });
+      const dialog = await viewer("foto.jpg");
+      const img = within(dialog).getByRole("img", { name: "foto.jpg" });
+      Object.defineProperty(img, "naturalWidth", { configurable: true, value: 400 });
+      Object.defineProperty(img, "naturalHeight", { configurable: true, value: 300 });
+      fireEvent.load(img);
+      return { dialog, img, calls };
+    }
+    const JPEG = [0xff, 0xd8, 0xff];
+
+    test("con una parte: se ve y se avisa", async () => {
+      stubCanvas(half);
+      const { dialog, img, calls } = await openPhoto(JPEG);
+      expect(await within(dialog).findByText(/Esta foto está dañada/)).toBeInTheDocument();
+      expect(img).toBeInTheDocument();
+      expect(previewCalls(calls).map((call) => call.headers.Range)).toEqual(["bytes=-2", "bytes=0-2"]);
+    });
+
+    test("si acaba con la marca de fin está entera: no se examina", async () => {
+      stubCanvas(half);
+      const { dialog, calls } = await openPhoto(JPEG, [0xff, 0xd9]);
+      await waitFor(() => expect(previewCalls(calls)).toHaveLength(1));
+      await act(async () => {});
+      expect(previewCalls(calls)).toHaveLength(1);
+      expect(within(dialog).queryByText(/dañada/)).not.toBeInTheDocument();
+    });
+
+    test("sin nada que ver: el aviso ocupa su sitio, con la descarga", async () => {
+      stubCanvas(nothing);
+      const { dialog } = await openPhoto(JPEG);
+      const alert = await within(dialog).findByRole("alert");
+      expect(alert).toHaveTextContent("Esta foto está dañada");
+      expect(within(alert).getByRole("button", { name: "Descargar" })).toBeInTheDocument();
+      expect(within(dialog).queryByRole("img", { name: "foto.jpg" })).not.toBeInTheDocument();
+    });
+
+    test("un PNG transparente llamado .jpg no está dañado", async () => {
+      stubCanvas(half);
+      const { dialog, calls } = await openPhoto([0x89, 0x50, 0x4e]);
+      await waitFor(() => expect(previewCalls(calls)).toHaveLength(2));
+      await act(async () => {});
+      expect(within(dialog).queryByText(/dañada/)).not.toBeInTheDocument();
+    });
+
+    test("si el navegador falsea el canvas, no se afirma nada", () => {
+      stubCanvas(() => 200);
+      const image = new Image();
+      Object.defineProperty(image, "naturalWidth", { value: 4 });
+      Object.defineProperty(image, "naturalHeight", { value: 4 });
+      expect(jpegDamage(image)).toBe("none");
+    });
+  });
+
+  test("si no se puede descargar, lo dice el visor y se olvida al cambiar de archivo", async () => {
+    const downloads = captureDownloads();
+    setup("/s/s1/?ver=b.png", { "HEAD /shares/s1/download": { status: 503 } });
+    const dialog = await viewer("b.png");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Descargar" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("no está disponible");
+    expect(downloads).toEqual([]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Archivo siguiente" }));
+    await viewer("c.svg");
+    await waitFor(() => expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument());
   });
 
   test("nombre inexistente o carpeta → «Este archivo no existe», sin botón Descargar", async () => {
@@ -497,7 +613,7 @@ describe("Visor › ← → en contenido desplazable", () => {
 
 describe("Visor › texto", () => {
   test("muestra el texto en <pre>, sustituye bytes inválidos y ajusta líneas", async () => {
-    const bytes = new Uint8Array([0x68, 0x6f, 0x6c, 0x61, 0xff, 0x0a, 0xc3, 0xb1]);
+    const bytes = new Uint8Array([0x68, 0x6f, 0x6c, 0x61, 0xff, 0x0a, 0xc3, 0xb1, 0xc3, 0xb1]);
     const { calls } = setup("/s/s1/?ver=a.txt", {
       "GET /shares/s1/preview": {
         raw: bytes,
@@ -507,7 +623,7 @@ describe("Visor › texto", () => {
     const dialog = await viewer("a.txt");
     const pre = await within(dialog).findByLabelText("Contenido del archivo");
     expect(pre.tagName).toBe("PRE");
-    expect(pre.textContent).toBe("hola�\nñ");
+    expect(pre.textContent).toBe("hola�\nññ");
     expect(previewCalls(calls)[0]?.params).toEqual({ path: "a.txt" });
 
     // Interruptor (no un botón que solo cambia de color): role="switch" y aria-checked.
@@ -542,7 +658,7 @@ describe("Visor › texto", () => {
       "Demasiado grande para previsualizar (más de 1 MB)",
     );
     fireEvent.click(within(status.parentElement!).getByRole("button", { name: "Descargar" }));
-    expect(downloads).toEqual(["/api/v1/shares/s1/download?path=a.txt"]);
+    await waitFor(() => expect(downloads).toEqual(["/api/v1/shares/s1/download?path=a.txt"]));
   });
 
   test("415: no se puede previsualizar, con descarga", async () => {
@@ -562,7 +678,7 @@ describe("Visor › texto", () => {
     expect(previewCalls(calls)).toEqual([]);
     const header = within(dialog).getAllByRole("button", { name: "Descargar" })[0]!;
     fireEvent.click(header);
-    expect(downloads).toEqual(["/api/v1/shares/s1/download?path=d.zip"]);
+    await waitFor(() => expect(downloads).toEqual(["/api/v1/shares/s1/download?path=d.zip"]));
   });
 });
 
@@ -760,7 +876,7 @@ describe("Visor › PDF", () => {
     const alert = await within(dialog).findByRole("alert");
     expect(alert).toHaveTextContent("protegido con contraseña");
     fireEvent.click(within(alert).getByRole("button", { name: "Descargar" }));
-    expect(downloads).toEqual(["/api/v1/shares/s1/download?path=e.pdf"]);
+    await waitFor(() => expect(downloads).toEqual(["/api/v1/shares/s1/download?path=e.pdf"]));
   });
 
   test("un error al pintar una página muestra el error con descarga", async () => {

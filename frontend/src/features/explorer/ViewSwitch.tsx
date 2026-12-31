@@ -20,13 +20,13 @@ export function ViewSwitch({
     <div
       role="radiogroup"
       aria-label="Vista"
-      className="inline-flex h-11 shrink-0 divide-x divide-line rounded-full border border-line bg-surface"
+      className="inline-flex h-11 shrink-0 divide-x divide-line rounded-sm border border-line bg-surface"
     >
       {VIEWS.map(({ value, label, icon: Icon }) => (
         <label
           key={value}
           title={label}
-          className="relative inline-flex min-w-12 items-center justify-center gap-1.5 px-3 text-muted transition-colors duration-150 first:rounded-l-full last:rounded-r-full hover:text-fg has-[:checked]:bg-selection has-[:checked]:text-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-accent sm:min-w-13 sm:px-3.5"
+          className="relative inline-flex min-w-12 items-center justify-center gap-1.5 px-3 text-muted transition-colors duration-150 first:rounded-l-[calc(var(--radius-sm)-1px)] last:rounded-r-[calc(var(--radius-sm)-1px)] hover:text-fg has-[:checked]:bg-selection has-[:checked]:text-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-accent sm:min-w-13 sm:px-3.5"
         >
           <input
             type="radio"

@@ -7,6 +7,11 @@ const UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
 
 const numberFormat = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
 
+/** Recuento con separador de miles ("10.000"; el español no lo pone en "1000"). */
+export function formatCount(count: number): string {
+  return numberFormat.format(count);
+}
+
 /** Tamaño legible en base 1024 ("1,5 GB"). */
 export function formatBytes(bytes: number): string {
   let value = Math.max(0, bytes);

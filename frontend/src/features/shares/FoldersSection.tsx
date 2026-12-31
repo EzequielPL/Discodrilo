@@ -49,7 +49,7 @@ export function FoldersSection() {
         ) : (
           <ul
             aria-label="Carpetas añadidas"
-            className="divide-y divide-line rounded-md border border-line"
+            className="divide-y divide-line rounded-sm border border-line"
           >
             {shares.data.shares.map((share) => (
               <FolderRow

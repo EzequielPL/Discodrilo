@@ -106,7 +106,7 @@ function TokenList({
   onRevoke: (token: McpToken) => void;
 }) {
   return (
-    <ul className="divide-y divide-line rounded-md border border-line" aria-label="Tokens MCP">
+    <ul className="divide-y divide-line rounded-sm border border-line" aria-label="Tokens MCP">
       {tokens.map((token) => (
         <li key={token.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
           <div className="min-w-0">

@@ -14,7 +14,7 @@ use crate::db::{self, shares as shares_db};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::filesystem::{FsError, FsResult, Location, SharePath, Space};
 use crate::permissions::can_manage_users;
-use crate::search::fold;
+use crate::search::NameKey;
 use crate::AppState;
 
 /// Días que quedan como mínimo para restaurar lo que había en la papelera de una
@@ -128,7 +128,7 @@ pub async fn disks(state: &AppState, principal: &Principal) -> AppResult<Vec<Dis
                 }
             })
             .collect();
-        disks.sort_by_cached_key(|disk| (fold(&disk.name), disk.name.clone()));
+        disks.sort_by_cached_key(|disk| NameKey::new(&disk.name));
         disks
     })
     .await
@@ -181,7 +181,7 @@ fn list_folders(registry: &Registry, mount: &Mount, path: SharePath) -> FsResult
         .into_iter()
         .filter_map(|name| path.child(&name).ok().map(|child| (name, child)))
         .collect();
-    children.sort_by_cached_key(|(name, _)| (fold(name), name.clone()));
+    children.sort_by_cached_key(|(name, _)| NameKey::new(name));
     let truncated = children.len() > MAX_FOLDERS;
     children.truncate(MAX_FOLDERS);
     let folders = children

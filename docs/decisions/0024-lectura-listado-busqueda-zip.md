@@ -68,6 +68,16 @@
     - Sigue sin haber índice: en un share muy grande, lo más profundo puede quedar sin
       mirar, y la interfaz lo dice (ADR 0027 §155).
 
+## Precisión sobre el orden por nombre (2026-12-30)
+16. **Los números, por su valor** (precisa el punto 1): «1, 2, 10» en vez de «1, 10, 2»,
+    como en el explorador de Windows. Vale para el listado (también el desempate de los
+    demás órdenes), los discos y carpetas compartidas (ADR 0027 §68), el selector de
+    carpetas de Ajustes y MCP.
+    - Sigue sin distinguir mayúsculas ni acentos. A igualdad («1» y «01») deciden el
+      texto y el nombre exacto, así que dos nombres distintos nunca empatan.
+    - Sin separadores ni decimales: «1.10» va detrás de «1.9», como en las versiones.
+    - El cursor no cambia de formato.
+
 ## Consecuencias
 - Un share conocido pero no montado responde 503 `SHARE_UNAVAILABLE`.
 - Las pruebas de symlinks y de la carrera de sustitución corren solo en Linux.

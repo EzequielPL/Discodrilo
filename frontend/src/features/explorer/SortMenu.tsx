@@ -51,7 +51,7 @@ export function SortMenu({
         type="button"
         {...buttonProps}
         title={`Ordenar. Ahora: ${text}`}
-        className="inline-flex h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-sm font-medium whitespace-nowrap text-fg hover:bg-selection aria-expanded:bg-selection sm:px-3.5"
+        className="inline-flex h-11 items-center gap-1.5 rounded-sm border border-line bg-surface px-3 text-sm font-medium whitespace-nowrap text-fg hover:bg-selection aria-expanded:bg-selection sm:px-3.5"
       >
         <ArrowDownWideNarrow aria-hidden="true" className="size-4.5 shrink-0 text-muted" />
         <span className="sr-only">Orden: </span>
@@ -63,7 +63,7 @@ export function SortMenu({
           ref={menuRef}
           {...menuProps}
           aria-label="Orden"
-          className="absolute top-full right-0 z-30 mt-1 flex min-w-56 flex-col rounded-md border border-line bg-surface p-1 text-sm shadow-lg"
+          className="absolute top-full right-0 z-30 mt-1 flex min-w-56 flex-col rounded-sm border border-line bg-surface p-1 text-sm shadow-lg"
         >
           {[...COMMON, ...(hasFiles ? FILES_ONLY : [])].map(({ key, order, label }) => {
             const checked = sort.key === key && sort.order === order;

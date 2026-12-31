@@ -201,6 +201,36 @@ export function downloadUrl(shareId: string, path: string): string {
 }
 
 /**
+ * Comprueba que un archivo se puede descargar. El enlace lo sigue el navegador, que ante un
+ * error guarda la respuesta como «download.json» sin que la web se entere (ADR 0027 §158).
+ * `HEAD` no trae cuerpo: el mensaje se pone aquí según el estado.
+ */
+export async function checkDownload(shareId: string, path: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(downloadUrl(shareId, path), {
+      method: "HEAD",
+      credentials: "same-origin",
+    });
+  } catch {
+    throw new NetworkError();
+  }
+  if (response.ok) return;
+  const { status } = response;
+  const [code, message] =
+    status === 401
+      ? ["UNAUTHENTICATED", "La sesión ha caducado."]
+      : status === 403
+        ? ["FORBIDDEN", "Ya no tienes permiso para descargar este archivo."]
+        : status === 404
+          ? ["NOT_FOUND", "Este archivo ya no está: se ha movido, renombrado o eliminado."]
+          : status === 503
+            ? ["SHARE_UNAVAILABLE", "Esta carpeta compartida no está disponible ahora mismo."]
+            : ["INTERNAL", "No se pudo descargar el archivo. Inténtalo de nuevo."];
+  throw new ApiError(status, code, message);
+}
+
+/**
  * URL del visor (ADR 0027): mismo control de acceso que la descarga, pero
  * `inline` y solo para los tipos previsualizables. Se usa en `<img>` y en pdf.js.
  */

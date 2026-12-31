@@ -75,7 +75,7 @@ export function EntryMenu({ entry, selected, canEdit, onAction, onClose }: Entry
         role="menu"
         aria-labelledby={titleId}
         onKeyDown={(event) => menuKeyDown(event, onClose)}
-        className="relative w-full rounded-t-lg border-t border-line bg-surface p-2 pb-4"
+        className="relative w-full rounded-t-sm border-t border-line bg-surface p-2 pb-4"
       >
         <p id={titleId} className="truncate px-3 py-2 text-sm font-semibold">
           {entry.name}

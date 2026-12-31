@@ -222,7 +222,7 @@ function UserActions({ user, lastAdmin, onDelete }: UserActionsProps) {
           ref={menuRef}
           {...menuProps}
           aria-label={label}
-          className="absolute top-full right-0 z-10 mt-1 flex w-60 flex-col rounded-md border border-line bg-surface p-1 text-sm shadow-lg"
+          className="absolute top-full right-0 z-10 mt-1 flex w-60 flex-col rounded-sm border border-line bg-surface p-1 text-sm shadow-lg"
         >
           <Link
             to={userHref(user)}
@@ -266,7 +266,7 @@ function UsersCards({ users, access, onDelete }: UsersListProps) {
   return (
     <ul
       aria-label="Usuarios"
-      className="divide-y divide-line rounded-lg border border-line bg-surface"
+      className="divide-y divide-line rounded-sm border border-line bg-surface"
     >
       {users.map((user) => (
         <li key={user.id} className="flex items-start gap-3 py-3 pr-2 pl-4">
@@ -294,7 +294,7 @@ function UsersGrid({ users, access, onDelete }: UsersListProps) {
   return (
     // Sin desplazamiento propio: recortaría el menú de las últimas filas. Los nombres
     // largos se parten.
-    <div className="rounded-lg border border-line bg-surface">
+    <div className="rounded-sm border border-line bg-surface">
       <table className="w-full text-left text-sm wrap-anywhere">
         <caption className="sr-only">Usuarios</caption>
         <thead className="border-b border-line text-muted">

@@ -143,7 +143,7 @@ export function SearchPanel({ shares, current, folder, onClose }: SearchPanelPro
       onClick={(event) => {
         if (pressedOutside.current && event.target === event.currentTarget) onClose();
       }}
-      className="mx-auto mb-auto mt-2 max-h-none w-[calc(100%-1rem)] max-w-2xl overflow-hidden rounded-[1.75rem] bg-surface/95 p-0 text-fg shadow-2xl backdrop-blur-xl transition-[opacity,translate] duration-150 ease-out backdrop:bg-black/40 starting:-translate-y-2 starting:opacity-0 sm:mt-[12vh]"
+      className="mx-auto mb-auto mt-2 max-h-none w-[calc(100%-1rem)] max-w-2xl overflow-hidden rounded-sm bg-surface/95 p-0 text-fg shadow-2xl backdrop-blur-xl transition-[opacity,translate] duration-150 ease-out backdrop:bg-black/40 starting:-translate-y-2 starting:opacity-0 sm:mt-[12vh]"
     >
       <div className="flex max-h-[calc(100dvh-1rem)] flex-col sm:max-h-[70vh]">
         <form
@@ -169,7 +169,7 @@ export function SearchPanel({ shares, current, folder, onClose }: SearchPanelPro
             type="button"
             onClick={text ? clearText : onClose}
             aria-label={text ? "Borrar búsqueda" : "Cerrar buscador"}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-150 hover:bg-selection hover:text-fg sm:size-10"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-muted transition-colors duration-150 hover:bg-selection hover:text-fg sm:size-10"
           >
             <X aria-hidden="true" className="size-4" />
           </button>
@@ -199,13 +199,13 @@ export function SearchPanel({ shares, current, folder, onClose }: SearchPanelPro
               {recent.map((item) => (
                 <li
                   key={`${item.shareId ?? ""}/${item.query}`}
-                  className="group flex items-center rounded-full focus-within:bg-selection hover:bg-selection"
+                  className="group flex items-center rounded-sm focus-within:bg-selection hover:bg-selection"
                 >
                   <button
                     type="button"
                     data-search-item
                     onClick={() => repeat(item)}
-                    className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-full pl-3 text-left text-sm -outline-offset-2"
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-sm pl-3 text-left text-sm -outline-offset-2"
                   >
                     <History aria-hidden="true" className="size-5 shrink-0 text-muted" />
                     <span className="truncate">{item.query}</span>
@@ -224,7 +224,7 @@ export function SearchPanel({ shares, current, folder, onClose }: SearchPanelPro
                     }}
                     aria-label={`Quitar «${item.query}» del historial`}
                     title="Quitar del historial"
-                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted -outline-offset-2 hover:text-fg sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-muted -outline-offset-2 hover:text-fg sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
                   >
                     <X aria-hidden="true" className="size-4" />
                   </button>
@@ -237,7 +237,7 @@ export function SearchPanel({ shares, current, folder, onClose }: SearchPanelPro
                 history.clear(current?.id);
                 inputRef.current?.focus();
               }}
-              className="ml-1 mt-1 inline-flex min-h-11 items-center rounded-full px-3 text-xs text-muted -outline-offset-2 hover:text-fg sm:min-h-9"
+              className="ml-1 mt-1 inline-flex min-h-11 items-center rounded-sm px-3 text-xs text-muted -outline-offset-2 hover:text-fg sm:min-h-9"
             >
               Borrar historial
             </button>
@@ -279,7 +279,7 @@ function ShareChoice({
       {[{ id: null, name: "Todas" }, ...shares].map((share) => (
         <label
           key={share.id ?? ""}
-          className="relative inline-flex min-h-11 shrink-0 items-center rounded-full bg-sidebar px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-selection has-[:checked]:bg-accent has-[:checked]:text-on-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent sm:min-h-8"
+          className="relative inline-flex min-h-11 shrink-0 items-center rounded-sm bg-sidebar px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-selection has-[:checked]:bg-accent has-[:checked]:text-on-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent sm:min-h-8"
         >
           <input
             type="radio"

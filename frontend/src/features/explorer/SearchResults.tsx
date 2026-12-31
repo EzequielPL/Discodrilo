@@ -15,7 +15,7 @@ import { withoutRepeated } from "./searchDedupe";
 import { searchQuery } from "./searchQuery";
 
 const RESULT =
-  "flex min-h-row w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm -outline-offset-2";
+  "flex min-h-row w-full items-center gap-3 rounded-sm px-3 py-2 text-left text-sm -outline-offset-2";
 const RESULT_HOVER = "hover:bg-selection focus-visible:bg-selection";
 
 /** Al buscar en varias carpetas, los que se ven de cada una: así la siguiente queda cerca. */
@@ -275,7 +275,7 @@ function ShareResults({
           type="button"
           data-search-item
           onClick={() => onNarrow(share.id)}
-          className="inline-flex min-h-11 max-w-full items-center self-start rounded-full px-3 text-left text-sm font-medium text-accent -outline-offset-2 hover:bg-selection sm:min-h-9"
+          className="inline-flex min-h-11 max-w-full items-center self-start rounded-sm px-3 text-left text-sm font-medium text-accent -outline-offset-2 hover:bg-selection sm:min-h-9"
         >
           <span className="truncate">
             {/* Los que se verán allí: también los que aquí salen en otra. */}
@@ -311,7 +311,7 @@ export function Highlighted({ text, query }: { text: string; query: string }) {
     parts.push(
       // `display: inline` explícito: algunos cálculos del nombre accesible (jsdom)
       // separan con un espacio lo que no consta como en línea («inform e»).
-      <mark key={start} style={{ display: "inline" }} className="rounded-xs bg-accent/30 text-fg">
+      <mark key={start} style={{ display: "inline" }} className="rounded-sm bg-accent/30 text-fg">
         {text.slice(start, end)}
       </mark>,
     );

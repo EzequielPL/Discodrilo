@@ -36,7 +36,7 @@ export function DisksSection() {
         ) : (
           <ul
             aria-label="Discos montados"
-            className="divide-y divide-line rounded-md border border-line"
+            className="divide-y divide-line rounded-sm border border-line"
           >
             {list.map((disk) => (
               <DiskRow key={disk.mount} disk={disk} />

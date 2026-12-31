@@ -892,7 +892,8 @@ describe("Subir › panel", () => {
     create(upload, "up1");
     succeed(upload);
     expect(await panel().findByText("Completada")).toBeInTheDocument();
-    expect(unload()).toBe(false);
+    // El aviso se retira en un efecto, un instante después de pintarse el texto.
+    await waitFor(() => expect(unload()).toBe(false));
   });
 });
 

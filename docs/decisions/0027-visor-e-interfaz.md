@@ -30,7 +30,7 @@
 5. **PDF** (páginas continuas desde §63): `pdfjs-dist` (versión reciente, worker local, cargado bajo demanda),
    con `isEvalSupported: false`, `enableScripting: false` y sin formularios
    interactivos; se renderiza en `<canvas>` página a página.
-6. **Texto**: la interfaz lo decodifica como UTF-8 sustituyendo bytes inválidos y lo
+6. **Texto** (codificaciones, §156): la interfaz lo decodifica como UTF-8 sustituyendo bytes inválidos y lo
    muestra en `<pre>` sin resaltado; más de 1 MiB → aviso y descarga.
 7. **Navegación**: el archivo abierto va en la URL (`?ver=<nombre>`); Atrás cierra el
    visor. Anterior/siguiente recorre los archivos (no carpetas) de la carpeta
@@ -570,7 +570,7 @@ frontend, sin cambios de API; sustituyen lo que se indica):
       carpeta.» (usuario). Solo cuando la lista ha llegado, no mientras carga ni
       si falla.
     - En móvil no cambia nada: las carpetas no están en la franja (§64).
-68. **Orden de las carpetas compartidas**: por nombre sin distinguir mayúsculas
+68. **Orden de las carpetas compartidas** (los números, por su valor: ADR 0024 §16): por nombre sin distinguir mayúsculas
     ni acentos y, a igualdad, por el nombre exacto, como el explorador al
     ordenar por nombre. Lo aplica el servidor (`GET /shares`, `GET
     /admin/shares` y `list_shares` de MCP), así que el menú, el Inicio y la
@@ -1355,3 +1355,69 @@ archivos siguen siempre en tabla y «Vista» solo cambia las carpetas (§109).
        carpeta más cercana y busca desde ahí.» «Afina la búsqueda» no ayudaba: escribir más
        no hace que mire más carpetas.
      - Sin nada: «“…” no ha aparecido todavía», con el mismo consejo y sin repetir el aviso.
+
+## Precisiones (2026-12-30, prueba de uso diario)
+156. **Los textos de Windows se leen** (cambia §6): «Canción» salía «Canci�n» y un CSV
+     guardado como «Texto Unicode», ilegible.
+     - UTF-16 si empieza por su BOM; si no, UTF-8 y, si no es válido, Windows-1252. Lo que es
+       sobre todo UTF-8 con algún byte dañado sigue siendo UTF-8, con «�» en ese byte.
+     - Lo decide la interfaz con los bytes que ya recibe; el archivo y la API no cambian. En
+       MCP, el mismo criterio (ADR 0028 §18).
+     - Otras codificaciones antiguas (cirílico, griego) no se distinguen de Windows-1252 y
+       siguen viéndose mal.
+157. **La selección dice de cuántos es**: en una carpeta de 10.000 archivos, Ctrl+A o la
+     casilla de la cabecera marcaban los 500 cargados y parecía que estaban todos.
+     - Con parte de la carpeta sin cargar: «500 de 10.000 seleccionados» (en móvil, «de
+       10.000» bajo el número) y la casilla a medias, no marcada. Volver a pulsarla los quita.
+     - Con un solo elemento no se dice: no se confunde con toda la carpeta.
+     - La barra es más larga, así que sus etiquetas pasan antes a solo el icono (55rem).
+     - Marcar toda la carpeta exigiría operar por tandas (el servidor admite 1000 elementos)
+       y decidir qué pasa si una falla: queda para otra versión.
+     - Los recuentos llevan separador de miles.
+158. **Descargar avisa si no se puede**: el enlace lo sigue el navegador, y con el archivo ya
+     borrado o la sesión caducada guardaba el error como `download.json` sin que la web
+     dijera nada.
+     - Antes de descargar un archivo suelto se pregunta con `HEAD` si sigue ahí. El ZIP ya lo
+       comprueba al prepararse.
+     - Si ya no está, lo dice un aviso y se actualiza la lista; sin sesión, lleva a iniciarla;
+       sin permiso, sin conexión o con la carpeta no disponible, dice el motivo.
+     - Con el visor abierto lo dice el propio visor: un aviso emergente quedaría detrás.
+     - Si se borra entre la pregunta y la descarga, aún puede fallar como antes.
+159. **Fotos dañadas y lentas**: una foto cortada se quedaba en blanco sin explicación, porque
+     el navegador la da por buena.
+     - Lo que falta queda transparente y un JPEG no tiene transparencia: se busca en la imagen
+       reducida y en sus bordes. Si se ve una parte, se muestra con el aviso «Esta foto está
+       dañada»; si no se ve nada, el aviso ocupa su sitio.
+     - Solo se busca si al archivo le falta la marca de fin de los JPEG (sus dos últimos
+       bytes) y empieza como uno: hay PNG con extensión `.jpg`. Mirarlo siempre retrasaba
+       cada foto unos 150 ms. En un PNG cortado no se puede saber, y un
+       JPEG progresivo cortado se ve entero pero borroso: no se avisa.
+     - Si el navegador falsea lo leído del canvas por privacidad, no se dice nada.
+     - «Cargando imagen…» sigue detrás hasta que está decodificada; antes se quitaba al
+       terminar la descarga y una foto grande dejaba la pantalla vacía. Solo
+       con más de 4 megapíxeles y sin retrasar lo que ya se ve.
+160. **La web, comprimida**: la primera visita bajaba 913 KB.
+     - La compilación del frontend deja junto a cada HTML, CSS, JavaScript y SVG su versión
+       `.gz` y el binario embebe las dos. El servidor elige según `Accept-Encoding` y añade
+       `Vary`; no comprime nada en marcha ni necesita dependencias.
+     - Sin Brotli: los navegadores solo lo piden con HTTPS y lo normal aquí es HTTP.
+     - Ni la API ni los archivos del usuario se comprimen.
+161. **El menú lateral se expande, no se redibuja** (complementa §87): al desplegarlo, los
+     iconos desaparecían y todo entraba desde la izquierda.
+     - Al pasar el foco al botón de contraer, aún tapado, el navegador desplazaba la columna
+       para enseñarlo. Ahora recibe el foco sin desplazar.
+     - Mientras cambia de ancho, el contenido es el de desplegado y ya mide lo que medirá: la
+       columna lo descubre o lo tapa, sin cortar nombres ni mover iconos.
+     - Al contraer, los textos siguen hasta el final; entonces quedan solo los iconos y la
+       campana sube encima del usuario.
+     - Con movimiento reducido, el cambio sigue siendo inmediato.
+162. **Una sola esquina, 8 px** (cambia los radios de §50, §93, §103 y §110): convivían
+     2, 4, 8, 10, 12, 28 px y píldoras, sin regla que dijera cuál tocaba.
+     - Botones, campos, etiquetas, filas, tarjetas, listas, menús, ventanas, avisos y el
+       buscador usan `rounded-sm` (0,5rem; crece con la escala de escritorio). «Orden»,
+       «Vista» y los filtros de la papelera dejan de ser píldoras.
+     - Siguen redondos el usuario, los contadores, los interruptores, las barras de progreso y
+       de espacio, el botón de subir y el cocodrilo de subidas.
+     - Las casillas siguen en 4 px: con 8 serían un círculo y parecerían botones de opción.
+     - El tema quita los demás radios de Tailwind y `radius.test.ts` falla si un componente
+       usa otro o si aparece algo redondo fuera de esa lista.

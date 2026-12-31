@@ -8,7 +8,7 @@ asistente como Claude trabaje con tus archivos **con tus permisos**.
 
 Pensado para un servidor doméstico que también sirve Plex o Jellyfin: lee el
 disco directamente (sin índice ni copia) y crea los archivos con el usuario,
-grupo y máscara que elijas. Una sola imagen Docker (`amd64` y `arm64`, unos 19 MB descomprimida y unos 8,5 MB de descarga),
+grupo y máscara que elijas. Una sola imagen Docker (`amd64` y `arm64`, unos 22 MB descomprimida y unos 10 MB de descarga),
 un solo proceso, sin base de datos externa. Interfaz en español, con tema claro
 y oscuro según el sistema y usable en el móvil.
 
@@ -437,7 +437,7 @@ la IP o el nombre de Tailscale), `mcp-remote` la rechaza salvo que añadas
 | `list_dir` | Contenido de una carpeta, paginado y ordenable. |
 | `search` | Busca por nombre dentro de un share (hasta 200 resultados). |
 | `get_info` | Metadatos de un archivo o carpeta. |
-| `read_file` | Texto UTF-8 o texto extraído de un PDF (sin OCR); archivos de hasta 1 MB. |
+| `read_file` | Texto (también el de Windows: UTF-16 o Windows-1252) o texto extraído de un PDF (sin OCR); archivos de hasta 1 MB. |
 | `create_folder` | Crea una carpeta. |
 | `rename` | Renombra un archivo o carpeta. |
 | `move` | Mueve a otra carpeta del mismo share. |

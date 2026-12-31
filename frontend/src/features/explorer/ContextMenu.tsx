@@ -185,7 +185,7 @@ export function ContextMenu({ label, heading, groups, anchor, offset, onClose }:
       onContextMenu={(event) => event.preventDefault()}
       // Entrada breve (solo opacidad y escala, desde la esquina del puntero); sin
       // movimiento si el sistema lo pide (regla global de index.css).
-      className="fixed z-40 flex min-w-56 max-w-80 flex-col rounded-lg border border-line bg-surface p-1 text-sm shadow-lg transition-[opacity,scale] duration-150 ease-out starting:scale-95 starting:opacity-0"
+      className="fixed z-40 flex min-w-56 max-w-80 flex-col rounded-sm border border-line bg-surface p-1 text-sm shadow-lg transition-[opacity,scale] duration-150 ease-out starting:scale-95 starting:opacity-0"
     >
       {heading && (
         <p aria-hidden="true" className="truncate px-3 pt-1.5 pb-1 text-xs font-medium text-muted">

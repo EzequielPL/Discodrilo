@@ -1,7 +1,7 @@
 # Sistema visual
 Forest (solicitado para este paquete): fondo #101713, sidebar #19231D, superficie #1B2820, borde #2A382F, texto #E5EEE8, secundario #91A498, acento #5FC490, activo #4CAF7D (antes #4ADE80 y #22C55E, ADR 0027 §78). Clean (selección anterior, es el tema claro): fondo #F8FAF9, superficie #FFFFFF, borde #DCE7DF, texto #192C23, secundario #64796D, primario #168653, selección #E7F5ED.
 
-Geist, fallback system-ui; Lucide (tipos de archivo, Material Icons Sharp, §90); sidebar 240px (contraído 64px), header 64px, filas 48px (a escala 1; en escritorio crecen con la escala, ver Tipografía), espaciado 4/8px, radios 8–12px, transiciones 120–180ms con reduced motion. El tema sigue al sistema, sin selector manual. Logo SVG completo (símbolo y nombre en un solo dibujo) y símbolo suelto. Contraste y accesibilidad deben verificarse. Estados no dependen solo del color; foco visible, teclado, etiquetas accesibles. Evitar blur y animaciones pesadas. Virtualizar listados grandes.
+Geist, fallback system-ui; Lucide (tipos de archivo, Material Icons Sharp, §90); sidebar 240px (contraído 64px), header 64px, filas 48px (a escala 1; en escritorio crecen con la escala, ver Tipografía), espaciado 4/8px, esquinas de 8px (una sola medida, §162), transiciones 120–180ms con reduced motion. El tema sigue al sistema, sin selector manual. Logo SVG completo (símbolo y nombre en un solo dibujo) y símbolo suelto. Contraste y accesibilidad deben verificarse. Estados no dependen solo del color; foco visible, teclado, etiquetas accesibles. Evitar blur y animaciones pesadas. Virtualizar listados grandes.
 
 ## Tokens implementados
 
@@ -105,11 +105,11 @@ sistema, como exige §6.
 - **Login y bienvenida** (ADR 0027 §28): pantalla dividida desde `lg`; el panel
   derecho usa `selection` y la ilustración SVG en línea solo tokens (`surface`,
   `sidebar`, `line`, `control`, `accent`, `on-accent`, `selection`), así que se
-  adapta sola a claro y oscuro. Radios del sistema (sin botones de píldora).
+  adapta sola a claro y oscuro. Esquinas del sistema (§162).
 - **Estados vacíos y de error** (`EmptyState`/`ErrorState`, ADR 0027 §29–30): icono
   `accent` sobre `selection` (no texto: 4.97 claro / 6.13 oscuro ≥ 3:1) o `danger`
   sobre `danger-soft` (5.53–6.58); título `fg` y texto `muted` sobre `surface`
-  (ver tabla). Círculo de 48 px en móvil y 64 px desde `sm`.
+  (ver tabla). Cuadro de 48 px en móvil y 64 px desde `sm`, con la esquina del sistema.
 - **Aviso informativo** (`Alert tone="info"`): `fg` sobre `selection` (13.10 / 11.10),
   icono `accent` sobre `selection`, sin borde (ADR 0027 §86). Cada tono lleva icono
   propio, así que el estado no depende del color.
@@ -127,8 +127,9 @@ sistema, como exige §6.
   anterior desde `sm`). Las entradas del menú principal, 44 px en la franja móvil y
   40 px desde `md`. Para un control de 44 px también en escritorio (login), usar
   `h-11`, no otro `min-h-*`, que chocaría con `sm:min-h-10`.
-- **Insignias** (`Badge`, ADR 0027 §38): fondo suave por tono, borde decorativo e
-  icono opcional (`icon`, Lucide, `aria-hidden`). Neutro: `muted` sobre `surface`
+- **Insignias** (`Badge`, ADR 0027 §38): fondo suave por tono, borde decorativo, en una
+  sola línea (si no caben junto al nombre, bajan enteras) e icono opcional (`icon`, Lucide,
+  `aria-hidden`). Neutro: `muted` sobre `surface`
   (5.88 / 5.81); acento: `accent` sobre `selection` (4.97 / 6.13); aviso: `warning`
   sobre `warning-soft` (≥ 5.37 / ≥ 7.22). Permiso: «Solo ver» neutro con ojo, «Edición»
   acento con lápiz, «Solo lectura» con candado (aviso si el permiso es `editar`);
@@ -141,15 +142,15 @@ sistema, como exige §6.
 - **Botones** (ADR 0027 §45; pesos revisados en §76, ver más abajo): todos en `font-semibold`; `secondary` con fondo
   `sidebar` y borde `line` (`fg` sobre `sidebar`: 13.10–14.73 / ≥ 11).
 - **Carpeta vacía con `editar`** (§44): zona de soltar `border-2 border-dashed
-  border-line rounded-lg` que llega al pie de la ventana en escritorio; ilustración
+  border-line rounded-sm` que llega al pie de la ventana en escritorio; ilustración
   SVG solo con tokens (`selection`, `surface`, `sidebar`, `line`, `control`,
   `accent`), `aria-hidden`; enlace «Subir ▾» `accent` subrayado (5.33 / 8.48 sobre
   `bg`). En móvil, sin borde.
 - **Barra superior** (§93 y §115): solo en móvil, con la marca, la lupa, Notificaciones
   (admin) y el usuario.
-- **Buscador** (§93): lupa `ghost` redonda (44 px en móvil, 2,5rem en escritorio) que
+- **Buscador** (§93): lupa `ghost` (44 px en móvil, 2,5rem en escritorio) que
   abre un `<dialog>` flotante de hasta `max-w-2xl`: `bg-surface/95` con desenfoque,
-  esquinas de 1,75rem, `shadow-2xl` y sin borde ni separadores. Lupa en `accent`;
+  `rounded-sm`, `shadow-2xl` y sin borde ni separadores. Lupa en `accent`;
   recientes con `History` en `muted` y filas redondeadas `hover:bg-selection`. El campo
   no lleva contorno de foco (es el único de la barra y se ve el cursor); lo demás, sí.
   En todas las carpetas, cada grupo lleva su nombre en `text-sm font-semibold` y, si
@@ -165,23 +166,23 @@ sistema, como exige §6.
 
 - **Escala de escritorio** (ADR 0027 §50): ver «Escala por breakpoint» en
   Tipografía. Tokens de medida en rem: `sidebar` 15rem, `header` 4rem, `row` 3rem,
-  radios `sm`/`md`/`lg` 0.5/0.625/0.75rem.
+  esquina `sm` 0.5rem, la única (§162).
 - **Patrón del Inicio** (§51; franja y cuadrado en `accent` retirados en §73 y §75, ver más abajo): franja de bienvenida (`surface`, borde `line`,
-  `rounded-lg`, `p-4 sm:p-6`) con `FolderIllustration` (`aria-hidden`, oculta por
+  `rounded-sm`, `p-4 sm:p-6`) con `FolderIllustration` (`aria-hidden`, oculta por
   debajo de `sm`), `h1` «Hola, <usuario>» `text-2xl` en negrita y cifras en
   `<dl>` (cifra `text-2xl font-semibold tabular-nums` encima, etiqueta `text-sm
   muted` debajo; `flex-wrap`, así que en móvil saltan de línea). Debajo, mosaico
   `grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4`
   alineado a la izquierda; tarjeta `surface`/`line` con borde `accent` al pasar o
   con foco dentro y el enlace del nombre cubriendo toda la tarjeta. Cuadrado de
-  icono `size-12 rounded-md`: `accent` sobre `selection` (4.97 / 6.13) si se puede
+  icono `size-12 rounded-sm`: `accent` sobre `selection` (4.97 / 6.13) si se puede
   escribir, `muted` sobre `sidebar` (AA, fase 5) si solo ver o montaje `ro`
   (decorativo en ambos casos: el permiso lo dice la insignia).
 
 ## Precisiones (2026-12-13, bloque 8)
 
 - **Ayuda en el Inicio** (ADR 0027 §52): el ejemplo de montaje va en un bloque
-  `bg-sidebar` con borde `line`, `rounded-md` y texto `fg` en Geist Mono (`fg` sobre
+  `bg-sidebar` con borde `line`, `rounded-sm` y texto `fg` en Geist Mono (`fg` sobre
   `sidebar`: 13.10–14.73 / ≥ 11); la línea «¿Más carpetas?» del admin es texto
   `text-sm text-muted` sobre `bg` (5.60 / 6.90), no un aviso. Desde la 1.2.0 el Inicio
   vacío ofrece «Añadir carpeta» en lugar del ejemplo (ADR 0027 §99).
@@ -299,7 +300,7 @@ sistema, como exige §6.
   sobre `line` y flecha `accent`; colores propios solo para el dibujo (`--croc-*` en
   `index.css`). Al terminar, círculo `accent` con ✓ `surface`. Se anima con
   `transform` y `opacity`, salvo el anillo (`stroke-dashoffset`, 220 ms).
-- **Transferencias** (§91): listas `surface` con borde `line`, `rounded-lg` y
+- **Transferencias** (§91): listas `surface` con borde `line`, `rounded-sm` y
   `divide-y`. Resultado con icono y texto, no solo color: «Completada» (`accent`,
   `CircleCheck`), «Cancelada» (`muted`, `CircleX`), «Sin terminar» (`warning`,
   `TriangleAlert`).
@@ -315,11 +316,11 @@ sistema, como exige §6.
 - **Tema oscuro** (§78): `accent` #5FC490, `accent-strong` #4CAF7D, `danger`
   #EF8B80, `warning` #E2B45A (ratios en «Contraste verificado»). Borde de las
   insignias `accent` y `warning` al 30 %.
-- **Movimiento** (§79): salvo el ancho del menú lateral (150 ms, §87), solo se
+- **Movimiento** (§79): salvo el ancho del menú lateral (150 ms, §87; su contenido no se recoloca, §161), solo se
   animan `transform` y `opacity` (barra de progreso
   con `scaleX`, botón flotante con `translate`); los botones bajan 1 px al
   pulsarlos. `::selection` con el acento al 30 % y `scrollbar-color` con `control` (en el menú lateral, §122, y en el explorador, §152, `scrollbar-quiet`).
-- **Menú contextual** (§80): panel `surface`, borde `line`, `rounded-lg`, `p-1` y
+- **Menú contextual** (§80): panel `surface`, borde `line`, `rounded-sm`, `p-1` y
   `shadow-lg`; opciones de 36 px (`min-h-9`, solo puntero) con icono `muted`,
   texto `fg` y atajo a la derecha en `kbd` monoespaciada `muted`; grupos
   separados por una línea `line`; Eliminar en `danger` con fondo `danger-soft` y
@@ -329,11 +330,11 @@ sistema, como exige §6.
 
 ## Precisiones (2026-12-24, avisos y Notificaciones)
 
-- **Avisos (toasts)** (ADR 0027 §96; con acción, §113): `surface`, borde `line`, `rounded-md`, `shadow-lg`,
+- **Avisos (toasts)** (ADR 0027 §96; con acción, §113): `surface`, borde `line`, `rounded-sm`, `shadow-lg`,
   22rem de ancho desde `sm`. Icono de tono (`accent` o `danger`), texto `fg` y, abajo, una
   barra de 4 px del mismo color sobre `line` que se vacía con `scaleX`. Nunca una franja
   de color a un lado. Entran y salen en 200 ms (`translate` y `opacity`).
-- **Panel de Notificaciones** (se abre desde el pie del menú, §115): `surface`, borde `line`, `rounded-lg`, `shadow-lg`, 22rem, a
+- **Panel de Notificaciones** (se abre desde el pie del menú, §115): `surface`, borde `line`, `rounded-sm`, `shadow-lg`, 22rem, a
   8 px del menú lateral; en móvil, bajo la cabecera a todo el ancho. Contador como el de
   Transferencias (`on-accent` sobre `accent`).
 - **Interruptor** de Ajustes: el mismo que «Ajustar líneas» del visor.
@@ -348,7 +349,7 @@ Sin colores nuevos: se usan los tokens de arriba.
   listas y `size-4` en los selectores (`ShareIcon`). La carpeta usa siempre el
   relleno de `FileIcon`, también en el menú (`size-4`) y en Inicio (`size-6`) (§137). En el
   menú, `accent` si es la abierta.
-- **Tarjeta de disco** (§100): `surface`, borde `line`, `rounded-lg`, desde 21rem de ancho.
+- **Tarjeta de disco** (§100): `surface`, borde `line`, `rounded-sm`, desde 21rem de ancho.
   `HardDrive` de 56 px con trazo 1.25 a la izquierda; nombre `font-semibold` e insignia en
   una línea; barra de 16 px (`rounded-sm`, `accent` sobre `line`); cifras `text-sm
   text-muted`. Casi lleno: barra y texto en `danger`. La barra es decorativa: lo dicen las
@@ -358,7 +359,7 @@ Sin colores nuevos: se usan los tokens de arriba.
   dos, §130), entero en el `title`, y fecha `text-xs text-muted`. Seleccionada: borde `accent` sobre `selection`.
 - **Marca de selección** (§103): círculo `accent` de 20 px con ✓ `surface`, en el sitio del
   icono de la carpeta. A los lectores de pantalla se lo dice `aria-selected`.
-- **Control «Vista»** (§103): píldora de 44 px con dos opciones unidas, `surface` con borde
+- **Control «Vista»** (§103): 44 px de alto, `rounded-sm`, con dos opciones unidas, `surface` con borde
   `line`; la activa, `selection` con texto `accent` y un ✓. Solo si hay subcarpetas (§131).
 
 ## Precisiones (2026-12-27, pulido)
@@ -368,7 +369,7 @@ Sin colores nuevos.
 - **Poco espacio** (ADR 0027 §104): en la tarjeta de carpeta, «Poco espacio: N libres» en
   `danger` y `font-semibold`; en «Discos» de Ajustes, barra y «Casi lleno» en `danger`.
 - **Tabla de archivos** (§107): 41rem de ancho mínimo; en una caja más estrecha, 29rem y
-  sin «Tipo». Si hay carpetas, borde inferior `line` con `rounded-lg` pegado al fondo de la
+  sin «Tipo». Si hay carpetas, borde inferior `line` con `rounded-sm` pegado al fondo de la
   vista mientras queden filas por debajo.
 - **Tabla de carpetas**, en Lista (§109): el mismo marco, filas y borde inferior; solo
   «Nombre» y «Modificado» (10rem, como en la de archivos), sin casillas.
@@ -380,12 +381,12 @@ Sin colores nuevos.
 
 - **Barra de secciones en móvil** (ADR 0027 §114): al pie, `surface` con borde superior
   `line` y 3,75rem de alto, que publica `--nav-space` (0 en escritorio) para lo que flota.
-  Icono `size-5` y nombre debajo a 0,6875rem. Activo: icono en píldora `selection`, texto
+  Icono `size-5` y nombre debajo a 0,6875rem. Activo: icono sobre `selection`, texto
   `accent` y `font-semibold`. Contador `on-accent` sobre `accent` en la esquina del icono.
-- **Botón de orden** (§110): píldora de 44 px como «Vista», a su izquierda; por debajo de 52rem de
+- **Botón de orden** (§110): 44 px de alto como «Vista», a su izquierda; por debajo de 52rem de
   barra, solo el icono. Menú como el contextual (§80), con ✓ en la opción activa.
 - **Barra de cambios sin guardar** (§112): `sticky` al pie de la página, `surface`, borde
-  `line`, `rounded-lg` y `shadow-lg`, con `TriangleAlert` en `warning`. La fila cambiada
+  `line`, `rounded-sm` y `shadow-lg`, con `TriangleAlert` en `warning`. La fila cambiada
   lleva fondo `warning-soft` y «Antes: …» en `text-xs font-medium text-warning`.
 - **Aviso con acción** (§113): el botón va debajo del texto, en `accent`; 44 px en móvil.
 - **Campo de búsqueda de Inicio** (§115): es un botón con aspecto de campo: 44 px, hasta

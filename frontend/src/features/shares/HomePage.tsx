@@ -103,14 +103,14 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 const CARD =
-  "relative flex h-full rounded-lg border border-line bg-surface transition-colors duration-150 hover:border-accent focus-within:border-accent";
+  "relative flex h-full rounded-sm border border-line bg-surface transition-colors duration-150 hover:border-accent focus-within:border-accent";
 
 // Cada tarjeta abre el explorador en la raíz del share; el enlace cubre toda la tarjeta.
 function CardLink({ share }: { share: Share }) {
   return (
     <Link
       to={explorerHref(share.id)}
-      className="after:absolute after:inset-0 after:rounded-lg after:content-[''] hover:text-accent"
+      className="after:absolute after:inset-0 after:rounded-sm after:content-[''] hover:text-accent"
     >
       {share.name}
     </Link>
@@ -177,7 +177,7 @@ function FolderCard({ share }: { share: Share }) {
       {/* Neutro siempre: si no se puede editar, lo dice la insignia (ADR 0027 §73 y §115). */}
       <span
         aria-hidden="true"
-        className="flex size-12 shrink-0 items-center justify-center rounded-md bg-sidebar text-muted"
+        className="flex size-12 shrink-0 items-center justify-center rounded-sm bg-sidebar text-muted"
       >
         <ShareIcon kind={share.kind} className="size-6" />
       </span>

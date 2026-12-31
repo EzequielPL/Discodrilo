@@ -13,8 +13,8 @@
    de sesión, solo Bearer; no requiere CSRF. Cuerpo máximo 16 MiB.
 3. **`read_file`**: texto = UTF-8 válido (con o sin BOM) y sin bytes NUL; PDF = firma
    `%PDF-` en el contenido (no la extensión), extraído en un subproceso (ADR 0029); lo
-   demás → `UNSUPPORTED_FILE_TYPE` («archivo binario»). Sin detección de otras
-   codificaciones. 1 MB de entrada y de salida (ADR 0009).
+   demás → `UNSUPPORTED_FILE_TYPE` («archivo binario»). Otras codificaciones, en §18.
+   1 MB de entrada y de salida (ADR 0009).
 4. **`write_file`**: la carpeta padre debe existir (`NOT_FOUND`); nombres excluidos u
    ocultos → `INVALID_INPUT` (como las subidas, ADR 0026); staging en
    `.discodrilo/uploads` y `rename` atómico; `overwrite: true` solo reemplaza un
@@ -59,6 +59,15 @@
     2025-06-18.
 17. **Extracción PDF**: en un subproceso del mismo binario con límites, tiempo
     máximo y de uno en uno (ADR 0029, sustituye las defensas 1 y 2 del ADR 0022).
+18. **`read_file` lee los textos de Windows** (2026-12-30, cambia §3): un CSV guardado
+    por Excel se rechazaba como «archivo binario».
+    - UTF-16 si empieza por su BOM; si no, UTF-8 y, si no es válido, Windows-1252. El
+      mismo criterio que el visor (ADR 0027 §156). Se devuelve siempre en UTF-8.
+    - Cualquier byte vale como Windows-1252, así que se sigue rechazando lo que lleva NUL,
+      caracteres de control o bytes que esa codificación no define, y lo que es sobre todo
+      UTF-8 con algún byte dañado.
+    - En UTF-8 ocupa más que el archivo: si pasa de 1 MB, se corta y se avisa, como un PDF.
+    - `write_file` no cambia: escribe en UTF-8.
 
 ## Fuera de alcance
 Herramientas de administración, purga o gestión de tokens; prompts, recursos y

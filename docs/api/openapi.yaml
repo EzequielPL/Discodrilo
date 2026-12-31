@@ -1113,6 +1113,8 @@ paths:
         ordena la carpeta completa y devuelve una página. Las carpetas
         van siempre primero; dentro de cada grupo se ordena por `sort` y `order`. Los
         empates (y las carpetas al ordenar por tamaño, que no tienen) van por nombre, A–Z.
+        Los nombres se comparan sin mayúsculas ni acentos y con los números por su
+        valor («2» antes que «10»).
         Los ocultos (`.*`) no se listan. Los symlinks internos aparecen como su
         destino; los externos, rotos o que apuntan a algo oculto, y los archivos
         especiales, aparecen con `disabled: true` y nunca se siguen.
@@ -1752,7 +1754,9 @@ paths:
           se interpretan): txt, md, log, csv, tsv, json, xml, yaml, yml, toml,
           ini, conf, cfg, env, srt, vtt, nfo, sh, bash, ps1, bat, py, js, mjs,
           cjs, ts, tsx, jsx, css, scss, html, htm, rs, go, java, kt, c, h, cpp,
-          hpp, cs, rb, php, sql, lua, swift, dockerfile, gitignore.
+          hpp, cs, rb, php, sql, lua, swift, dockerfile, gitignore. Se sirven
+          los bytes del archivo tal cual: si no es UTF-8, el cliente lo
+          decodifica (ADR 0027 §156).
 
         Sin extensión u otra extensión → 415. Un texto de más de 1 MiB
         (1 048 576 bytes) → 413, también con `Range`; imágenes y PDF no tienen

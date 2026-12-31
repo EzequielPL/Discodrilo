@@ -47,7 +47,7 @@ export function NotificationsButton({ variant }: Props) {
         className={
           sidebar
             ? "relative inline-flex size-10 shrink-0 items-center justify-center self-center rounded-sm text-fg hover:bg-selection aria-expanded:bg-selection"
-            : buttonClass("ghost", "relative size-11 shrink-0 rounded-full! px-0!")
+            : buttonClass("ghost", "relative size-11 shrink-0 px-0!")
         }
       >
         <Bell aria-hidden="true" className={`shrink-0 ${sidebar ? "size-4" : "size-5"}`} />
@@ -126,7 +126,7 @@ function Panel({
         const to = event.relatedTarget;
         if (to && !event.currentTarget.contains(to) && to !== buttonRef.current) onClose();
       }}
-      className={`fixed z-40 flex max-h-[calc(100dvh-1rem)] flex-col gap-3 overflow-y-auto rounded-lg border border-line bg-surface p-4 text-sm whitespace-normal text-fg shadow-lg outline-none transition-opacity duration-150 ease-out starting:opacity-0 ${
+      className={`fixed z-40 flex max-h-[calc(100dvh-1rem)] flex-col gap-3 overflow-y-auto rounded-sm border border-line bg-surface p-4 text-sm whitespace-normal text-fg shadow-lg outline-none transition-opacity duration-150 ease-out starting:opacity-0 ${
         beside ? "w-88" : "inset-x-4 top-[calc(var(--spacing-header)+0.5rem)]"
       }`}
     >
@@ -190,7 +190,7 @@ function Content({ status, onAction }: { status: UpdateStatus; onAction: () => v
       <div className="flex items-start gap-3">
         <span
           aria-hidden="true"
-          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-selection text-accent"
+          className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-selection text-accent"
         >
           <CircleArrowUp className="size-5" />
         </span>

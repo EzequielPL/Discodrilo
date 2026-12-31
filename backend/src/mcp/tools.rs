@@ -346,7 +346,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Lee un archivo como texto. Admite texto UTF-8 (sin bytes NUL; el BOM se quita) y PDF (texto extraído, sin OCR). Archivos de hasta 1 MB (1 048 576 bytes); más → PAYLOAD_TOO_LARGE. El texto de un PDF se corta en 1 MB y se avisa. PDF cifrado, escaneado sin texto, dañado o demasiado complejo, y cualquier otro binario → UNSUPPORTED_FILE_TYPE.",
+        description = "Lee un archivo como texto. Admite texto (UTF-8, UTF-16 con BOM o Windows-1252; se devuelve en UTF-8 y sin BOM) y PDF (texto extraído, sin OCR). Archivos de hasta 1 MB (1 048 576 bytes); más → PAYLOAD_TOO_LARGE. El texto devuelto se corta en 1 MB y se avisa. PDF cifrado, escaneado sin texto, dañado o demasiado complejo, y cualquier otro binario → UNSUPPORTED_FILE_TYPE.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn read_file(
@@ -358,9 +358,7 @@ impl McpServer {
         let read = text::read(&self.state, &principal, &input.share_id, &input.path).await?;
         let mut content = vec![ContentBlock::text(read.text)];
         if read.truncated {
-            content.push(ContentBlock::text(
-                "[Aviso: el texto extraído del PDF se cortó en 1 MB.]",
-            ));
+            content.push(ContentBlock::text("[Aviso: el texto se cortó en 1 MB.]"));
         }
         Ok(CallToolResult::success(content))
     }

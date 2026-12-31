@@ -1402,3 +1402,22 @@ archivos siguen siempre en tabla y «Vista» solo cambia las carpetas (§109).
        `Vary`; no comprime nada en marcha ni necesita dependencias.
      - Sin Brotli: los navegadores solo lo piden con HTTPS y lo normal aquí es HTTP.
      - Ni la API ni los archivos del usuario se comprimen.
+161. **El menú lateral se expande, no se redibuja** (complementa §87): al desplegarlo, los
+     iconos desaparecían y todo entraba desde la izquierda.
+     - Al pasar el foco al botón de contraer, aún tapado, el navegador desplazaba la columna
+       para enseñarlo. Ahora recibe el foco sin desplazar.
+     - Mientras cambia de ancho, el contenido es el de desplegado y ya mide lo que medirá: la
+       columna lo descubre o lo tapa, sin cortar nombres ni mover iconos.
+     - Al contraer, los textos siguen hasta el final; entonces quedan solo los iconos y la
+       campana sube encima del usuario.
+     - Con movimiento reducido, el cambio sigue siendo inmediato.
+162. **Una sola esquina, 8 px** (cambia los radios de §50, §93, §103 y §110): convivían
+     2, 4, 8, 10, 12, 28 px y píldoras, sin regla que dijera cuál tocaba.
+     - Botones, campos, etiquetas, filas, tarjetas, listas, menús, ventanas, avisos y el
+       buscador usan `rounded-sm` (0,5rem; crece con la escala de escritorio). «Orden»,
+       «Vista» y los filtros de la papelera dejan de ser píldoras.
+     - Siguen redondos el usuario, los contadores, los interruptores, las barras de progreso y
+       de espacio, el botón de subir y el cocodrilo de subidas.
+     - Las casillas siguen en 4 px: con 8 serían un círculo y parecerían botones de opción.
+     - El tema quita los demás radios de Tailwind y `radius.test.ts` falla si un componente
+       usa otro o si aparece algo redondo fuera de esa lista.

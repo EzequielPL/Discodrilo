@@ -173,7 +173,7 @@ function Toast({ item, onRemove }: { item: ToastItem; onRemove: (id: number) => 
       {...swipe.handlers}
       style={swipe.offset ? { translate: `${swipe.offset}px`, opacity: swipe.opacity } : undefined}
       // Entra desde arriba en móvil y desde la derecha en escritorio, y sale por la derecha.
-      className={`pointer-events-auto relative flex touch-pan-y items-start gap-3 overflow-hidden rounded-md border border-line bg-surface py-3 pr-2 pl-4 text-sm text-fg shadow-lg ${
+      className={`pointer-events-auto relative flex touch-pan-y items-start gap-3 overflow-hidden rounded-sm border border-line bg-surface py-3 pr-2 pl-4 text-sm text-fg shadow-lg ${
         swipe.dragging ? "" : "transition-[translate,opacity] duration-200 ease-out"
       } starting:-translate-y-4 starting:opacity-0 sm:starting:translate-x-8 sm:starting:translate-y-0 ${
         leaving ? "translate-x-8 opacity-0" : ""

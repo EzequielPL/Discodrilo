@@ -38,7 +38,7 @@ function Comparison({ conflict, place }: { conflict: Conflict; place: string }) 
   const [there, mine] = existing.modified
     ? formatDatePair(new Date(existing.modified), uploaded)
     : [null, formatDay(uploaded.toISOString())];
-  const box = "min-w-0 rounded-md border border-line bg-bg px-3 py-2";
+  const box = "min-w-0 rounded-sm border border-line bg-bg px-3 py-2";
   const label = "text-xs text-muted wrap-anywhere";
   return (
     <dl className="grid grid-cols-2 gap-2 text-sm">
@@ -81,7 +81,7 @@ function Option({ icon: Icon, label, effect, tone, autoFocus, onClick }: OptionP
       data-autofocus={autoFocus || undefined}
       // El segundo clic de un doble clic caería en el conflicto siguiente, sin haberlo visto.
       onClick={(event) => event.detail <= 1 && onClick()}
-      className={`flex items-center gap-4 rounded-md border px-4 py-3 text-left transition-colors duration-150 ${TONES[tone]}`}
+      className={`flex items-center gap-4 rounded-sm border px-4 py-3 text-left transition-colors duration-150 ${TONES[tone]}`}
     >
       <Icon aria-hidden="true" className="size-5 shrink-0" />
       <span className="min-w-0">

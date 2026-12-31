@@ -157,7 +157,7 @@ export function FolderCards({
                 {...list.rowProps(index, entry)}
                 aria-rowindex={index + 1}
                 data-highlighted={highlighted || undefined}
-                className={`absolute top-0 flex select-none items-center rounded-lg border outline-offset-[-2px] transition-colors duration-150 ${
+                className={`absolute top-0 flex select-none items-center rounded-sm border outline-offset-[-2px] transition-colors duration-150 ${
                   selected || highlighted
                     ? "border-accent bg-selection"
                     : "border-line bg-surface hover:bg-[color-mix(in_srgb,var(--color-fg)_4%,var(--color-surface))]"

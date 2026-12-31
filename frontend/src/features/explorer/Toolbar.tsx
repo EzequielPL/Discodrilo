@@ -143,7 +143,7 @@ export function Toolbar({
           aria-label={inline ? "Selección" : undefined}
           className={
             inline
-              ? "ml-auto flex items-center gap-1 rounded-md bg-selection py-1 pl-1 pr-2 @min-[49.5rem]:gap-2"
+              ? "ml-auto flex items-center gap-1 rounded-sm bg-selection py-1 pl-1 pr-2 @min-[49.5rem]:gap-2"
               : "contents"
           }
         >

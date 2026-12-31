@@ -134,6 +134,11 @@ for (const colorScheme of ["light", "dark"] as const) {
         await page.goto(path);
         await expect(page.getByRole("main").getByText("Disco E", { exact: true }).first()).toBeVisible();
         await expectNoOverflow(page, `${path} a ${width} px`);
+        if (path === "/admin/ajustes") {
+          // La etiqueta, en una línea: si no cabe junto al nombre, baja entera (§38).
+          const [badge] = await page.getByText("Solo lectura", { exact: true }).all();
+          expect((await badge!.boundingBox())!.height, `etiqueta a ${width} px`).toBeLessThan(30);
+        }
       }
       await expectNoSeriousViolations(page, `${path} con discos (${colorScheme})`);
     }

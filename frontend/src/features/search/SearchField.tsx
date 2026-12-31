@@ -14,7 +14,7 @@ export function SearchField({ className = "" }: { className?: string }) {
       onClick={open}
       aria-haspopup="dialog"
       aria-keyshortcuts="Control+F Meta+F"
-      className={`flex min-h-11 w-full max-w-120 items-center gap-3 rounded-md border border-control bg-surface px-3 text-left text-sm text-muted transition-colors duration-150 hover:border-accent hover:text-fg ${className}`}
+      className={`flex min-h-11 w-full max-w-120 items-center gap-3 rounded-sm border border-control bg-surface px-3 text-left text-sm text-muted transition-colors duration-150 hover:border-accent hover:text-fg ${className}`}
     >
       <Search aria-hidden="true" className="size-4 shrink-0" />
       <span className="min-w-0 flex-1 truncate">Buscar archivos y carpetas</span>

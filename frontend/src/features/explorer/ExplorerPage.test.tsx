@@ -108,7 +108,7 @@ describe("Explorador › listado", () => {
 
     // Recuadro discontinuo que crece (flex-1) hasta el pie de la ventana.
     const zone = screen.getByTestId("carpeta-vacia");
-    expect(zone).toHaveClass("border-2", "border-dashed", "border-line", "rounded-lg", "flex-1");
+    expect(zone).toHaveClass("border-2", "border-dashed", "border-line", "rounded-sm", "flex-1");
     expect(zone).toHaveTextContent("Suelta archivos aquí o pulsa Subir");
     expect(zone.querySelector("svg[aria-hidden='true']")).not.toBeNull();
 

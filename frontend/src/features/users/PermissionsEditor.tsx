@@ -142,7 +142,7 @@ export function PermissionsEditor({ user, edited, onEdit }: PermissionsEditorPro
           ref={bar}
           aria-label="Cambios sin guardar"
           data-save-bar=""
-          className="sticky bottom-[calc(max(var(--upload-panel-space,0px),var(--nav-space))+1rem)] z-10 order-last flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 shadow-lg"
+          className="sticky bottom-[calc(max(var(--upload-panel-space,0px),var(--nav-space))+1rem)] z-10 order-last flex flex-col gap-3 rounded-sm border border-line bg-surface p-4 shadow-lg"
         >
           {save.isError && <Alert tone="error">{errorMessage(save.error)}</Alert>}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">

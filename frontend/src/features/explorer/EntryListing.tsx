@@ -275,7 +275,7 @@ export function EntryListing({
         key="archivos"
         ref={attachRoot}
         onContextMenu={onContextMenu}
-        className={`relative rounded-lg border border-line bg-surface ${compact ? "overflow-clip" : "@container overflow-auto scrollbar-quiet"}`}
+        className={`relative rounded-sm border border-line bg-surface ${compact ? "overflow-clip" : "@container overflow-auto scrollbar-quiet"}`}
         style={compact ? undefined : { maxHeight }}
       >
         {hint}
@@ -356,7 +356,7 @@ function TableFrame({ compact, children }: { compact: boolean; children: ReactNo
   return (
     <div>
       {/* `clip` y no `hidden`: la cabecera fija se pega a la caja de fuera. */}
-      <div className="overflow-clip rounded-lg border border-line bg-surface">{children}</div>
+      <div className="overflow-clip rounded-sm border border-line bg-surface">{children}</div>
       {!compact && <TableEdge />}
     </div>
   );
@@ -374,7 +374,7 @@ function TableEdge() {
       data-testid="borde-tabla"
       className="pointer-events-none sticky bottom-0 z-10 -mt-3 h-3 overflow-hidden"
     >
-      <div className="absolute inset-x-0 bottom-0 h-6 rounded-b-lg border border-t-0 border-line shadow-[0_0_0_0.75rem_var(--color-bg)]" />
+      <div className="absolute inset-x-0 bottom-0 h-6 rounded-b-sm border border-t-0 border-line shadow-[0_0_0_0.75rem_var(--color-bg)]" />
     </div>
   );
 }

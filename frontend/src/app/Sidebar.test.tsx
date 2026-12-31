@@ -281,6 +281,37 @@ describe("contraer el menú lateral en escritorio (ADR 0027 §87)", () => {
     expect(toggleOf(again)).toHaveFocus();
   });
 
+  test("mientras cambia de ancho, el contenido es el de desplegado (§161)", async () => {
+    mockApi({ "GET /me": { body: userMe }, "GET /shares": { body: shares } });
+    renderApp("/cuenta");
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+    let finish = () => {};
+    nav.getAnimations = () => [
+      { finished: new Promise<void>((resolve) => (finish = resolve)) } as unknown as Animation,
+    ];
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    const text = () => within(within(nav).getByRole("link", { name: "Inicio" })).getByText("Inicio");
+
+    // Al contraer, los textos siguen hasta el final.
+    fireEvent.click(toggleOf(nav));
+    expect(toggleOf(nav)).toHaveAttribute("aria-expanded", "false");
+    expect(nav).toHaveClass("w-rail", "overflow-x-clip");
+    expect(text()).not.toHaveClass("sr-only");
+    await act(async () => finish());
+    expect(text()).toHaveClass("sr-only");
+    expect(nav).not.toHaveClass("overflow-x-clip");
+    expect(toggleOf(nav)).toHaveFocus();
+
+    // Al desplegar, están desde el principio y el foco no desplaza la columna.
+    fireEvent.click(toggleOf(nav));
+    expect(nav).toHaveClass("w-sidebar", "overflow-x-clip");
+    expect(text()).not.toHaveClass("sr-only");
+    expect(toggleOf(nav)).toHaveFocus();
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    await act(async () => finish());
+    expect(nav).not.toHaveClass("overflow-x-clip");
+  });
+
   test("con el almacenamiento del navegador bloqueado también funciona", async () => {
     const blocked = () => {
       throw new Error("bloqueado");

@@ -150,7 +150,7 @@ function HiddenLevels({ shareId, items }: { shareId: string; items: Crumb[] }) {
           ref={listRef}
           id={listId}
           aria-label="Carpetas intermedias"
-          className="absolute left-0 top-full z-30 mt-1 flex w-64 max-w-[calc(100vw-2rem)] flex-col rounded-md border border-line bg-surface p-1 shadow-lg"
+          className="absolute left-0 top-full z-30 mt-1 flex w-64 max-w-[calc(100vw-2rem)] flex-col rounded-sm border border-line bg-surface p-1 shadow-lg"
         >
           {items.map((item) => (
             <li key={item.path}>

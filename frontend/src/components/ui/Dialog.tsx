@@ -48,7 +48,7 @@ export function Dialog({ title, onClose, children, size = "md" }: DialogProps) {
         event.preventDefault();
         onClose();
       }}
-      className={`m-auto w-[calc(100%-2rem)] ${SIZES[size]} rounded-lg border border-line bg-surface p-0 text-fg backdrop:bg-black/50`}
+      className={`m-auto w-[calc(100%-2rem)] ${SIZES[size]} rounded-sm border border-line bg-surface p-0 text-fg backdrop:bg-black/50`}
     >
       <div className="flex flex-col gap-4 p-5">
         <h2 id={titleId} className="break-words text-lg font-semibold">

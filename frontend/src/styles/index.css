@@ -30,13 +30,16 @@
   --font-mono:
     "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   /*
-   * Medidas en rem (a escala 1: 8/10/12 px, sidebar 240, contraído 64, header 64, fila 48) para
+   * Medidas en rem (a escala 1: esquinas de 8 px, sidebar 240, contraído 64, header 64, fila 48) para
    * que crezcan con la escala de escritorio de abajo. El listado virtual lee el
    * alto de fila en JS con el tamaño real de 1rem (lib/rootScale.ts).
    */
+  /*
+   * Una sola esquina (ADR 0027 §162): sin los radios de Tailwind, `rounded-lg` y los demás
+   * no existen. Solo es redondo lo que enumera `radius.test.ts`.
+   */
+  --radius-*: initial;
   --radius-sm: 0.5rem;
-  --radius-md: 0.625rem;
-  --radius-lg: 0.75rem;
   --spacing-sidebar: 15rem;
   --spacing-rail: 4rem;
   --spacing-header: 4rem;

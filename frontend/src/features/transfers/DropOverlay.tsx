@@ -84,7 +84,7 @@ export function DropOverlay({
       data-testid="overlay-arrastre"
       className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-bg/80 p-6"
     >
-      <div className="flex w-full max-w-md flex-col items-center gap-3 rounded-lg border-2 border-dashed border-accent bg-surface px-8 py-10 text-center">
+      <div className="flex w-full max-w-md flex-col items-center gap-3 rounded-sm border-2 border-dashed border-accent bg-surface px-8 py-10 text-center">
         <Upload aria-hidden="true" className="size-10 text-accent" />
         <p className="text-lg font-semibold">Suelta para subir</p>
         <p className="max-w-full break-words text-sm text-muted">

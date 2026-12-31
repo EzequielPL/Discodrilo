@@ -11,7 +11,7 @@ export interface FolderOption {
 const GAP = 8; // `gap-2`
 
 const CHIP =
-  "inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full border px-3 text-sm font-medium sm:min-h-9 sm:px-3.5";
+  "inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-sm border px-3 text-sm font-medium sm:min-h-9 sm:px-3.5";
 const MORE = `${CHIP} shrink-0 border-dashed border-control text-accent`;
 
 function ChipContent({ name, count }: { name: string; count: number }) {

@@ -340,7 +340,7 @@ function TrashItem({
 }) {
   const purgeLabel = `Eliminar definitivamente «${entry.name}»`;
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-3 sm:flex-row sm:items-center sm:gap-4 sm:px-4">
+    <li className="flex flex-col gap-3 rounded-sm border border-line bg-surface p-3 sm:flex-row sm:items-center sm:gap-4 sm:px-4">
       <div className="flex min-w-0 flex-1 items-start gap-3">
         {/* Como en el explorador: todos en `muted` (ADR 0027 §73, sustituye §72). */}
         <FileIcon

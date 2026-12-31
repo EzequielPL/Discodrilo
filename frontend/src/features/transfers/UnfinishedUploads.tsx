@@ -279,7 +279,7 @@ function List({
   return (
     <ul
       aria-label={label}
-      className="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface"
+      className="flex flex-col divide-y divide-line rounded-sm border border-line bg-surface"
     >
       {uploads.slice(0, MAX_VISIBLE).map(children)}
       {rest > 0 && <li className="px-4 py-2 text-xs text-muted">… y {rest} más.</li>}

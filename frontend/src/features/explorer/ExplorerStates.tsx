@@ -11,7 +11,7 @@ import { explorerHref } from "./paths";
 /** Esqueleto del listado mientras llega la primera página. */
 export function ListingSkeleton() {
   return (
-    <div className="rounded-lg border border-line bg-surface" aria-busy="true">
+    <div className="rounded-sm border border-line bg-surface" aria-busy="true">
       <p role="status" className="sr-only">
         Cargando carpeta…
       </p>
@@ -78,7 +78,7 @@ export function EmptyFolder({
         compact
           ? "flex flex-col items-center px-4 py-8 text-center"
           : // Ocupa el alto que queda bajo la cabecera (el padre es flex-1 en columna).
-            "flex min-h-72 flex-1 flex-col items-center justify-center rounded-lg border-2 border-dashed border-line px-6 py-10 text-center"
+            "flex min-h-72 flex-1 flex-col items-center justify-center rounded-sm border-2 border-dashed border-line px-6 py-10 text-center"
       }
     >
       <FolderIllustration className="mb-4 w-44 sm:w-52" />

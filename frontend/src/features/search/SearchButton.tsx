@@ -14,7 +14,7 @@ export function SearchButton({ className = "" }: { className?: string }) {
       aria-haspopup="dialog"
       aria-keyshortcuts="Control+F Meta+F"
       title="Buscar (Ctrl+F)"
-      className={`size-11 shrink-0 rounded-full! px-0! sm:size-10 ${className}`}
+      className={`size-11 shrink-0 px-0! sm:size-10 ${className}`}
     >
       <Search aria-hidden="true" className="size-5" />
     </Button>

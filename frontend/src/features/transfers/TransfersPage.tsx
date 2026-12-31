@@ -60,7 +60,7 @@ export function TransfersPage() {
               <UploadList
                 items={pending}
                 label="Subidas en curso"
-                className="rounded-lg border border-line bg-surface"
+                className="rounded-sm border border-line bg-surface"
               />
             )}
             {unfinished.active.length > 0 && (
@@ -142,7 +142,7 @@ function UploadHistory() {
       ) : (
         <ul
           aria-label="Historial de subidas"
-          className="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface"
+          className="flex flex-col divide-y divide-line rounded-sm border border-line bg-surface"
         >
           {entries.map((entry) => (
             <HistoryItem

@@ -46,13 +46,13 @@ export function EmptyState({
   return (
     <div
       role={role}
-      className={`flex flex-col items-center rounded-lg border bg-surface px-4 py-8 text-center sm:px-8 sm:py-12 ${
+      className={`flex flex-col items-center rounded-sm border bg-surface px-4 py-8 text-center sm:px-8 sm:py-12 ${
         border === "dashed" ? "border-dashed border-line" : "border-line"
       } ${className}`}
     >
       <span
         aria-hidden="true"
-        className={`mb-4 flex size-12 items-center justify-center rounded-full sm:size-16 ${ICON_TONES[tone]}`}
+        className={`mb-4 flex size-12 items-center justify-center rounded-sm sm:size-16 ${ICON_TONES[tone]}`}
       >
         <Icon className="size-6 sm:size-8" strokeWidth={1.75} />
       </span>

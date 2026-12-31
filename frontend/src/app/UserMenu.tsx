@@ -74,7 +74,7 @@ export function UserMenu(props: Props) {
           ref={menuRef}
           {...menuProps}
           aria-label={`Usuario: ${me.username}`}
-          className={`absolute z-30 flex flex-col rounded-lg border border-line bg-surface p-1 text-sm shadow-lg transition-[opacity,scale] duration-150 ease-out starting:scale-95 starting:opacity-0 ${
+          className={`absolute z-30 flex flex-col rounded-sm border border-line bg-surface p-1 text-sm shadow-lg transition-[opacity,scale] duration-150 ease-out starting:scale-95 starting:opacity-0 ${
             header
               ? "top-full right-0 mt-1 w-56 origin-top-right"
               : named
